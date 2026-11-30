@@ -15,8 +15,10 @@ signal fired
 @export var spread_degrees: float = 2.0
 @export var is_semi_auto: bool = false
 @export var max_distance: float = 60.0
-## true: mermi duvarlardan geçer (sadece Sniper — Player.WEAPON_CONFIGS "pierce_walls")
+## true: mermi sınırsız duvar deler (Özel Silah). max_wall_pierces > 0: sınırlı duvar delme (Sniper = 1, hasar wall_damage_mult ile düşer)
 var pierce_walls := false
+var max_wall_pierces: int = 0
+var wall_damage_mult: float = 1.0
 ## Mesafe bazlı hasar (Sniper): one_shot_radius içinde tek atış, dışında falloff_end'e kadar min_damage_ratio'ya düşer
 var one_shot_radius: float = 0.0
 var one_shot_damage: float = 999.0
@@ -176,6 +178,8 @@ func _spawn_bullet(
 	bullet.global_position = spawn_pos
 	bullet.initialize(direction, bullet_speed, damage, shooter_peer_id, shooter_team_id, p_max_distance)
 	bullet.pierce_walls = pierce_walls
+	bullet.max_wall_pierces = max_wall_pierces
+	bullet.wall_damage_mult = wall_damage_mult
 	if one_shot_radius > 0.0 and bullet.has_method("configure_falloff"):
 		bullet.configure_falloff(one_shot_radius, one_shot_damage, falloff_end, min_damage_ratio)
 	var vis_off := _visual_muzzle_offset(spawn_pos)
@@ -240,6 +244,8 @@ func configure(config: Dictionary) -> void:
 	is_semi_auto   = config.get("is_semi_auto",   is_semi_auto)
 	max_distance     = config.get("max_distance",     max_distance)
 	pierce_walls     = config.get("pierce_walls",     false)
+	max_wall_pierces = config.get("max_wall_pierces", 0)
+	wall_damage_mult = config.get("wall_damage_mult", 1.0)
 	one_shot_radius  = config.get("one_shot_radius",  0.0)
 	one_shot_damage  = config.get("one_shot_damage",  999.0)
 	falloff_end      = config.get("falloff_end",      0.0)

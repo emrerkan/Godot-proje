@@ -21,8 +21,13 @@ var min_damage_ratio: float = 1.0
 ## tracer modeli ilk VISUAL_CONVERGE_DIST m boyunca tam namlu ağzından fizik çizgisine iner.
 const VISUAL_CONVERGE_DIST := 6.0
 var _visual_offset_world: Vector3 = Vector3.ZERO
-## Sniper: duvarlardan geçer (Weapon.pierce_walls). Diğerleri duvarda durur.
+## Duvar delme: pierce_walls = sınırsız (Özel Silah); max_wall_pierces = sınırlı (Sniper = 1, delince wall_damage_mult)
+const WALL_THICKNESS_GRACE := 1.2   # aynı duvarın arka yüzü / kalınlığı ikinci duvar sayılmasın
 var pierce_walls := false
+var max_wall_pierces: int = 0
+var wall_damage_mult: float = 1.0
+var _walls_pierced: int = 0
+var _last_wall_travel: float = -100.0
 var _done := false   # ışın taraması + Area sinyali aynı karede iki kez işlemesin (çift hasar)
 
 ## Özel silah mermisi (make_special): çömelmiş hedefi de vurur, takım arkadaşından geçer (yok olmaz),
@@ -86,16 +91,23 @@ func configure_falloff(
 	min_damage_ratio = p_min_damage_ratio
 
 
-## Yatay uçuş mesafesine göre uygulanacak hasar (çember içi tek atış, çember dışı mesafeyle azalan)
+## Yatay uçuş mesafesine göre uygulanacak hasar (çember içi tek atış, çember dışı mesafeyle azalan).
+## Duvar delinmişse (_walls_pierced > 0) tek atış iptal olur ve tüm mesafelerde wall_damage_mult uygulanır.
 func compute_damage_at(dist: float) -> float:
-	if is_special or one_shot_radius <= 0.0:
+	if is_special:
 		return damage
+	var wall_mult: float = wall_damage_mult if _walls_pierced > 0 else 1.0
+	if one_shot_radius <= 0.0:
+		return damage * wall_mult
+	var base_dmg: float
 	if dist <= one_shot_radius:
-		return maxf(one_shot_damage, damage)
-	if falloff_end <= one_shot_radius:
-		return damage
-	var t := clampf((dist - one_shot_radius) / (falloff_end - one_shot_radius), 0.0, 1.0)
-	return lerpf(damage, damage * min_damage_ratio, t)
+		base_dmg = damage if _walls_pierced > 0 else maxf(one_shot_damage, damage)
+	elif falloff_end <= one_shot_radius:
+		base_dmg = damage
+	else:
+		var t := clampf((dist - one_shot_radius) / (falloff_end - one_shot_radius), 0.0, 1.0)
+		base_dmg = lerpf(damage, damage * min_damage_ratio, t)
+	return base_dmg * wall_mult
 
 
 ## Görsel tracer'ı ilk karede tam silah namlu ağzına taşır; uçuşun ilk birkaç metresinde fizik çizgisine kavuşur.
@@ -128,16 +140,22 @@ func _physics_process(delta: float) -> void:
 	if _done:
 		return
 	var move := direction * speed * delta
-	var from := global_position
-	var to := from + move
-	var q := PhysicsRayQueryParameters3D.create(from, to, collision_mask)
+	var move_len := move.length()
+	var seg_from := global_position
+	var to := seg_from + move
 	var exclude: Array[RID] = []
-	for _i in (12 if is_special else 6):
+	for _i in (12 if is_special else 8):
+		if (to - seg_from).dot(direction) <= 0.001:
+			break
+		var q := PhysicsRayQueryParameters3D.create(seg_from, to, collision_mask)
 		q.exclude = exclude
+		if max_wall_pierces > 0:
+			q.hit_back_faces = false
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
 		if hit.is_empty():
 			break
 		var col: Object = hit["collider"]
+		var hit_pos: Vector3 = hit["position"]
 		if col is CharacterBody3D:
 			# Atanın kendisi / çömelmiş hedef: içinden geç, taramaya devam
 			# Özel mermi: çömelmiş hedefi GEÇMEZ (vurur), takım arkadaşının içinden geçer
@@ -146,20 +164,32 @@ func _physics_process(delta: float) -> void:
 			if col.get("peer_id") == shooter_peer_id or crouch_skip or ally_skip:
 				exclude.append((col as CollisionObject3D).get_rid())
 				continue
-			global_position = hit["position"]
+			global_position = hit_pos
 			_on_body_entered(col)
 			return
 		# Duvar / engel
 		if pierce_walls:
 			exclude.append(hit["rid"])
 			continue
-		global_position = hit["position"]
-		IMPACT_FX.spawn(get_tree(), hit["position"], hit["normal"])
+		if max_wall_pierces > 0:
+			var hit_travel := _travel_distance + (hit_pos - global_position).length()
+			# Aynı duvarın kalınlığı / ikinci yüzeyi içindeyse yeni duvar sayma
+			if _walls_pierced > 0 and (hit_travel - _last_wall_travel) <= WALL_THICKNESS_GRACE:
+				seg_from = hit_pos + direction * 0.05
+				continue
+			if _walls_pierced < max_wall_pierces:
+				_walls_pierced += 1
+				_last_wall_travel = hit_travel
+				IMPACT_FX.spawn(get_tree(), hit_pos, hit["normal"])
+				seg_from = hit_pos + direction * 0.05
+				continue
+		global_position = hit_pos
+		IMPACT_FX.spawn(get_tree(), hit_pos, hit["normal"])
 		_done = true
 		queue_free()
 		return
 	global_position = to
-	_travel_distance += move.length()
+	_travel_distance += move_len
 	if _visual_offset_world != Vector3.ZERO:
 		var w: float = maxf(1.0 - _travel_distance / VISUAL_CONVERGE_DIST, 0.0)
 		_apply_visual_offset(w)
@@ -172,8 +202,8 @@ func _physics_process(delta: float) -> void:
 func _on_body_entered(body: Node) -> void:
 	if _done:
 		return
-	if not (body is CharacterBody3D) and pierce_walls:
-		return   # Sniper mermisi duvardan geçer
+	if not (body is CharacterBody3D) and (pierce_walls or max_wall_pierces > 0):
+		return   # Duvar delme çarpışması _physics_process ışın taramasında yönetilir
 	if body is CharacterBody3D:
 		# Shooter'ın kendi vücudu: mermiyi yok etme, geç
 		if body.get("peer_id") == shooter_peer_id:

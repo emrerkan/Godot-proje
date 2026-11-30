@@ -154,8 +154,9 @@ const WEAPON_MODELS := {
 		"grip": Vector3(0, -0.126, -0.172), "tip": Vector3(0.002, 0.191, 0.493), "tb": 1.022, "length": 0.78,
 		"eject_fwd": 0.09, "foregrip_y": 0.072, "grip_shift": Vector3(0.0, -0.010, -0.025)},
 	"Sniper": {"path": "res://asset model/silahlar/sniper_tufek.glb", "fwd": Vector3(-0.331, 0.666, 0.965),
+		"up": Vector3(-0.112, 0.799, -0.590),
 		"grip": Vector3(0.061, -0.184, -0.218), "tip": Vector3(-0.179, 0.380, 0.483), "tb": 1.218, "length": 1.00,
-		"eject_fwd": 0.12, "foregrip_y": 0.060, "grip_shift": Vector3(0.0, -0.025, -0.140)},
+		"eject_fwd": 0.12, "foregrip_y": 0.055, "grip_shift": Vector3(0.019, 0.030, -0.015)},
 	"Tank": {"path": "res://asset model/silahlar/tank_tufek.glb", "fwd": Vector3(0, 0, 1),
 		"grip": Vector3(0, 0.0, -0.179), "tip": Vector3(-0.001, 0.073, 0.494), "tb": 0.989, "length": 1.00,
 		"eject_fwd": 0.10, "foregrip_y": 0.050, "grip_shift": Vector3(0.0, -0.010, -0.020)},
@@ -183,7 +184,8 @@ static func _build_from_model(spec: Dictionary, node_name: String) -> Node3D:
 	root.name = node_name
 	var model: Node3D = packed.instantiate()
 	var s: float = float(spec["length"]) / float(spec["tb"])
-	var b := Basis.looking_at((spec["fwd"] as Vector3).normalized(), Vector3.UP).inverse().scaled(Vector3.ONE * s)
+	var up_vec: Vector3 = (spec.get("up", Vector3.UP) as Vector3).normalized()
+	var b := Basis.looking_at((spec["fwd"] as Vector3).normalized(), up_vec).inverse().scaled(Vector3.ONE * s)
 	var shift: Vector3 = spec.get("grip_shift", Vector3.ZERO)
 	model.transform = Transform3D(b, -(b * (spec["grip"] as Vector3)) + shift)
 	root.add_child(model)
