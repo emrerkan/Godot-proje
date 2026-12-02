@@ -251,8 +251,25 @@ func configure(config: Dictionary) -> void:
 	falloff_end      = config.get("falloff_end",      0.0)
 	min_damage_ratio = config.get("min_damage_ratio", 1.0)
 	current_ammo   = max_ammo
-	fire_timer.wait_time   = fire_rate
-	reload_timer.wait_time = reload_time
+	fire_timer.wait_time   = maxf(fire_rate, 0.01)
+	reload_timer.wait_time = maxf(reload_time, 0.05)
+	_update_ammo_label()
+
+
+## TestTuning canlı güncelleme: mevcut mermiyi sıfırlamadan silah değerlerini anında uygular
+func apply_live_config(config: Dictionary) -> void:
+	damage           = config.get("damage",           damage)
+	fire_rate        = config.get("fire_rate",        fire_rate)
+	bullet_speed     = config.get("bullet_speed",     bullet_speed)
+	max_ammo         = config.get("max_ammo",         max_ammo)
+	reload_time      = config.get("reload_time",      reload_time)
+	spread_degrees   = config.get("spread_degrees",   spread_degrees)
+	max_distance     = config.get("max_distance",     max_distance)
+	current_ammo     = mini(current_ammo, max_ammo)
+	if fire_timer:
+		fire_timer.wait_time   = maxf(fire_rate, 0.01)
+	if reload_timer:
+		reload_timer.wait_time = maxf(reload_time, 0.05)
 	_update_ammo_label()
 
 

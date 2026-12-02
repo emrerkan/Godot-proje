@@ -113,27 +113,36 @@ func _build_ui() -> void:
 	for i in range(NetworkManager.TEAM_COUNT):
 		team_row.add_child(_build_team_card(i))
 
-	# Alt bölüm: sohbet | oda ayarları | takımsızlar + hazır/başlat
+	# Alt bölüm: sol altta kompakt sohbet, sağ altta takımsızlar + hazır/başlat (ortası 3D arka plana açık)
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 23)
 	bottom.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bottom)
 
 	_chat = ChatBox.new()
 	_chat.mode = ChatBox.Mode.LOBBY
-	_chat.custom_minimum_size = Vector2(567, 250)
-	_chat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Oda içerisinde chatleşme boyutu
+	_chat.custom_minimum_size = Vector2(850, 525)
+	_chat.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_chat.size_flags_vertical = Control.SIZE_SHRINK_END
 	bottom.add_child(_chat)
 
+	var mid_spacer := Control.new()
+	mid_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(mid_spacer)
 
 	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 17)
+	right.add_theme_constant_override("separation", 14)
 	right.custom_minimum_size = Vector2(550, 0)
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_child(right)
-	right.add_child(_build_unassigned_strip())
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.add_child(fill)
+	right.add_child(_build_unassigned_strip())
 	right.add_child(_build_bottom_bar())
 
 	# Ayarlar penceresi en üstte (⚙ ile açılır, arka plan bulanıklaşır)

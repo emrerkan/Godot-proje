@@ -14,10 +14,9 @@ const PROFILE := preload("res://scenes/profile/PlayerProfile.gd")
 const ICONS := preload("res://scenes/ui/IconSet.gd")
 const WEAPON_RENDER := preload("res://scenes/ui/WeaponRender.gd")
 const MATCH_END := preload("res://scenes/ui/MatchEndOverlay.gd")
-## Sol alt oyuncu kartı ölçeği (kullanıcı: %30 küçük). Kart 567 px tasarlanır → ekranda ~397 px
-const PLAYER_CARD_SCALE := 0.7
-## Güç slotu kartın sağında: 27 kenar + 567×ölçek + 19 boşluk
-const SIDE_COL_X := 27 + int(567 * PLAYER_CARD_SCALE) + 19
+const HUD_WIDGETS := preload("res://scenes/ui/TacticalHudWidgets.gd")
+## Güç slotu sol-alt HUD panelinin sağında (27 kenar + 472 panel + 19 boşluk)
+const SIDE_COL_X := 518
 const SFX := preload("res://scenes/audio/Sfx.gd")
 ## Kapı kilidi bip aralığı: başta yavaş, açılmaya yaklaştıkça hızlanır (konumsuz — kapının yerini ele vermez)
 const UNLOCK_TICK_SLOW := 0.5
@@ -41,19 +40,16 @@ var _root: Control
 var _local_player: Node = null
 var _unlock_team := -1
 
-# Hedef + uyarı
+# Hedef + uyarı (Alan Wake tarzı sade koyu mesaj kutuları)
 var _objective_chip: PanelContainer
 var _objective_lbl: Label
 var _card_slots: HBoxContainer   # çoklu kart göstergesi (kart başına çizgi)
-var _alert_chip: PanelContainer
-var _tip_lbl: Label          # sağ orta tavsiye yazısı (_show_tip)
-var _tip_tween: Tween
-var _last_obj_tip := ""      # hedef çipi tavsiyesi sadece DEĞİŞİNCE gösterilir
+var _alert_toast: Control        # HUD_WIDGETS.AlanWakeToast (durum uyarıları)
+var _tip_toast: Control          # HUD_WIDGETS.AlanWakeToast (oyun içi tavsiyeler)
+var _last_obj_tip := ""          # hedef çipi tavsiyesi sadece DEĞİŞİNCE gösterilir
 var _time_chip: PanelContainer
 var _time_lbl: Label
 var _last_minute_warned := false
-var _alert_lbl: Label
-var _banner_tween: Tween = null
 var _unlock_panel: PanelContainer
 var _unlock_lbl: Label
 var _unlock_bar: RingProgress
@@ -81,21 +77,16 @@ var _last_unlock := 0.0
 # Kill feed
 var _kill_feed_root: VBoxContainer
 
-# Oyuncu kartı
+# Sol-alt HUD kümesi (Karakter adı · Kalp · Mermi · Koşu · Çömelme · Fener)
 var _char_lbl: Label
 var _team_chip_lbl: Label
-var _hp_value: Label
-var _hp_max: Label
-var _health_bar: ProgressBar
-var _hp_fill: StyleBoxFlat
-var _ammo_box: VBoxContainer
-var _knife_box: VBoxContainer
-var _ammo_value: Label
-var _ammo_max: Label
-var _ammo_bar: ProgressBar
-var _ammo_fill: StyleBoxFlat
-var _ammo_caption: Label
-var _reload_tween: Tween = null
+var _heart_gauge: Control
+var _ammo_strip: Control
+var _knife_icon: Control
+var _sprint_gauge: Control
+var _crouch_gauge: Control
+var _flashlight_gauge: Control
+var _max_health := 100.0
 var _last_health := -1.0
 
 # Katmanlar
@@ -122,17 +113,6 @@ var _end_overlay: Control            # MatchEndOverlay.gd — efektli oyun sonu 
 var _chat: ChatBox
 var _crosshair: Control
 var _settings_window: Control
-
-# Dayanıklılık çubukları
-var _sprint_bar: ProgressBar
-var _sprint_fill: StyleBoxFlat
-var _sprint_cap: Label
-var _crouch_bar: ProgressBar
-var _crouch_fill: StyleBoxFlat
-var _crouch_cap: Label
-var _flashlight_bar: ProgressBar
-var _flashlight_fill: StyleBoxFlat
-var _flashlight_cap: Label
 
 # Güç envanteri
 var _powerups: Node = null
@@ -199,7 +179,7 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_TRANSLATION_CHANGED or _objective_lbl == null:
 		return
-	if _local_player and is_instance_valid(_local_player):
+	if _local_player and is_instance_valid(_local_player) and _team_chip_lbl != null:
 		if GameManager.is_deathmatch_cards():
 			_team_chip_lbl.text = tr("HERKES TEK")
 		else:
@@ -230,12 +210,12 @@ func _process(delta: float) -> void:
 	_update_trap_bar_position()
 	_update_power_status(delta)
 
-	# Koşu / çömelme / fener dayanıklılığı
-	if _local_player and is_instance_valid(_local_player) and _sprint_bar:
+	# Koşu / çömelme / fener siluet göstergeleri
+	if _local_player and is_instance_valid(_local_player) and _sprint_gauge:
 		var p := _local_player
-		_update_stamina_meter(_sprint_bar, _sprint_fill, _sprint_cap, p.sprint_stamina, p.sprint_locked, p.move_mode == 0, UITheme.SUCCESS)
-		_update_stamina_meter(_crouch_bar, _crouch_fill, _crouch_cap, p.crouch_stamina, p.crouch_locked, p.move_mode == 2, Color(0.45, 0.75, 1.0))
-		_update_stamina_meter(_flashlight_bar, _flashlight_fill, _flashlight_cap, p.flashlight_stamina, p.flashlight_locked, p.flashlight_off, Color.WHITE)
+		_sprint_gauge.call(&"update_state", p.sprint_stamina, p.sprint_locked, p.move_mode == 0)
+		_crouch_gauge.call(&"update_state", p.crouch_stamina, p.crouch_locked, p.move_mode == 2)
+		_flashlight_gauge.call(&"update_state", p.flashlight_stamina, p.flashlight_locked, p.flashlight_off)
 
 	# Hasar flaşı + düşük can vinyeti
 	_hit_flash = maxf(_hit_flash - delta * 2.5, 0.0)
@@ -381,6 +361,7 @@ func _setup_objective() -> void:
 	col.add_child(unlock_wrap)
 	_unlock_panel = PanelContainer.new()
 	_unlock_panel.visible = false
+	UITheme.add_brackets(_unlock_panel, UITheme.FRAME, 12.0, 2.0, -4.0)
 	unlock_wrap.add_child(_unlock_panel)
 	# Yazı + hemen yanında dolan çember (saniye yazılmaz — kullanıcı)
 	var urow := HBoxContainer.new()
@@ -397,32 +378,17 @@ func _setup_objective() -> void:
 	GameManager.door_unlock_changed.connect(_on_door_unlock_changed)
 	GameManager.cards_changed.connect(_update_objective)
 
+	# Oyun içi uyarı ve tavsiye kutuları (Alan Wake tarzı düz koyu duman + satır içi beyaz tuş rozetleri)
 	var alert_wrap := CenterContainer.new()
 	col.add_child(alert_wrap)
-	_alert_chip = PanelContainer.new()
-	_alert_chip.modulate.a = 0.0
-	alert_wrap.add_child(_alert_chip)
-	_alert_lbl = UITheme.label("", 28, UITheme.TEXT, _plain_caps_font())   # kalın değil (kullanıcı)
-	_alert_chip.add_child(_alert_lbl)
-	_ignore_mouse_recursive(col)
+	_alert_toast = HUD_WIDGETS.AlanWakeToast.new(23)
+	alert_wrap.add_child(_alert_toast)
 
-	# Tavsiye yazısı ("Kartı bul", "Çemberde kal"…): sağ kenarın ortası, biraz içeride; beyaz, kalın değil, söner
-	_tip_lbl = UITheme.label("", 24, UITheme.TEXT, _plain_caps_font())
-	_tip_lbl.anchor_left = 1.0
-	_tip_lbl.anchor_right = 1.0
-	_tip_lbl.anchor_top = 0.5
-	_tip_lbl.anchor_bottom = 0.5
-	_tip_lbl.offset_left = -760
-	_tip_lbl.offset_right = -110
-	_tip_lbl.offset_top = -20
-	_tip_lbl.offset_bottom = 20
-	_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_tip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_tip_lbl.add_theme_constant_override("outline_size", 6)
-	_tip_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
-	_tip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tip_lbl.modulate.a = 0.0
-	_root.add_child(_tip_lbl)
+	var tip_wrap := CenterContainer.new()
+	col.add_child(tip_wrap)
+	_tip_toast = HUD_WIDGETS.AlanWakeToast.new(20)
+	tip_wrap.add_child(_tip_toast)
+	_ignore_mouse_recursive(col)
 
 
 func _setup_kill_feed() -> void:
@@ -437,149 +403,67 @@ func _setup_kill_feed() -> void:
 
 
 func _setup_player_card() -> void:
+	# Sol-alt HUD paneli: koyu saydam cam + beyaz köşeli parantezler (┌ ┐ └ ┘), üstte karakter adı + takım
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	card.offset_left = 27
-	card.offset_top = -27
 	card.offset_bottom = -27
-	card.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	card.custom_minimum_size = Vector2(567, 0)
-	card.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.62), 20, UITheme.BORDER, 1, 27, 20))
-	UITheme.add_brackets(card, UITheme.FRAME, 17)
-	# Kart %30 küçük çizilir (PLAYER_CARD_SCALE); ölçek sol ALT köşeden — ekranın altına yapışık kalsın
-	card.scale = Vector2.ONE * PLAYER_CARD_SCALE
-	card.resized.connect(func() -> void: card.pivot_offset = Vector2(0, card.size.y))
+	card.offset_top = -184
+	card.offset_right = 499
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.56), UITheme.RADIUS, UITheme.BORDER, 1, 18, 12))
+	UITheme.add_brackets(card, UITheme.FRAME, 15.0, 2.5, -5.0)
 	_root.add_child(card)
 
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 17)
-	card.add_child(box)
+	var body := Control.new()
+	body.custom_minimum_size = Vector2(436, 130)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(body)
 
-	# Üst satır: karakter + takım
+	# Üst satır: kalp ikonunun tam üstünde karakter adı + sağda takım etiketi
 	var top := HBoxContainer.new()
-	box.add_child(top)
-	_char_lbl = UITheme.label("—", 23, UITheme.TEXT, UITheme.font_caps)
+	top.position = Vector2(4, 0)
+	top.size = Vector2(428, 24)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(top)
+	_char_lbl = UITheme.label("—", 19, UITheme.TEXT, UITheme.font_caps)
 	_char_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_char_lbl)
-	_team_chip_lbl = UITheme.label("", 17, UITheme.TEXT_DIM, UITheme.font_caps)
+	_team_chip_lbl = UITheme.label("", 14, UITheme.TEXT_DIM, UITheme.font_caps)
+	_team_chip_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_team_chip_lbl)
 
-	var stats := HBoxContainer.new()
-	stats.add_theme_constant_override("separation", 30)
-	box.add_child(stats)
+	# 1) Gerçekçi anatomik kalp (karakter adının tam altında — kırmızı sıvı dolumu + <%20 lub-dub nabız)
+	_heart_gauge = HUD_WIDGETS.HeartGauge.new(90.0)
+	_heart_gauge.position = Vector2(2, 32)
+	body.add_child(_heart_gauge)
 
-	# Can
-	var hp_box := VBoxContainer.new()
-	hp_box.add_theme_constant_override("separation", 7)
-	hp_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stats.add_child(hp_box)
-	hp_box.add_child(UITheme.label("CAN", 17, UITheme.TEXT_DIM, UITheme.font_caps))
-	var hp_row := HBoxContainer.new()
-	hp_row.add_theme_constant_override("separation", 7)
-	hp_box.add_child(hp_row)
-	_hp_value = UITheme.label("100", 50, UITheme.TEXT, UITheme.font_mono)
-	hp_row.add_child(_hp_value)
-	_hp_max = UITheme.label("/100", 22, UITheme.TEXT_DIM)
-	_hp_max.size_flags_vertical = Control.SIZE_SHRINK_END
-	hp_row.add_child(_hp_max)
-	_health_bar = ProgressBar.new()
-	_health_bar.show_percentage = false
-	_health_bar.custom_minimum_size = Vector2(0, 10)
-	_health_bar.max_value = 100.0
-	_health_bar.value = 100.0
-	_hp_fill = UITheme.style(UITheme.SUCCESS, 5)
-	_health_bar.add_theme_stylebox_override("fill", _hp_fill)
-	_health_bar.add_theme_stylebox_override("background", UITheme.style(Color(1, 1, 1, 0.07), 5))
-	hp_box.add_child(_health_bar)
+	# 2) Üst sağ: yan yana mermi dizisi (4x süper-örneklemeli keskin doku, atışta büyüyüp küçülerek eksilir)
+	_ammo_strip = HUD_WIDGETS.AmmoStrip.new()
+	_ammo_strip.position = Vector2(108, 34)
+	body.add_child(_ammo_strip)
 
-	stats.add_child(VSeparator.new())
+	# Sadece bıçak modu: mermi dizisi yerine beyaz bıçak silueti
+	_knife_icon = WEAPON_RENDER.make_rect("knife", Vector2(124, 38))
+	_knife_icon.size = Vector2(124, 38)
+	_knife_icon.position = Vector2(108, 32)
+	_knife_icon.visible = false
+	body.add_child(_knife_icon)
 
-	# Mermi
-	var ammo_box := VBoxContainer.new()
-	ammo_box.add_theme_constant_override("separation", 7)
-	ammo_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stats.add_child(ammo_box)
-	_ammo_caption = UITheme.label("MERMİ", 17, UITheme.TEXT_DIM, UITheme.font_caps)
-	ammo_box.add_child(_ammo_caption)
-	var ammo_row := HBoxContainer.new()
-	ammo_row.add_theme_constant_override("separation", 7)
-	ammo_box.add_child(ammo_row)
-	_ammo_value = UITheme.label("30", 50, UITheme.TEXT, UITheme.font_mono)
-	ammo_row.add_child(_ammo_value)
-	_ammo_max = UITheme.label("/30", 22, UITheme.TEXT_DIM)
-	_ammo_max.size_flags_vertical = Control.SIZE_SHRINK_END
-	ammo_row.add_child(_ammo_max)
-	_ammo_bar = ProgressBar.new()
-	_ammo_bar.show_percentage = false
-	_ammo_bar.custom_minimum_size = Vector2(0, 10)
-	_ammo_bar.max_value = 1.0
-	_ammo_bar.value = 1.0
-	_ammo_fill = UITheme.style(UITheme.ACCENT, 5)
-	_ammo_bar.add_theme_stylebox_override("fill", _ammo_fill)
-	_ammo_bar.add_theme_stylebox_override("background", UITheme.style(Color(1, 1, 1, 0.07), 5))
-	ammo_box.add_child(_ammo_bar)
-	_ammo_box = ammo_box
-	# Bıçak modu göstergesi (varsayılan gizli; _on_local_player_spawned açar)
-	_knife_box = VBoxContainer.new()
-	_knife_box.add_theme_constant_override("separation", 7)
-	_knife_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_knife_box.visible = false
-	_knife_box.add_child(UITheme.label("SOL TIK · BIÇAK", 17, UITheme.TEXT_DIM, UITheme.font_caps))
-	_knife_box.add_child(UITheme.label("BIÇAK", 50, UITheme.TEXT, UITheme.font_mono))
-	stats.add_child(_knife_box)
+	# 3) Alt sağ sıra: Koşan Asker (3 ince hız çizgisi) · Silahlı Çömelen Asker · Kısa El Feneri
+	_sprint_gauge = HUD_WIDGETS.SilhouetteGauge.new(HUD_WIDGETS.SilhouetteGauge.TYPE_RUNNER, Vector2(66, 54))
+	_sprint_gauge.position = Vector2(104, 74)
+	body.add_child(_sprint_gauge)
 
-	# Dayanıklılık: koşu (Shift) + çömelme (Ctrl) + fener (F) — _process'te yerel oyuncudan okunur
-	var stamina_row := HBoxContainer.new()
-	stamina_row.add_theme_constant_override("separation", 18)
-	box.add_child(stamina_row)
-	var sprint := _make_stamina_meter("KOŞU  ·  ZIPLA", UITheme.SUCCESS)   # Shift koşu, Space zıplama — ikisi de bu dayanıklılıktan yer (uzun etiket kartı genişletip GÜÇ slotuna biniyordu)
-	stamina_row.add_child(sprint[0])
-	_sprint_bar = sprint[1]
-	_sprint_fill = sprint[2]
-	_sprint_cap = sprint[3]
-	var crouch := _make_stamina_meter("ÇÖMEL  ·  TAKLA", Color(0.45, 0.75, 1.0))
-	stamina_row.add_child(crouch[0])
-	_crouch_bar = crouch[1]
-	_crouch_fill = crouch[2]
-	_crouch_cap = crouch[3]
-	var fl := _make_stamina_meter("FENER  ·  F", Color.WHITE)
-	stamina_row.add_child(fl[0])
-	_flashlight_bar = fl[1]
-	_flashlight_fill = fl[2]
-	_flashlight_cap = fl[3]
+	_crouch_gauge = HUD_WIDGETS.SilhouetteGauge.new(HUD_WIDGETS.SilhouetteGauge.TYPE_CROUCH, Vector2(62, 54))
+	_crouch_gauge.position = Vector2(184, 74)
+	body.add_child(_crouch_gauge)
+
+	_flashlight_gauge = HUD_WIDGETS.SilhouetteGauge.new(HUD_WIDGETS.SilhouetteGauge.TYPE_FLASHLIGHT, Vector2(66, 36))
+	_flashlight_gauge.position = Vector2(262, 83)
+	body.add_child(_flashlight_gauge)
 
 	_ignore_mouse_recursive(card)
-
-
-## [kutu, çubuk, dolgu stili, başlık]
-func _make_stamina_meter(caption: String, color: Color) -> Array:
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 5)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var cap := UITheme.label(caption, 15, UITheme.TEXT_DIM, UITheme.font_caps)
-	col.add_child(cap)
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 7)
-	bar.max_value = 1.0
-	bar.value = 1.0
-	var fill := UITheme.style(color, 3)
-	bar.add_theme_stylebox_override("fill", fill)
-	bar.add_theme_stylebox_override("background", UITheme.style(Color(1, 1, 1, 0.07), 3))
-	col.add_child(bar)
-	return [col, bar, fill, cap]
-
-
-## Kilitli (tükenmiş, yenileniyor) çubuk kırmızı + yanıp söner; kullanılırken parlak
-func _update_stamina_meter(bar: ProgressBar, fill: StyleBoxFlat, cap: Label, value: float, locked: bool, active: bool, color: Color) -> void:
-	bar.value = value
-	if locked:
-		var blink := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 120.0)
-		fill.bg_color = Color(UITheme.DANGER, blink)
-		cap.add_theme_color_override("font_color", UITheme.DANGER)
-	else:
-		fill.bg_color = color if active or value < 1.0 else Color(color, 0.55)
-		cap.add_theme_color_override("font_color", color if active else UITheme.TEXT_DIM)
 
 
 ## Tek slotluk güç envanteri — oyuncu kartının sağında. PowerupManager (Map'te kardeş node) sinyallerini dinler.
@@ -923,15 +807,15 @@ func _reset_power_status(player: Node) -> void:
 
 
 func _setup_chat() -> void:
-	# Oyuncu kartının üstünde; kapalıyken sadece son mesajlar görünür ve solar (Enter / T ile açılır)
+	# Sol-alt HUD kümesinin üstünde; kapalıyken sadece son mesajlar görünür ve solar (Enter / T ile açılır)
 	_chat = ChatBox.new()
 	_chat.mode = ChatBox.Mode.GAME
 	_chat.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_chat.offset_left = 27
 	_chat.offset_right = 693
-	_chat.offset_top = -580
-	_chat.offset_bottom = -230  # oyuncu kartı (%70 ölçekli, ~180 px) üstü
-	_chat.grow_vertical = Control.GROW_DIRECTION_BEGIN  # içerik büyürse yukarı uzasın, oyuncu kartına binmesin
+	_chat.offset_top = -555
+	_chat.offset_bottom = -205  # sol-alt HUD paneli (184 px) üstü
+	_chat.grow_vertical = Control.GROW_DIRECTION_BEGIN  # içerik büyürse yukarı uzasın, HUD'a binmesin
 	_chat.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_chat)
 
@@ -1190,8 +1074,7 @@ func _on_local_player_spawned(player: Node) -> void:
 	# İsabet onayı (host sadece atana yollar, hasar gerçekten işlendikten sonra) → nişangah X + ses
 	if player.has_signal("hit_confirmed") and not player.is_connected("hit_confirmed", _on_hit_confirmed):
 		player.connect("hit_confirmed", _on_hit_confirmed)
-	_health_bar.max_value = player.max_health
-	_hp_max.text = "/%d" % int(player.max_health)
+	_max_health = maxf(player.max_health, 1.0)
 	_last_health = player.health
 	_on_health_changed(player.health)
 
@@ -1201,10 +1084,10 @@ func _on_local_player_spawned(player: Node) -> void:
 	_team_chip_lbl.text = tr("DEATHMATCH · HERKES TEK") if GameManager.is_deathmatch() else (tr("%s TAKIM") % UITheme.team_tag(team_id))
 	_update_objective()
 
-	# Bıçak modu: mermi/şarjör gizli, yerine "BIÇAK" etiketi
+	# Bıçak modu: mermi dizisi gizli, yerine beyaz bıçak silueti
 	var knife_mode := NetworkManager.get_weapon_mode() == "knife"
-	_ammo_box.visible = not knife_mode
-	_knife_box.visible = knife_mode
+	_ammo_strip.visible = not knife_mode
+	_knife_icon.visible = knife_mode
 	# Başlangıç ammo göstergesini karakter silahına göre ayarla
 	if player.current_weapon:
 		_on_ammo_changed(player.current_weapon.current_ammo, player.current_weapon.max_ammo, false)
@@ -1231,20 +1114,16 @@ func _on_health_changed(new_health: float) -> void:
 		# Hasar büyüdükçe kırmızı güçlenir (mermi ~0.5, yakın bomba 1.0)
 		_hit_flash = maxf(_hit_flash, clampf(0.4 + (_last_health - new_health) / 50.0, 0.4, 1.0))
 	_last_health = new_health
-	_health_bar.value = new_health
-	_hp_value.text = "%d" % int(new_health)
-	var t := new_health / maxf(_health_bar.max_value, 1.0)
-	var col := UITheme.SUCCESS if t > 0.6 else (UITheme.ACCENT if t > 0.3 else UITheme.DANGER)
-	_hp_fill.bg_color = col
-	_hp_value.add_theme_color_override("font_color", UITheme.TEXT if t > 0.3 else UITheme.DANGER)
+	if _heart_gauge != null:
+		_heart_gauge.call(&"set_health", new_health, _max_health)
 
 
 func _on_healed(amount: float) -> void:
 	_heal_flash = 1.0
 	_hit_flash = 0.0  # kırmızı flaş yeşili bastırmasın
 	_show_banner(tr("+%d CAN") % int(amount), Color(0.35, 0.95, 0.5))
-	_hp_value.modulate = Color(0.6, 1.8, 0.8)
-	create_tween().tween_property(_hp_value, "modulate", Color.WHITE, 0.8)
+	if _heart_gauge != null:
+		_heart_gauge.call(&"flash_heal")
 	_spawn_heal_crosses()
 
 
@@ -1276,31 +1155,12 @@ func _spawn_heal_crosses() -> void:
 
 
 func _on_ammo_changed(current: int, total: int, reloading: bool) -> void:
-	if _reload_tween and _reload_tween.is_valid():
-		_reload_tween.kill()
-	_ammo_max.text = "/%d" % total
-	if reloading:
-		_ammo_caption.text = "ŞARJÖR DEĞİŞİYOR"
-		_ammo_caption.add_theme_color_override("font_color", UITheme.ACCENT)
-		_ammo_value.text = "—"
-		_ammo_value.add_theme_color_override("font_color", UITheme.TEXT_DIM)
-		_ammo_fill.bg_color = Color(UITheme.ACCENT, 0.6)
-		_ammo_bar.value = 0.0
-		var reload_time := 1.5
-		if _local_player and is_instance_valid(_local_player) and _local_player.current_weapon:
-			reload_time = _local_player.current_weapon.reload_time
-		_reload_tween = create_tween()
-		_reload_tween.tween_property(_ammo_bar, "value", 1.0, reload_time)
+	if _ammo_strip == null:
 		return
-	_ammo_caption.text = "MERMİ"
-	_ammo_caption.add_theme_color_override("font_color", UITheme.TEXT_DIM)
-	_ammo_value.text = "%d" % current
-	var ratio := float(current) / float(maxi(total, 1))
-	_ammo_bar.value = ratio
-	var low := current <= maxi(1, int(total * 0.2)) and total > 1
-	var empty := current <= 0
-	_ammo_value.add_theme_color_override("font_color", UITheme.DANGER if empty else (UITheme.ACCENT if low else UITheme.TEXT))
-	_ammo_fill.bg_color = UITheme.DANGER if empty or low else UITheme.ACCENT
+	var reload_time := 1.5
+	if _local_player and is_instance_valid(_local_player) and _local_player.current_weapon:
+		reload_time = _local_player.current_weapon.reload_time
+	_ammo_strip.call(&"set_ammo", current, total, reloading, reload_time)
 
 
 # ─────────────────────────────────────────────
@@ -1870,44 +1730,20 @@ func _set_card_icon(card: Panel, taken: bool) -> void:
 	sb.set_corner_radius_all(maxi(2, roundi(card.custom_minimum_size.y * 0.2)))   # köşeler yüksekliğin ~%20'si kadar yuvarlak
 
 
-## Tavsiye: sağ ortada beyaz, kalın olmayan yazı — belirir, ~3 sn kalır, söner
+## Tavsiye: Alan Wake tarzı düz koyu duman kutusu + cümle düzeni beyaz yazı (+ varsa [F]/[Q] tuş rozeti)
 func _show_tip(text: String) -> void:
-	if text.is_empty() or _tip_lbl == null:
+	if text.is_empty() or _tip_toast == null:
 		return
-	# Hep BÜYÜK harf + sonunda ünlem (kullanıcı). Türkçede i → İ (to_upper "I" yapardı)
 	var shown := tr(text)
-	if TranslationServer.get_locale().begins_with("tr"):
-		shown = shown.replace("i", "İ")
-	shown = shown.to_upper()
-	if not shown.ends_with("!"):
-		shown += "!"
-	_tip_lbl.text = shown
-	_tip_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # zaten çevrildi
-	if _tip_tween and _tip_tween.is_valid():
-		_tip_tween.kill()
-	_tip_lbl.modulate.a = 0.0
-	_tip_tween = create_tween()
-	_tip_tween.tween_property(_tip_lbl, "modulate:a", 1.0, 0.3)
-	_tip_tween.tween_interval(3.0)
-	_tip_tween.tween_property(_tip_lbl, "modulate:a", 0.0, 0.9)
+	if not shown.ends_with(".") and not shown.ends_with("!"):
+		shown += "."
+	_tip_toast.call(&"show_message", shown, 3.0)
 
 
-func _show_banner(text: String, color: Color) -> void:
-	_alert_lbl.text = text
-	_alert_lbl.add_theme_color_override("font_color", color)
-	var st := UITheme.style(Color(UITheme.BG, 0.62), 17, Color(color, 0.7), 1, 37, 17)
-	st.shadow_color = Color(color, 0.25)
-	st.shadow_size = 27
-	_alert_chip.add_theme_stylebox_override("panel", st)
-
-	if _banner_tween and _banner_tween.is_valid():
-		_banner_tween.kill()
-	# Not: container içinde olduğu için scale animasyonu kullanılamaz (container sıralarken sıfırlar)
-	_alert_chip.modulate.a = 0.0
-	_banner_tween = create_tween()
-	_banner_tween.tween_property(_alert_chip, "modulate:a", 1.0, 0.18)
-	_banner_tween.tween_interval(2.5)
-	_banner_tween.tween_property(_alert_chip, "modulate:a", 0.0, 0.5)
+func _show_banner(text: String, _color: Color) -> void:
+	if text.is_empty() or _alert_toast == null:
+		return
+	_alert_toast.call(&"show_message", tr(text), 2.5)
 
 
 func _on_card_picked_up(carrier_peer_id: int, _carrier_pos: Vector3, carrier_team_id: int) -> void:

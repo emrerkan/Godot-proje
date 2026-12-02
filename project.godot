@@ -26,6 +26,7 @@ GameManager="*res://autoload/GameManager.gd"
 TeamManager="*res://autoload/TeamManager.gd"
 RoomManager="*res://autoload/RoomManager.gd"
 NetworkManager="*res://autoload/NetworkManager.gd"
+TestTuning="*res://autoload/TestTuning.gd"
 
 [input]
 

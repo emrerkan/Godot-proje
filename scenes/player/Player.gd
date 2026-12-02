@@ -360,13 +360,15 @@ func initialize(p_peer_id: int, p_team_id: int, p_character: String = "Visioner"
 		_dust = DUST_EMITTER.new()   # headless'ta içi boş kalır (burst no-op)
 		add_child(_dust)
 		_dust.position.y = 0.05
-	var char_stats: Dictionary = CHARACTER_STATS.get(p_character, CHARACTER_STATS["Visioner"])
+	var char_stats: Dictionary = TestTuning.get_character_stats(p_character)
 	# Profil yükseltmeleri (karakter başına, NetworkManager.players[peer]["upgrades"] — her peer aynı değeri görür)
 	_upgrade_mult = PROFILE.multipliers(NetworkManager.players.get(p_peer_id, {}).get("upgrades", {}))
 	max_health = char_stats["health"] * _upgrade_mult["health"]
 	speed      = char_stats["speed"] * _upgrade_mult["speed"]
 	if is_knife_mode():
 		speed *= KNIFE_SPEED_MULT
+	if not TestTuning.character_changed.is_connected(_on_tuning_character_changed):
+		TestTuning.character_changed.connect(_on_tuning_character_changed)
 
 	peer_id = p_peer_id
 	team_id = p_team_id
@@ -766,7 +768,8 @@ func _equip_default_weapon() -> void:
 				_broadcast_action(Action.RELOAD))
 	# Atış her peer'da tetiklenir (_spawn_bullet call_local) → ateş pozu
 	current_weapon.fired.connect(_on_weapon_fired)
-	var cfg: Dictionary = WEAPON_CONFIGS.get(character_type, WEAPON_CONFIGS["Visioner"]).duplicate()
+	var base_cfg: Dictionary = WEAPON_CONFIGS.get(character_type, WEAPON_CONFIGS["Visioner"])
+	var cfg: Dictionary = TestTuning.get_weapon_config(character_type, base_cfg)
 	cfg["damage"] = float(cfg["damage"]) * float(_upgrade_mult["damage"])
 	cfg["reload_time"] = float(cfg["reload_time"]) * float(_upgrade_mult["reload"])
 	cfg["fire_rate"] = float(cfg["fire_rate"]) * float(_upgrade_mult["fire_rate"])
@@ -778,6 +781,26 @@ func _equip_default_weapon() -> void:
 	var base_anim: StringName = ANIM_IDLE if is_knife_mode() else ANIM_AIM
 	if _upper and _anim_player and _anim_player.has_animation(base_anim):
 		_upper.set_base(_anim_player.get_animation(base_anim))
+
+
+func _on_tuning_character_changed(char_name: String) -> void:
+	if char_name != "" and char_name != character_type:
+		return
+	var char_stats: Dictionary = TestTuning.get_character_stats(character_type)
+	max_health = float(char_stats["health"]) * float(_upgrade_mult.get("health", 1.0))
+	speed      = float(char_stats["speed"]) * float(_upgrade_mult.get("speed", 1.0))
+	if is_knife_mode():
+		speed *= KNIFE_SPEED_MULT
+	if health > max_health:
+		health = max_health
+		emit_signal("health_changed", health)
+	if current_weapon and is_instance_valid(current_weapon) and current_weapon.has_method("apply_live_config"):
+		var base_cfg: Dictionary = WEAPON_CONFIGS.get(character_type, WEAPON_CONFIGS["Visioner"])
+		var cfg: Dictionary = TestTuning.get_weapon_config(character_type, base_cfg)
+		cfg["damage"]      = float(cfg["damage"]) * float(_upgrade_mult.get("damage", 1.0))
+		cfg["reload_time"] = float(cfg["reload_time"]) * float(_upgrade_mult.get("reload", 1.0))
+		cfg["fire_rate"]   = float(cfg["fire_rate"]) * float(_upgrade_mult.get("fire_rate", 1.0))
+		current_weapon.apply_live_config(cfg)
 
 
 # ─────────────────────────────────────────────
@@ -1855,7 +1878,8 @@ func take_damage(amount: float, shooter_peer_id: int, source: int = DAMAGE_BULLE
 		if source == DAMAGE_SPECIAL:
 			amount = minf(amount, 999.0)
 		else:
-			var cfg: Dictionary = WEAPON_CONFIGS.get(String(shooter.character_type), {})
+			var base_cfg: Dictionary = WEAPON_CONFIGS.get(String(shooter.character_type), {})
+			var cfg: Dictionary = TestTuning.get_weapon_config(String(shooter.character_type), base_cfg)
 			var max_dmg: float = float(cfg.get("damage", 50.0)) * 1.35
 			if cfg.has("one_shot_radius"):
 				var hdist := Vector2((shooter as Node3D).global_position.x - global_position.x,

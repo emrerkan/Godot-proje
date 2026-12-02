@@ -126,15 +126,24 @@ func _update_shake(delta: float) -> void:
 	var s := _trauma * _trauma
 	h_offset = SHAKE_MAX_OFFSET * s * _noise.get_noise_2d(_shake_t, 0.0)
 	v_offset = SHAKE_MAX_OFFSET * s * _noise.get_noise_2d(_shake_t, 100.0)
-	rotation_degrees = Vector3(PITCH, 0.0, SHAKE_MAX_ROLL * s * _noise.get_noise_2d(_shake_t, 200.0))
+	rotation_degrees = Vector3(TestTuning.camera_pitch, 0.0, SHAKE_MAX_ROLL * s * _noise.get_noise_2d(_shake_t, 200.0))
 
 
 func _ready() -> void:
-	rotation_degrees = Vector3(PITCH, 0.0, 0.0)
-	fov = FOV_DEG
+	_apply_tuning()
 	_noise.frequency = 0.4  # × SHAKE_FREQ ≈ 11 Hz titreşim
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	GameManager.local_player_spawned.connect(_on_local_player_spawned)
+	if not TestTuning.camera_changed.is_connected(_apply_tuning):
+		TestTuning.camera_changed.connect(_apply_tuning)
+
+
+func _apply_tuning() -> void:
+	var cur_fov: float = clampf(TestTuning.camera_fov_deg, 10.0, 120.0)
+	OFFSET = TestTuning.camera_base_offset * (tan(deg_to_rad(BASE_FOV_DEG * 0.5)) / tan(deg_to_rad(cur_fov * 0.5)))
+	rotation_degrees = Vector3(TestTuning.camera_pitch, 0.0, rotation_degrees.z)
+	fov = cur_fov
+	_foot_key = Vector3.ZERO   # sınır izi yeni açı/ofsetle yeniden hesaplansın
 
 
 func _on_local_player_spawned(player: Node) -> void:
@@ -217,6 +226,6 @@ func _physics_process(delta: float) -> void:
 		_snapped = true
 	else:
 		# Exponential decay lerp — framerate bağımsız, sinematik yumuşaklık
-		_follow_pos = _follow_pos.lerp(desired, 1.0 - exp(-FOLLOW_SPEED * delta))
+		_follow_pos = _follow_pos.lerp(desired, 1.0 - exp(-TestTuning.camera_follow_speed * delta))
 		_update_kicks(delta)
 		global_position = _follow_pos + (_punch_x + _dip_x).limit_length(KICK_MAX)

@@ -123,9 +123,13 @@ func _ready() -> void:
 				_points.append((c as Marker3D).global_position)
 	if _points.is_empty() and not get_parent().has_signal("map_ready"):  # ImportedMap noktaları sonra verir (set_points)
 		push_warning("PowerupPoints bulunamadı — güç spawn edilmeyecek")
-	_spawn_timer = FIRST_SPAWN_DELAY
+	_spawn_timer = TestTuning.powerup_first_spawn_delay
 	GameManager.kill_happened.connect(_on_kill_happened)
 	NetworkManager.player_disconnected.connect(_on_peer_left)
+	if not TestTuning.powerup_changed.is_connected(_on_tuning_changed):
+		TestTuning.powerup_changed.connect(_on_tuning_changed)
+	if not TestTuning.powerup_spawn_requested.is_connected(debug_spawn_now):
+		TestTuning.powerup_spawn_requested.connect(debug_spawn_now)
 	# Sis dokusu harita yüklenirken hazırlansın (ilk sis bombasında donma olmasın)
 	preload("res://scenes/world/SmokeCloud.gd").warm_up()
 	# Geç katılan / migration sonrası client: aktif güçleri host'tan iste
@@ -151,8 +155,28 @@ func _process(delta: float) -> void:
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
 		return
-	_spawn_timer = randf_range(SPAWN_INTERVAL.x, SPAWN_INTERVAL.y)
-	if _items.size() >= MAX_ACTIVE:
+	var interval := TestTuning.get_powerup_spawn_interval()
+	_spawn_timer = randf_range(interval.x, interval.y)
+	if _items.size() >= TestTuning.powerup_max_active:
+		return
+	_try_spawn_random_powerup()
+
+
+func _on_tuning_changed() -> void:
+	var interval := TestTuning.get_powerup_spawn_interval()
+	if _spawn_timer > interval.y:
+		_spawn_timer = interval.y
+
+
+func debug_spawn_now() -> void:
+	if not NetworkManager.is_host() or GameManager.state != GameManager.State.IN_GAME or _points.is_empty():
+		return
+	_try_spawn_random_powerup()
+
+
+func _try_spawn_random_powerup() -> void:
+	var picked := _pick_type()
+	if picked == NONE:
 		return
 	# Dolu olmayan ve oyunculara çok yakın olmayan bir köşe seç
 	var free: Array[Vector3] = []
@@ -163,7 +187,8 @@ func _process(delta: float) -> void:
 		return
 	var id := _next_id
 	_next_id += 1
-	_spawn_rpc.rpc(id, _pick_type(), free.pick_random(), randf_range(LIFETIME.x, LIFETIME.y))
+	var life := TestTuning.get_powerup_lifetime()
+	_spawn_rpc.rpc(id, picked, free.pick_random(), randf_range(life.x, life.y))
 
 
 ## Host-only: her tuzağın ömür/tetikleme/DOT/kurtarma mantığı — _door_unlock ile birebir aynı "yakınlıkla
@@ -391,16 +416,22 @@ func _local_team() -> int:
 ## Bıçak modunda ÖZEL SİLAH doğmaz (tüfekle ateşlenir, bıçak modunda tüfek yok)
 func _pick_type() -> int:
 	var knife := NetworkManager.get_weapon_mode() == "knife"
+	var weights: Dictionary = TestTuning.get_powerup_weights()
 	var total := 0
-	for t: int in WEIGHTS:
+	for t: int in weights:
 		if knife and t == Type.SPECIAL_GUN:
 			continue
-		total += WEIGHTS[t]
+		total += maxi(int(weights[t]), 0)
+	if total <= 0:
+		return NONE
 	var roll := randi() % total
-	for t: int in WEIGHTS:
+	for t: int in weights:
 		if knife and t == Type.SPECIAL_GUN:
 			continue
-		roll -= WEIGHTS[t]
+		var w := maxi(int(weights[t]), 0)
+		if w <= 0:
+			continue
+		roll -= w
 		if roll < 0:
 			return t
 	return Type.HEAL
