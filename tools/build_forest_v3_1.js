@@ -1488,33 +1488,39 @@ function buildForestNature() {
   }
 
   let fernCount = 0;
-  // Place ferns around trees, stumps, rocks, creek banks, and building edges
+  function isInsideBuilding(fx, fz) {
+    if (fx > -29.5 && fx < -14.5 && fz > -9.5 && fz < 9.5) return true;   // Sawmill
+    if (fx > 15.5 && fx < 28.5 && fz > -12.5 && fz < 4.5) return true;    // Barracks
+    if (fx > -28.5 && fx < -16.5 && fz > -36.0 && fz < -26.0) return true; // NW LumberShed
+    if (fx > 18.0 && fx < 30.0 && fz > 16.5 && fz < 27.5) return true;    // SE ArmoryShed
+    return false;
+  }
+  function addFern(fx, fz, scMin, scMax) {
+    if (Math.abs(fx) > 48.0 || Math.abs(fz) > 48.0) return false;
+    if (distToCreekCenter(fx, fz) < CREEK_HALF_WIDTH + 0.35 || isOnBridge(fx, fz, 0.6, 0.6)) return false;
+    if (isInsideBuilding(fx, fz)) return false;
+    // Karakter seçim vitrini (kamera + 5 operatör) önünü/içini temiz tut
+    if (fx > 15.5 && fx < 28.5 && fz > -24.5 && fz < -11.0) return false;
+    fernCount++;
+    const id = String(fernCount).padStart(3, '0');
+    const sc = randRange(scMin, scMax);
+    addGeometryNode(`Prop_Fern_Grass_${id}`, fernMeshes[fernCount % 3], [fx, groundHeightAt(fx, fz), fz], randRange(0, Math.PI * 2), [sc, sc, sc]);
+    return true;
+  }
+  // Place ferns around trees (~76 around trees)
   for (let i = 0; i < placedTreePositions.length && fernCount < 76; i++) {
     if (i % 2 === 0 || fernCount < 50) {
       const [tx, tz] = placedTreePositions[i];
       const ang = randRange(0, Math.PI * 2);
-      const d = randRange(0.9, 1.9);
-      const fx = tx + Math.cos(ang) * d;
-      const fz = tz + Math.sin(ang) * d;
-      if (Math.abs(fx) > 48.0 || Math.abs(fz) > 48.0) continue;
-      if (distToCreekCenter(fx, fz) < CREEK_HALF_WIDTH + 0.3 || isOnBridge(fx, fz, 0.5, 0.5)) continue;
-      fernCount++;
-      const id = String(fernCount).padStart(3, '0');
-      const sc = randRange(0.75, 1.30);
-      addGeometryNode(`Prop_Fern_Grass_${id}`, fernMeshes[fernCount % 3], [fx, groundHeightAt(fx, fz), fz], randRange(0, Math.PI * 2), [sc, sc, sc]);
+      const d = randRange(0.95, 2.0);
+      addFern(tx + Math.cos(ang) * d, tz + Math.sin(ang) * d, 0.75, 1.30);
     }
   }
+  // Extra scattered ferns across the forest floor (~114 total)
   for (let attempt = 0; attempt < 220 && fernCount < 114; attempt++) {
     const fx = randRange(-45, 45);
     const fz = randRange(-45, 45);
-    if (distToCreekCenter(fx, fz) < CREEK_HALF_WIDTH + 0.4 || isOnBridge(fx, fz, 0.5, 0.5)) continue;
-    // Don't put bushes inside buildings
-    if (fx > -29.5 && fx < -14.5 && fz > -9.5 && fz < 9.5) continue;
-    if (fx > 15.5 && fx < 28.5 && fz > -12.5 && fz < 4.5) continue;
-    fernCount++;
-    const id = String(fernCount).padStart(3, '0');
-    const sc = randRange(0.70, 1.35);
-    addGeometryNode(`Prop_Fern_Grass_${id}`, fernMeshes[fernCount % 3], [fx, groundHeightAt(fx, fz), fz], randRange(0, Math.PI * 2), [sc, sc, sc]);
+    addFern(fx, fz, 0.70, 1.35);
   }
 
   return { treeCount, perimeterTreeCount, interiorTreeCount, stumpCount, fallenCount, rockCount, fernCount, placedTreePositions, stumpPositions };
@@ -1551,31 +1557,31 @@ function buildDecalsAndScatter() {
     return true;
   }
 
-  // 6A. 86 Creeping Ground Vines & Ivy (`decal_vines_ivy`) — explicitly requested by user!
+  // 6A. 128 Creeping Ground Vines & Ivy (`decal_vines_ivy`)
   // Dense near trees, building perimeters, rocks, and forest floor trails
-  for (let i = 0; i < 86; i++) {
+  for (let i = 0; i < 128; i++) {
     let x, z;
-    if (i < 34 && i < natureStats.placedTreePositions.length) {
-      const tp = natureStats.placedTreePositions[(i * 3) % natureStats.placedTreePositions.length];
+    if (i < 54 && natureStats.placedTreePositions.length > 0) {
+      const tp = natureStats.placedTreePositions[(i * 2) % natureStats.placedTreePositions.length];
       const ang = randRange(0, Math.PI * 2);
-      x = tp[0] + Math.cos(ang) * randRange(1.0, 2.8);
-      z = tp[1] + Math.sin(ang) * randRange(1.0, 2.8);
+      x = tp[0] + Math.cos(ang) * randRange(1.0, 2.9);
+      z = tp[1] + Math.sin(ang) * randRange(1.0, 2.9);
     } else {
       x = randRange(-44, 44);
       z = randRange(-44, 44);
     }
-    const sx = randRange(2.4, 4.8);
-    const sz = randRange(1.8, 3.8);
+    const sx = randRange(2.6, 5.2);
+    const sz = randRange(2.0, 4.2);
     if (addGroundDecal('Vines', decalMeshVines, x, z, sx, sz, 0.018 + (i % 5) * 0.001, randRange(0, Math.PI * 2))) {
       counts.vines++;
     }
   }
 
-  // 6B. 46 Moss Patches (`decal_moss_patch`)
-  for (let i = 0; i < 46; i++) {
+  // 6B. 92 Moss Patches (`decal_moss_patch`)
+  for (let i = 0; i < 92; i++) {
     const x = randRange(-45, 45);
     const z = randRange(-45, 45);
-    const s = randRange(2.2, 4.5);
+    const s = randRange(2.6, 5.2);
     if (addGroundDecal('Moss', decalMeshMoss, x, z, s, s * randRange(0.8, 1.2), 0.014 + (i % 4) * 0.001, randRange(0, Math.PI * 2))) {
       counts.moss++;
     }

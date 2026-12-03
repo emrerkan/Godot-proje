@@ -140,7 +140,8 @@ var _invis_tween: Tween = null
 
 func _ready() -> void:
 	UITheme.apply(get_tree())
-	preload("res://scenes/audio/MenuMusic.gd").stop(get_tree())   # oyun başladı → menü müziği biter (kullanıcı isteği)
+	if GameManager.state != GameManager.State.CHARACTER_SELECT:
+		preload("res://scenes/audio/MenuMusic.gd").stop(get_tree())   # oyun başladı → menü müziği biter (kullanıcı isteği)
 	GameManager.game_ended.connect(_on_game_ended)
 	GameManager.card_picked_up.connect(_on_card_picked_up)
 	GameManager.card_dropped.connect(_on_card_dropped)
@@ -173,6 +174,18 @@ func _ready() -> void:
 	_setup_end_overlay()
 
 	_update_objective()
+	if GameManager.state == GameManager.State.CHARACTER_SELECT:
+		set_char_select_hidden(true)
+
+
+## Harita karakter seçimi aşamasındayken HUD gizlenir ve girdi/işlem tüketmez; maç başlayınca etkinleşir
+func set_char_select_hidden(hidden: bool) -> void:
+	visible = not hidden
+	process_mode = Node.PROCESS_MODE_DISABLED if hidden else Node.PROCESS_MODE_INHERIT
+	if not hidden:
+		preload("res://scenes/audio/MenuMusic.gd").stop(get_tree())
+		if _objective_lbl != null:
+			_update_objective()
 
 
 ## Dil değişince (ESC → AYARLAR) kodla biçimlenmiş metinleri yeniden yaz — sabit metinleri Control'ler kendisi çevirir
@@ -1451,9 +1464,7 @@ func _on_match_started() -> void:
 	_show_countdown(0)
 	_update_objective()
 	if was_warmup:
-		_show_banner("MAÇ BAŞLADI  ·  SADECE BIÇAK" if NetworkManager.get_weapon_mode() == "knife" else "MAÇ BAŞLADI", UITheme.SUCCESS)
-		if _is_timed():
-			_show_tip("Kazanmak için öldür")   # kartlı modda tavsiyeyi hedef çipi verir ("Kartı bul ve al")
+		_show_banner("MAÇ BAŞLADI", UITheme.SUCCESS)
 
 
 ## Süreli (kartsız) maç mı? GameManager alanı/fonksiyonu henüz yoksa false
@@ -1547,14 +1558,11 @@ func _update_objective() -> void:
 			tip = "Taşıyıcıları durdur"
 		else:
 			text = tr("KARTLAR")
-			tip = "Kartları bul ve al"
 	elif GameManager.get_card_carriers().is_empty():
 		text = tr("KART YERDE")
-		tip = "Kartı bul ve al"
 	elif GameManager.is_card_carrier(local_id):
 		text = tr("KART SENDE")
 		col = UITheme.SUCCESS
-		tip = "Kapıya koş, çemberde kal"
 	else:
 		var carrier_peer: int = GameManager.get_card_carriers()[0]
 		var cdata: Dictionary = NetworkManager.players.get(carrier_peer, {})
@@ -1562,13 +1570,10 @@ func _update_objective() -> void:
 		col = TeamManager.get_color(tid)
 		if GameManager.is_deathmatch():
 			text = tr("KART %s OYUNCUSUNDA") % String(cdata.get("name", "?")).to_upper()
-			tip = "Taşıyıcıyı durdur"
 		elif tid == local_team:
 			text = tr("KART TAKIMINDA")
-			tip = "Taşıyıcıyı koru"
 		else:
 			text = tr("KART %s TAKIMINDA") % TeamManager.get_team_name(tid).to_upper()
-			tip = "Taşıyıcıyı durdur"
 	# Tavsiye çipte yazmaz → sağ ortada, sadece durum değişince
 	if tip != _last_obj_tip:
 		_last_obj_tip = tip
@@ -1841,12 +1846,10 @@ func _on_door_unlock_changed(ratio: float, unlock_team_id: int) -> void:
 		var reset_mine := GameManager.is_card_carrier(NetworkManager.get_local_id()) and (GameManager.is_deathmatch() or unlock_team_id == _get_local_team())
 		if ratio <= 0.0 and was > 0.0 and reset_mine:
 			_show_banner("KİLİT SIFIRLANDI", UITheme.DANGER)
-			_show_tip("Çemberde kal")
 		return
 	var tid: int = unlock_team_id
 	var col := UITheme.ACCENT
 	var text := ""
-	var tip := ""
 	if GameManager.is_deathmatch():
 		var upeer := GameManager.get_unlocking_peer()
 		if upeer == NetworkManager.get_local_id():
@@ -1858,7 +1861,6 @@ func _on_door_unlock_changed(ratio: float, unlock_team_id: int) -> void:
 		var uname: String = String(NetworkManager.players.get(upeer, {}).get("name", "?")).to_upper()
 		text = tr("%s KAPIYI AÇIYOR") % uname
 		col = UITheme.DANGER
-		tip = "Kapıya git, onu durdur"
 	elif tid == _get_local_team() and GameManager.is_card_carrier(NetworkManager.get_local_id()):
 		_carrier_bar_fill.value = ratio
 		_carrier_bar.visible = true
@@ -1868,13 +1870,9 @@ func _on_door_unlock_changed(ratio: float, unlock_team_id: int) -> void:
 	elif tid == _get_local_team():
 		text = tr("%s TAKIM KAPIYI AÇIYOR") % TeamManager.get_team_name(tid).to_upper()
 		col = TeamManager.get_color(tid)
-		tip = "Taşıyıcıyı koru"
 	else:
 		text = tr("%s TAKIM KAPIYI AÇIYOR") % TeamManager.get_team_name(tid).to_upper()
 		col = UITheme.DANGER
-		tip = "Kapıya git, onları durdur"
-	if not _unlock_panel.visible:
-		_show_tip(tip)   # panel ilk belirdiğinde bir kez
 	_unlock_lbl.text = text
 	_unlock_lbl.add_theme_color_override("font_color", col)
 	_unlock_bar.color = col

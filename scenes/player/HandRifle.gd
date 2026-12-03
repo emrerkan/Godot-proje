@@ -58,6 +58,9 @@ func _palm_center(sk: Skeleton3D, hand_id: int, mid1_id: int, mid2_id: int) -> V
 
 ## Sadece bıçak modu: tüfek hep gizli, bıçak hep sağ elde; aim_error 0 (nişan düzeltmesi yok)
 var knife_only := false
+## Hazır duruş bıçak ince ayarı (Remote sahne ağacında HandRifle düğümünden canlı ayarlanabilir)
+@export var knife_offset := Vector3(0.028, 0.0, 0.0)
+@export var knife_rot_deg := Vector3(0.0, 30.0, 0.0)
 
 
 func show_knife(duration: float) -> void:
@@ -69,13 +72,14 @@ func _process_modification_with_delta(delta: float) -> void:
 	if sk == null or rifle == null or _grip < 0 or _support < 0:
 		return
 	if knife_only and knife:
+		_knife_time = maxf(_knife_time - delta, 0.0)
 		aim_error = 0.0
 		aim_valid = false
 		rifle.visible = false
 		var on := _middle >= 0 and _thumb >= 0
 		knife.visible = on
 		if on:
-			_place_knife(sk)
+			_place_knife(sk, _knife_time > 0.0)
 		return
 	if knife:
 		_knife_time = maxf(_knife_time - delta, 0.0)
@@ -83,7 +87,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		knife.visible = knife_on
 		rifle.visible = not knife_on
 		if knife_on:
-			_place_knife(sk)
+			_place_knife(sk, true)
 			aim_valid = false
 			return
 	var hand := sk.get_bone_global_pose(_grip)
@@ -124,18 +128,37 @@ func _process_modification_with_delta(delta: float) -> void:
 	rifle.transform = xf
 
 
-## Bıçak sap ortası yumrukta (el ile orta parmak kökü arası), ağız (-Z) başparmak yönüne — parmaklara dik
-func _place_knife(sk: Skeleton3D) -> void:
+## Bıçak sap ortası avuç içinde (_palm_center).
+## - stabbing=true (bıçaklama anı): başparmak yönünde ileri saplama.
+## - stabbing=false (hazır duruş / yürüyüş / karakter seçimi): tüm özel karakterlerin el kemik rest
+##   açıları farklı olduğundan, iskelet uzayında ileri (+Z) + hafif aşağı (-Y) + kalçadan hafif dışa (-X)
+##   sabit taktik tutuş kullanılır; kol kalkınca (takla/hareket) el yönüyle harmanlanır.
+func _place_knife(sk: Skeleton3D, stabbing: bool = false) -> void:
 	var hand := sk.get_bone_global_pose(_grip).origin
 	var fingers := sk.get_bone_global_pose(_middle).origin - hand
 	var thumb := sk.get_bone_global_pose(_thumb).origin - hand
 	if fingers.length() < 0.001:
 		return
 	var f := fingers.normalized()
-	var blade := thumb - f * thumb.dot(f)
-	if blade.length() < 0.001:
+	var palm := _palm_center(sk, _grip, _mid1_r, _mid2_r)
+	if stabbing:
+		var blade := thumb - f * thumb.dot(f)
+		if blade.length() < 0.001:
+			return
+		knife.transform = Transform3D(Basis.looking_at(blade.normalized(), f), palm)
 		return
-	knife.transform = Transform3D(Basis.looking_at(blade.normalized(), f), hand + fingers * 0.6)
+	# İskelet uzayında karakter +Z'ye bakar, sağ el -X tarafındadır → ileri + hafif aşağı + hafif dışa
+	var ready_dir := Vector3(-0.06, -0.42, 0.90).normalized()
+	# Kol doğal sarktığında (f.y < 0) ready_dir tam geçerli; taklada kol yukarı kalkınca f ile karışır
+	var upright := clampf(-f.y * 1.6, 0.0, 1.0)
+	var blade_dir := f.lerp(ready_dir, upright).normalized()
+	var up_dir := Vector3.UP if absf(blade_dir.y) < 0.95 else Vector3.FORWARD
+	var rot_extra := Basis.from_euler(Vector3(
+		deg_to_rad(knife_rot_deg.x),
+		deg_to_rad(knife_rot_deg.y),
+		deg_to_rad(knife_rot_deg.z)
+	))
+	knife.transform = Transform3D(Basis.looking_at(blade_dir, up_dir) * rot_extra, palm + knife_offset)
 
 
 ## ── Gerçek silah modelleri (kullanıcının Tripo modelleri, 2026-11-14) ──

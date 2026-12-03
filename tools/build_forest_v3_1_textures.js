@@ -510,14 +510,20 @@ detect_3d/compress_to=0
         h -= damp * 0.06;
       }
 
-      // Scattered subtle dark moss patches creeping into damp spots
-      const moss = smoothstep(0.58, 0.78, fbm(u + 0.17, v + 0.41, 6, 4, 223));
-      if (moss > 0.02) {
-        r = lerp(r, 34 + (nHi - 0.5) * 10, moss * 0.78);
-        g = lerp(g, 56 + (nHi - 0.5) * 14, moss * 0.78);
-        b = lerp(b, 24 + (nHi - 0.5) * 8, moss * 0.78);
-        rough = lerp(rough, 185, moss * 0.5);
-        h += moss * 0.05;
+      // Lush woodland grass & moss ground cover creeping across the forest floor
+      const moss = smoothstep(0.35, 0.66, fbm(u + 0.17, v + 0.41, 6, 4, 223));
+      const grassPatch = smoothstep(0.42, 0.70, fbm(u + 0.63, v + 0.19, 10, 4, 257));
+      const greenAmt = Math.max(moss, grassPatch * 0.85);
+      if (greenAmt > 0.02) {
+        const bladeNoise = (nHi - 0.5) * 18 + (nMid - 0.5) * 12;
+        const gr = 28 + bladeNoise * 0.45;
+        const gg = 66 + bladeNoise * 0.95 + grassPatch * 14;
+        const gb = 22 + bladeNoise * 0.35;
+        r = lerp(r, gr, greenAmt * 0.84);
+        g = lerp(g, gg, greenAmt * 0.84);
+        b = lerp(b, gb, greenAmt * 0.84);
+        rough = lerp(rough, 188, greenAmt * 0.55);
+        h += greenAmt * 0.06;
       }
 
       c.r[idx] = r; c.g[idx] = g; c.b[idx] = b; c.a[idx] = 1;

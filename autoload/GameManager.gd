@@ -41,6 +41,7 @@ const PROFILE := preload("res://scenes/profile/PlayerProfile.gd")
 const LOADING := preload("res://scenes/ui/LoadingScreen.gd")
 const CHAR_SELECT_SETTLE_FRAMES := 6
 const MAP_SETTLE_FRAMES := 6
+const CHAR_PREP_LOADING_TIME := 1.6   # karakter seçimi sonrası "Karakterler hazırlanıyor" yükleme perdesi (sn)
 const XP_KILL := 100
 const XP_CARRIER_KILL_BONUS := 150    # kart taşıyıcısını öldürmek
 const XP_KNIFE_BONUS := 40            # bıçakla öldürmek (önden)
@@ -102,6 +103,8 @@ var map_scene: PackedScene = null
 var char_select_scene: PackedScene = null
 var card_scene: PackedScene = null
 var door_scene: PackedScene = null
+var _char_select_layer: CanvasLayer = null
+var _map_root_orig_name: String = ""
 
 ## peer_id -> Player node referansı
 var active_players: Dictionary = {}
@@ -151,19 +154,80 @@ func start_game() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _start_game_rpc() -> void:
+	var gen := _session_gen
+	_cleanup_char_select_overlay()
 	state = State.CHARACTER_SELECT
+	active_players.clear()
 	cards.clear()
 	door_instance = null
 	door_unlock = 0.0
 	_unlock_team = -1
 	player_stats.clear()
 	_bot_nav = null
-	# Yükleme perdesi: CharacterSelect _ready'de 5 önizleme modeli kurar (ana iş parçacığı birkaç kare kilitlenir)
-	LOADING.open(get_tree(), "YÜKLENİYOR", "Operatörler hazırlanıyor")
+	match_live = false
+	_local_loaded = false
+	# Harita doğrudan karakter seçiminden önce yüklenir → operatör seçimi gerçek harita içinde yapılır ve seçim bitince
+	# ikinci bir harita yükleme ekranı girmeden doğrudan ısınma/maç başlar.
+	var map_title := String(NetworkManager.get_map_info().get("name", "Operatörler hazırlanıyor"))
+	LOADING.open(get_tree(), "YÜKLENİYOR", map_title)
 	await get_tree().process_frame   # perde çizilsin
 	await get_tree().process_frame
-	get_tree().change_scene_to_packed(char_select_scene)
+	if gen != _session_gen or state != State.CHARACTER_SELECT:
+		return
+	get_tree().change_scene_to_packed(_get_map_scene())
+	await get_tree().process_frame
+	if gen != _session_gen or state != State.CHARACTER_SELECT:
+		return
+	var scene := get_tree().current_scene
+	if scene != null:
+		_set_scene_hud_hidden(scene, true)
+	await get_tree().process_frame
+	await _wait_map_ready()
+	if gen != _session_gen or state != State.CHARACTER_SELECT:
+		return
+	scene = get_tree().current_scene
+	if scene == null:
+		return
+	_set_scene_hud_hidden(scene, true)
+	_map_root_orig_name = String(scene.name)
+	scene.name = "CharacterSelectStage"
+	var layer := CanvasLayer.new()
+	layer.name = "CharacterSelectLayer"
+	layer.layer = 10
+	scene.add_child(layer)
+	var cs_ui: Node = char_select_scene.instantiate()
+	layer.add_child(cs_ui)
+	_char_select_layer = layer
 	LOADING.close(get_tree(), CHAR_SELECT_SETTLE_FRAMES)
+
+
+func _cleanup_char_select_overlay() -> void:
+	if get_tree() != null and get_tree().root != null:
+		get_tree().root.disable_3d = false
+	if _char_select_layer != null and is_instance_valid(_char_select_layer):
+		for ch in _char_select_layer.get_children():
+			if ch.has_method("teardown_stage"):
+				ch.call("teardown_stage")
+		if _char_select_layer.get_parent() != null:
+			_char_select_layer.get_parent().remove_child(_char_select_layer)
+		_char_select_layer.queue_free()
+	_char_select_layer = null
+	var cs := get_tree().current_scene
+	if cs != null and not _map_root_orig_name.is_empty():
+		cs.name = _map_root_orig_name
+	_map_root_orig_name = ""
+
+
+func _set_scene_hud_hidden(scene: Node, hidden: bool) -> void:
+	if scene == null:
+		return
+	var hud := scene.get_node_or_null("HUD")
+	if hud == null:
+		return
+	if hud.has_method("set_char_select_hidden"):
+		hud.call("set_char_select_hidden", hidden)
+	elif "visible" in hud:
+		hud.set("visible", not hidden)
 
 
 ## Tüm oyuncular karakter seçimini tamamladığında host tarafından çağrılır
@@ -190,6 +254,29 @@ func check_all_characters_selected() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _begin_actual_game_rpc() -> void:
+	var gen := _session_gen
+	# Onaylanan karakterin geriye takla (BackFlip) animasyonu bitmeden yükleme ekranına geçme
+	if _char_select_layer != null and is_instance_valid(_char_select_layer):
+		for ch in _char_select_layer.get_children():
+			if ch.has_method("wait_confirm_anim"):
+				await ch.call("wait_confirm_anim")
+				break
+	if gen != _session_gen:
+		return
+
+	# Takla bitti → haritaya geçmeden önce 1-2 saniyelik "Karakterler hazırlanıyor" yükleme perdesi göster
+	var map_title := String(NetworkManager.get_map_info().get("name", ""))
+	var prep_start := Time.get_ticks_msec() / 1000.0
+	if not is_benchmark:
+		LOADING.open(get_tree(), "KARAKTERLER HAZIRLANIYOR", map_title)
+		LOADING.set_progress(get_tree(), 0.08)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if gen != _session_gen:
+			return
+
+	# Karakter seçim katmanını kaldır ve harita kök adını ("ImportedMap" / "Map") tüm peer'larda senkron geri yükle
+	_cleanup_char_select_overlay()
 	state = State.IN_GAME
 	_reset_match_xp(true)
 	_match_stats_recorded = false
@@ -206,20 +293,47 @@ func _begin_actual_game_rpc() -> void:
 		_load_wait_left = LOAD_WAIT_MAX
 		_load_status_timer = 0.0
 		_countdown_left = -1.0
-	# Sahne HEMEN değişir (geç kalan peer başkalarının spawn RPC'sini eski sahnede kaçırmasın); ağır GLB'yi
-	# ImportedMap iş parçacığında yükler, perde map_ready + kendi oyuncumuz doğana kadar açık kalır.
-	LOADING.open(get_tree(), "YÜKLENİYOR", "Harita hazırlanıyor")
-	get_tree().change_scene_to_packed(_get_map_scene())
-	await get_tree().process_frame
-	await get_tree().process_frame
-	await _wait_map_ready()
-	if state != State.IN_GAME:
+
+	# Harita zaten karakter seçiminde yüklendiyse sahne değiştirilmez; doğrudan oyuncu/bot doğurulur.
+	# (İzleyici veya doğrudan çağrı yedek yolu da korunur.)
+	var scene := get_tree().current_scene
+	var map_in_tree := scene != null and (scene.has_signal("map_ready") or scene.get_node_or_null("SpawnPoints") != null)
+	var map_was_ready := map_in_tree and (not scene.has_signal("map_ready") or bool(scene.get("is_map_ready")))
+	if not map_in_tree:
+		LOADING.open(get_tree(), "KARAKTERLER HAZIRLANIYOR", "Harita hazırlanıyor")
+		get_tree().change_scene_to_packed(_get_map_scene())
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _wait_map_ready()
+	elif not map_was_ready:
+		LOADING.open(get_tree(), "KARAKTERLER HAZIRLANIYOR", "Harita hazırlanıyor")
+		await _wait_map_ready()
+
+	if gen != _session_gen or state != State.IN_GAME:
 		return  # yüklerken atıldı / menüye dönüldü
+	scene = get_tree().current_scene
+	if scene != null:
+		_set_scene_hud_hidden(scene, false)
+		var cam_ctrl := scene.get_node_or_null("Camera3D") as Camera3D
+		if cam_ctrl != null:
+			cam_ctrl.make_current()
 	_spawn_local_player()
 	if NetworkManager.is_host():
 		_spawn_bots()  # harita hazır (map_ready sonrası) → BotNav + bot oyuncular
+
+	# Kısa hazırlık perdesini yumuşak ilerleme çubuğuyla tamamla (~1.6 sn)
+	if not is_benchmark:
+		while true:
+			if gen != _session_gen or state != State.IN_GAME:
+				return
+			var elapsed := Time.get_ticks_msec() / 1000.0 - prep_start
+			var ratio := clampf(elapsed / CHAR_PREP_LOADING_TIME, 0.08, 1.0)
+			LOADING.set_progress(get_tree(), ratio)
+			if elapsed >= CHAR_PREP_LOADING_TIME:
+				break
+			await get_tree().process_frame
+
 	_local_loaded = true
-	# Isınma: perde kalkar, oyuncu dolaşabilir — maç herkes yüklenince _match_go_rpc ile başlar
 	LOADING.close(get_tree(), MAP_SETTLE_FRAMES)
 	if NetworkManager.is_host():
 		_on_peer_loaded(1)
@@ -951,6 +1065,7 @@ func _end_game_rpc(winning_team: int, reason: String = "", winner_peer: int = -1
 ## Maç bitince herkes aynı oturumda lobiye geri döner (lobi kapanmaz) — host RETURN_TO_LOBBY_DELAY sonra çağırır.
 @rpc("authority", "call_local", "reliable")
 func _return_to_lobby_rpc() -> void:
+	_cleanup_char_select_overlay()
 	state = State.LOBBY
 	active_players.clear()
 	player_stats.clear()
@@ -1568,6 +1683,7 @@ func restore_from_migration(mig: Dictionary) -> void:
 	# Kill/ölüm istatistikleri isimle taşınır, yeni peer id'lere geri eşlenir
 	_restore_stats_by_name(mig.get("stats_by_name", {}))
 	# Oyun durumunu sıfırla — migration'da yükleme beklemesi YOK (maç zaten sürüyordu, herkes kendi yüklenince oynar)
+	_cleanup_char_select_overlay()
 	state = State.IN_GAME
 	match_live = true
 	_local_loaded = true
@@ -1629,6 +1745,7 @@ func _restore_stats_by_name(by_name: Dictionary) -> void:
 
 func return_to_menu() -> void:
 	_session_gen += 1
+	_cleanup_char_select_overlay()
 	# Maç sürerken menüye dönen = terk (player_stats temizlenmeden önce kaydet; yüklemede atılan match_live false → kaydedilmez)
 	if state == State.IN_GAME:
 		_record_match_stats("abandoned")

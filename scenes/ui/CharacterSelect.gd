@@ -1,11 +1,15 @@
 ## CharacterSelect.gd — Yön B ("Tim Dizilimi" / Squad Lineup)
-## 5 operatör tek tam ekran 3D hangarda V-formasyonunda durur (elinde kendi 3D silahıyla).
-## Hover/seçili operatöre üst spot ışık ve rim ışığı kilitlenir, kamera yumuşakça ona yaklaşır;
-## diğer 4 operatör karanlıkta siluet kalır. Altta "Sis & Cam" v2 köşe braketli brifing paneli
-## ve tek sodyum kehribarı PrimaryButton (ONAYLA) bulunur.
+## İki sahne tasarımını canlı olarak destekler (sağ üstteki ESKİ TASARIM / YENİ TASARIM düğmesiyle anında geçiş):
+##  - YENİ TASARIM (varsayılan): Seçilen haritanın (ImportedMap / Map) en ikonik açık noktasında doğrudan harita içinde
+##    5 operatör V-formasyonunda dizilir; ayakları arazi eğimine ışınla oturtulur, haritanın gerçek gece atmosferi ve
+##    çevre efektleri (kum, sis, buhar, plazma, kıvılcım) arkada canlı akar.
+##  - ESKİ TASARIM: Tam ekran taktik hangar (SharpViewport + MenuFloor.gdshader ızgara zemin) üzerinde 5 operatör dizilir.
+## Hover/seçili operatöre üst spot ışık ve ışık huzmesi kilitlenir, kamera yumuşakça ona yaklaşır;
+## altta "Sis & Cam" v2 köşe braketli brifing paneli ve tek sodyum kehribarı PrimaryButton (ONAYLA) bulunur.
 
 extends Control
 
+const SETTINGS_PATH := "user://settings.cfg"
 const PROFILE := preload("res://scenes/profile/PlayerProfile.gd")
 const SHARP_VIEWPORT := preload("res://scenes/ui/SharpViewport.gd")
 const WEAPON_RENDER := preload("res://scenes/ui/WeaponRender.gd")
@@ -51,7 +55,7 @@ const STAT_ORDER: Array[String] = ["Can", "Hız", "Hasar", "Menzil"]
 # Yükseltilmiş tavanı kapsar (Lv5 +%12.5 Can / +%10 Hasar / +%7.5 Hız → bar tavana yapışmaz)
 const STAT_MAX: Dictionary = {"Can": 175.0, "Hız": 11.5, "Hasar": 135.0, "Menzil": 135.0}
 
-# V-formasyonu sahne dizilimi (5 operatör tek hangarda)
+# V-formasyonu sahne dizilimi (5 operatör)
 const LINEUP_POS: Array[Vector3] = [
 	Vector3(-3.3, 0.0, -1.05),
 	Vector3(-1.65, 0.0, -0.40),
@@ -63,21 +67,31 @@ const LINEUP_POS: Array[Vector3] = [
 const LINEUP_YAW: Array[float] = [PI + 0.22, PI + 0.11, PI, PI - 0.11, PI - 0.22]
 const CAM_BASE_POS := Vector3(0.0, 2.02, 8.55)
 const CAM_BASE_LOOK := Vector3(0.0, 0.96, -0.35)
+const CONFIRM_FLIP_ANIM := &"BackFlip"
+const CONFIRM_FLIP_SPEED := 1.25
+const CONFIRM_FLIP_END := 1.7   # Player.FLIP_END[Flip.BACK] ile aynı klip bitiş anı
+
+signal confirm_anim_finished
 
 var _local_selected: String = ""
 var _confirmed: bool = false
+var _confirm_anim_active: bool = false
 var _hovered: String = ""
 var _team_color: Color = Color.WHITE
 
-# 3D sahne referansları
-var _stage_vp: SubViewport = null
-var _cam: Camera3D = null
-var _cam_look: Vector3 = CAM_BASE_LOOK
-var _spot: SpotLight3D = null
-var _spot_shaft: MeshInstance3D = null
-var _spot_shaft_mat: ShaderMaterial = null
-var _spot_dust_mat: StandardMaterial3D = null
-## Her eleman: {name, color, root, base_yaw, twist, hand, corr, tag_panel, tag_lbl, sub_lbl, slot_btn}
+# Harita içi (Yeni Tasarım) / Hangar (Eski Tasarım) sahne yönetimi
+var _host_map: Node3D = null
+var _use_map_design: bool = true
+var _design_toggle_btn: Button = null
+var _classic_holder: Control = null
+var _smoke_mat: ShaderMaterial = null
+var _map_stage: Dictionary = {}       # {anchor, cam, cam_look, cam_base_z, spot, spot_base_e, spot_conf_e, shaft, shaft_mat, dust_mat, fill, rim, actors}
+var _classic_stage: Dictionary = {}   # {vp_rect, vp, anchor, cam, cam_look, cam_base_z, spot, spot_base_e, spot_conf_e, shaft, shaft_mat, dust_mat, actors}
+var _hidden_lamps: Array[Node3D] = []
+var _snap_stage: bool = true
+var _stage_cleaned: bool = false
+
+## 2D Etkileşim & Etiket Slotları — her eleman: {name, color, tag_panel, tag_lbl, sub_lbl, slot_btn}
 var _slots: Array[Dictionary] = []
 
 # 2D UI referansları
@@ -99,22 +113,136 @@ var _ins_weapon_lbl: Label = null
 var _ins_power_icon_wrap: Control = null
 var _ins_power_lbl: Label = null
 var _ins_extras_row: HBoxContainer = null
-var _stat_rows: Dictionary = {}   # stat_key -> {val_lbl, bonus_lbl, base_fill, bonus_fill}
+var _stat_rows: Dictionary = {}   # stat_key -> {val, bonus, base, ext}
 var _shown_char: String = ""
 
 
 func _ready() -> void:
+	UITheme.apply(get_tree())
+	theme = UITheme.theme   # CanvasLayer altında tema root'tan miras alınmaz → doğrudan bağla (PrimaryButton + ButtonGlow)
 	preload("res://scenes/audio/MenuMusic.gd").duck(get_tree())   # menü müziği sürer ama yarı sese kısılır; oyun başlayınca HUD durdurur
 	WEAPON_RENDER.prewarm(get_tree())
 	NetworkManager.player_list_updated.connect(_refresh)
-	_build_ui()
+	_host_map = _find_host_map()
+	_use_map_design = _load_char_select_design() if _host_map != null else false
 	_pick_initial_focus()
+	_build_ui()
+	_apply_design_mode()
 	_refresh()
 
 
 func _exit_tree() -> void:
 	if NetworkManager.player_list_updated.is_connected(_refresh):
 		NetworkManager.player_list_updated.disconnect(_refresh)
+	teardown_stage()
+
+
+## GameManager maça geçerken senkron çağırır (veya _exit_tree güvenlik ağı olarak çalıştırır):
+## Harita içindeki 3D vitrin düğümlerini anında kaldırır ve oyun kamerasını geri etkinleştirir.
+func teardown_stage() -> void:
+	if _stage_cleaned:
+		return
+	_stage_cleaned = true
+	if get_tree() != null and get_tree().root != null:
+		get_tree().root.disable_3d = false
+	if not _map_stage.is_empty():
+		var anchor: Node3D = _map_stage.get("anchor")
+		if anchor != null and is_instance_valid(anchor):
+			anchor.visible = false
+			if anchor.get_parent() != null:
+				anchor.get_parent().remove_child(anchor)
+			anchor.queue_free()
+		_map_stage.clear()
+	for lamp: Node3D in _hidden_lamps:
+		if lamp != null and is_instance_valid(lamp):
+			lamp.visible = true
+	_hidden_lamps.clear()
+	if _host_map != null and is_instance_valid(_host_map):
+		var map_cam := _host_map.get_node_or_null("Camera3D") as Camera3D
+		if map_cam != null and is_instance_valid(map_cam):
+			map_cam.make_current()
+
+
+func _find_host_map() -> Node3D:
+	var cs := get_tree().current_scene
+	if cs != null and cs != self and cs is Node3D:
+		return cs as Node3D
+	return null
+
+
+func _showing_map_stage() -> bool:
+	return _use_map_design and _host_map != null and is_instance_valid(_host_map)
+
+
+func _load_char_select_design() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		return String(cfg.get_value("ui", "char_select_design", "map")) == "map"
+	return true
+
+
+func _save_char_select_design(use_map: bool) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("ui", "char_select_design", "map" if use_map else "classic")
+	cfg.save(SETTINGS_PATH)
+
+
+func _toggle_design_mode() -> void:
+	if _host_map == null or not is_instance_valid(_host_map):
+		return
+	SFX.play_ui(get_tree(), "ui_click", -8.0)
+	_use_map_design = not _use_map_design
+	_save_char_select_design(_use_map_design)
+	_apply_design_mode()
+
+
+func _apply_design_mode() -> void:
+	var on_map := _showing_map_stage()
+	if get_tree() != null and get_tree().root != null:
+		get_tree().root.disable_3d = (not on_map and _host_map != null)
+	if on_map:
+		_ensure_map_stage()
+		if not _map_stage.is_empty():
+			var m_anchor: Node3D = _map_stage["anchor"]
+			var m_cam: Camera3D = _map_stage["cam"]
+			m_anchor.visible = true
+			m_anchor.process_mode = Node.PROCESS_MODE_INHERIT
+			m_cam.make_current()
+		if not _classic_stage.is_empty():
+			var c_rect: Control = _classic_stage["vp_rect"]
+			var c_vp: SubViewport = _classic_stage["vp"]
+			var c_anchor: Node3D = _classic_stage["anchor"]
+			c_rect.visible = false
+			c_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			c_anchor.process_mode = Node.PROCESS_MODE_DISABLED
+		if _smoke_mat != null:
+			_smoke_mat.set_shader_parameter("fog_strength", 0.09)
+			_smoke_mat.set_shader_parameter("vignette_strength", 0.44)
+	else:
+		_ensure_classic_stage()
+		if not _classic_stage.is_empty():
+			var c_rect2: Control = _classic_stage["vp_rect"]
+			var c_vp2: SubViewport = _classic_stage["vp"]
+			var c_anchor2: Node3D = _classic_stage["anchor"]
+			var c_cam2: Camera3D = _classic_stage["cam"]
+			c_rect2.visible = true
+			c_vp2.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+			c_anchor2.process_mode = Node.PROCESS_MODE_INHERIT
+			c_cam2.make_current()
+		if not _map_stage.is_empty():
+			var m_anchor2: Node3D = _map_stage["anchor"]
+			if m_anchor2 != null and is_instance_valid(m_anchor2):
+				m_anchor2.visible = false
+				m_anchor2.process_mode = Node.PROCESS_MODE_DISABLED
+		if _smoke_mat != null:
+			_smoke_mat.set_shader_parameter("fog_strength", 0.24)
+			_smoke_mat.set_shader_parameter("vignette_strength", 0.58)
+
+	if _design_toggle_btn != null:
+		_design_toggle_btn.visible = (_host_map != null and is_instance_valid(_host_map))
+		_design_toggle_btn.text = "ESKİ TASARIM" if on_map else "YENİ TASARIM"
+	_snap_stage = true
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -155,64 +283,103 @@ func _pick_initial_focus() -> void:
 
 
 func _process(delta: float) -> void:
-	if _cam == null or _slots.is_empty():
+	if _slots.is_empty():
 		return
+	var on_map := _showing_map_stage()
+	var stage: Dictionary = _map_stage if on_map else _classic_stage
+	if stage.is_empty():
+		return
+	var anchor: Node3D = stage.get("anchor")
+	var cam: Camera3D = stage.get("cam")
+	var actors: Array = stage.get("actors", [])
+	if anchor == null or not is_instance_valid(anchor) or cam == null or actors.is_empty():
+		return
+
 	var active_name := _get_displayed_char()
 	var active_idx := maxi(_char_index(active_name), 0)
-	var active_pos: Vector3 = LINEUP_POS[active_idx]
+	var active_pos: Vector3 = actors[active_idx]["pos"]
 	var active_col: Color = CHARACTERS[active_idx]["color"]
 	var t := Time.get_ticks_msec() / 1000.0
-	var k := 1.0 - exp(-5.5 * delta)
+	var k := 1.0 if _snap_stage else (1.0 - exp(-5.5 * delta))
+	_snap_stage = false
 
 	# Kamera: seçili operatöre yumuşakça kayar, 5 operatörün tamamı kadrajda kalır
-	var target_cam := Vector3(active_pos.x * 0.18, CAM_BASE_POS.y - 0.05, CAM_BASE_POS.z - 0.45)
-	var target_look := Vector3(active_pos.x * 0.32, CAM_BASE_LOOK.y + 0.04, active_pos.z)
-	_cam.position = _cam.position.lerp(target_cam, k)
-	_cam_look = _cam_look.lerp(target_look, k)
-	_cam.look_at(_cam_look, Vector3.UP)
+	var cam_base_z := float(stage.get("cam_base_z", CAM_BASE_POS.z))
+	var target_cam := Vector3(active_pos.x * 0.18, CAM_BASE_POS.y + active_pos.y - 0.05, cam_base_z - 0.45)
+	var target_look := Vector3(active_pos.x * 0.32, CAM_BASE_LOOK.y + active_pos.y + 0.04, active_pos.z)
+	cam.position = cam.position.lerp(target_cam, k)
+	var cur_look: Vector3 = stage.get("cam_look", target_look)
+	cur_look = cur_look.lerp(target_look, k)
+	stage["cam_look"] = cur_look
+	cam.look_at(anchor.to_global(cur_look), Vector3.UP)
+
+	# Harita içi modda kameradan yalnız 5 operatöre vuran yumuşak ön dolgu ışığı (arka planı bozmaz)
+	var fill_sp := stage.get("fill") as SpotLight3D
+	if fill_sp != null and is_instance_valid(fill_sp):
+		fill_sp.position = cam.position + Vector3(0.0, 0.55, -0.30)
+		fill_sp.look_at(anchor.to_global(Vector3(0.0, active_pos.y + 1.05, -0.35)), Vector3.UP)
 
 	# Tek yukarıdan dar spot ışık + görünür ışık huzmesi + süzülen toz zerrecikleri
-	if _spot != null:
-		var sp_target := Vector3(active_pos.x, 5.4, active_pos.z + 0.35)
-		_spot.position = _spot.position.lerp(sp_target, k)
-		_spot.look_at(active_pos + Vector3(0.0, 0.85, 0.0), Vector3.UP)
+	var spot := stage.get("spot") as SpotLight3D
+	if spot != null and is_instance_valid(spot):
+		var sp_target := Vector3(active_pos.x, active_pos.y + 5.4, active_pos.z + 0.35)
+		spot.position = spot.position.lerp(sp_target, k)
+		spot.look_at(anchor.to_global(active_pos + Vector3(0.0, 0.85, 0.0)), Vector3.UP)
 		var want_col := active_col.lerp(Color.WHITE, 0.20)
-		_spot.light_color = _spot.light_color.lerp(want_col, k)
-		_spot.light_energy = lerpf(_spot.light_energy, 26.0 if _confirmed else 20.0, k)
-		if _spot_shaft != null and _spot_shaft_mat != null:
-			_spot_shaft.position = Vector3(_spot.position.x, 2.7, _spot.position.z - 0.12)
-			_spot_shaft_mat.set_shader_parameter("color", _spot.light_color)
-			_spot_shaft_mat.set_shader_parameter("intensity", 0.19 if _confirmed else 0.14)
-		if _spot_dust_mat != null:
-			_spot_dust_mat.albedo_color = Color(_spot.light_color, 0.72)
+		spot.light_color = spot.light_color.lerp(want_col, k)
+		var want_energy := float(stage.get("spot_conf_e", 26.0)) if _confirmed else float(stage.get("spot_base_e", 20.0))
+		spot.light_energy = lerpf(spot.light_energy, want_energy, k)
+		var shaft := stage.get("shaft") as MeshInstance3D
+		var shaft_mat := stage.get("shaft_mat") as ShaderMaterial
+		if shaft != null and shaft_mat != null:
+			shaft.position = Vector3(spot.position.x, active_pos.y + 2.7, spot.position.z - 0.12)
+			shaft_mat.set_shader_parameter("color", spot.light_color)
+			shaft_mat.set_shader_parameter("intensity", (0.16 if _confirmed else 0.11) if on_map else (0.19 if _confirmed else 0.14))
+		var dust_mat := stage.get("dust_mat") as StandardMaterial3D
+		if dust_mat != null:
+			dust_mat.albedo_color = Color(spot.light_color, 0.72)
+		var rim := stage.get("rim") as OmniLight3D
+		if rim != null and is_instance_valid(rim):
+			rim.position = rim.position.lerp(Vector3(active_pos.x, active_pos.y + 1.55, active_pos.z - 1.35), k)
+			rim.light_color = spot.light_color
 
-	# Operatör hafif dönüşü + 3D baş-üstü yüzen etiket projeksiyonu
-	var vp_size := get_viewport_rect().size
-	var sub_size := Vector2(_stage_vp.size) if _stage_vp else vp_size
-	var scale_xy := Vector2(vp_size.x / maxf(sub_size.x, 1.0), vp_size.y / maxf(sub_size.y, 1.0))
+	# 3D baş-üstü yüzen etiket projeksiyon ölçeği:
+	# Ana pencere kamerasında unproject_position doğrudan mantıksal (1920×1080) koordinat döner;
+	# SharpViewport içindeki SubViewport'ta ise gerçek piksel boyutu oranlanır.
+	var scale_xy := Vector2.ONE
+	if not on_map:
+		var vp_size := get_viewport_rect().size
+		var stage_vp := stage.get("vp") as SubViewport
+		var sub_size := Vector2(stage_vp.size) if stage_vp != null else vp_size
+		scale_xy = Vector2(vp_size.x / maxf(sub_size.x, 1.0), vp_size.y / maxf(sub_size.y, 1.0))
 
 	for i in _slots.size():
 		var sl: Dictionary = _slots[i]
-		var root: Node3D = sl["root"]
+		var act: Dictionary = actors[i]
+		var root: Node3D = act["root"]
 		var is_act: bool = (sl["name"] == active_name)
-		var want_yaw: float = float(sl["base_yaw"]) + (sin(t * 1.05) * 0.16 if is_act else 0.0)
+		var is_flip: bool = bool(act.get("flipping", false))
+		var want_yaw: float = float(act["base_yaw"]) + (sin(t * 1.05) * 0.16 if (is_act and not is_flip) else 0.0)
 		root.rotation.y = lerp_angle(root.rotation.y, want_yaw, k)
 		var want_scale := 1.04 if is_act else 0.96
 		var cur_s := lerpf(root.scale.x, want_scale, k)
 		root.scale = Vector3.ONE * cur_s
 
-		# Mixamo AimIdle sapmasını düzelt → gövde ve tüfek doğrudan kameraya baksın (MenuBackground3D ile aynı)
-		var hand: Node = sl["hand"]
-		var twist: Node = sl["twist"]
+		# Mixamo AimIdle sapmasını düzelt → gövde ve tüfek doğrudan kameraya baksın (takla sırasında omurga sıfırlanır)
+		var hand: Node = act["hand"]
+		var twist: Node = act["twist"]
 		if hand != null and twist != null:
-			if hand.aim_valid:
-				sl["corr"] = clampf(float(sl["corr"]) - float(hand.aim_error) * minf(10.0 * delta, 1.0), -1.4, 1.4)
-			twist.twist = float(sl["corr"])
+			if is_flip:
+				act["corr"] = lerpf(float(act["corr"]), 0.0, minf(14.0 * delta, 1.0))
+			elif hand.aim_valid:
+				act["corr"] = clampf(float(act["corr"]) - float(hand.aim_error) * minf(10.0 * delta, 1.0), -1.4, 1.4)
+			twist.twist = float(act["corr"])
 
-		# Baş üstü etiketi 3D konumdan 2D'ye hizala
+		# Baş üstü etiketi 3D dünya konumundan 2D'ye hizala
 		var tag: Control = sl["tag_panel"]
-		var head_world: Vector3 = LINEUP_POS[i] + Vector3(0.0, 2.22, 0.0)
-		var screen_p := _cam.unproject_position(head_world) * scale_xy
+		var actor_pos: Vector3 = act["pos"]
+		var head_world: Vector3 = anchor.to_global(actor_pos + Vector3(0.0, 2.22, 0.0))
+		var screen_p := cam.unproject_position(head_world) * scale_xy
 		tag.position = Vector2(screen_p.x - tag.size.x * 0.5, screen_p.y - tag.size.y)
 
 
@@ -225,25 +392,28 @@ func _build_ui() -> void:
 	var team_id: int = local_data.get("team_id", -1)
 	_team_color = TeamManager.get_color(team_id)
 
-	# 1) Tek tam ekran 3D Sahne (SharpViewport — 5 ayrı SubViewport yerine 1× render pass)
-	_build_3d_stage()
+	# 1) Eski tasarım (SharpViewport hangar) için en alt katman tutucu — sonradan kurulsa bile hep en altta kalır
+	_classic_holder = Control.new()
+	_classic_holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_classic_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_classic_holder)
 
 	# 2) Süzülen duman + vinyet (MenuOverlay.gdshader — "Sis & Cam" kimliği)
 	var smoke := ColorRect.new()
 	smoke.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	smoke.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sm := ShaderMaterial.new()
-	sm.shader = OVERLAY_SHADER
-	sm.set_shader_parameter("fog_strength", 0.24)
-	sm.set_shader_parameter("dim_amount", 0.0)
-	sm.set_shader_parameter("vignette_strength", 0.58)
-	smoke.material = sm
+	_smoke_mat = ShaderMaterial.new()
+	_smoke_mat.shader = OVERLAY_SHADER
+	_smoke_mat.set_shader_parameter("fog_strength", 0.09 if _showing_map_stage() else 0.24)
+	_smoke_mat.set_shader_parameter("dim_amount", 0.0)
+	_smoke_mat.set_shader_parameter("vignette_strength", 0.44 if _showing_map_stage() else 0.58)
+	smoke.material = _smoke_mat
 	add_child(smoke)
 
 	# 3) 3D Operatörler için tıklanabilir sütunlar + baş-üstü yüzen etiket katmanı
 	_build_interactive_stage_overlay()
 
-	# 4) 2D HUD (Üst Şerit + Sol-Üst Kadro + Alt Brifing Paneli)
+	# 4) 2D HUD (Üst Şerit + Sol-Üst Bilgiler + Sağ-Üst Tasarım Geçişi + Kadro + Alt Brifing Paneli)
 	var hud := Control.new()
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -252,20 +422,92 @@ func _build_ui() -> void:
 	hud.add_child(_build_top_bar())
 	hud.add_child(_build_match_info(team_id))
 	hud.add_child(_build_roster_strip())
+	hud.add_child(_build_design_toggle())
 	hud.add_child(_build_bottom_briefing())
 
 
-func _build_3d_stage() -> void:
+## YENİ TASARIM: Doğrudan seçilen haritanın en ikonik açık noktasında 3D sahne kurulumu
+func _ensure_map_stage() -> void:
+	if not _map_stage.is_empty() or _host_map == null or not is_instance_valid(_host_map):
+		return
+	var map_info: Dictionary = NetworkManager.get_map_info()
+	var showcase_pos: Vector3 = map_info.get("showcase_pos", Vector3(0.0, 0.0, 6.0))
+	var showcase_yaw: float = float(map_info.get("showcase_yaw", 0.0))
+	var cam_base_z: float = float(map_info.get("showcase_cam_z", CAM_BASE_POS.z))
+
+	var space := _host_map.get_world_3d().direct_space_state
+	var anchor_y := _sample_ground_y(space, showcase_pos, showcase_pos.y)
+
+	var anchor := Node3D.new()
+	anchor.name = "CharacterSelectStage3D"
+	_host_map.add_child(anchor)
+	anchor.global_position = Vector3(showcase_pos.x, anchor_y, showcase_pos.z)
+	anchor.rotation.y = showcase_yaw
+
+	# Kamera (haritanın kendi World3D'si içinde)
+	var cam := Camera3D.new()
+	cam.fov = 34.0
+	cam.position = Vector3(0.0, CAM_BASE_POS.y, cam_base_z)
+	anchor.add_child(cam)
+	cam.look_at(anchor.to_global(CAM_BASE_LOOK), Vector3.UP)
+
+	# Sadece 5 operatör dizilimini aydınlatan kısa menzilli ön dolgu ışığı (uzak harita atmosferini bozmaz)
+	var fill_sp := SpotLight3D.new()
+	fill_sp.position = cam.position + Vector3(0.0, 0.55, -0.30)
+	fill_sp.light_color = Color(0.70, 0.80, 0.98)
+	fill_sp.light_energy = 1.35
+	fill_sp.spot_range = 13.5
+	fill_sp.spot_angle = 44.0
+	fill_sp.spot_attenuation = 0.85
+	fill_sp.shadow_enabled = false
+	anchor.add_child(fill_sp)
+	fill_sp.look_at(anchor.to_global(Vector3(0.0, 1.05, -0.35)), Vector3.UP)
+
+	# Aktif operatörün arkasından hafif kontur (rim) ışığı — koyu duvar/gece önünde silueti ayırır
+	var rim := OmniLight3D.new()
+	rim.position = Vector3(0.0, 1.55, -1.35)
+	rim.light_color = Color.WHITE
+	rim.light_energy = 0.75
+	rim.omni_range = 5.5
+	rim.shadow_enabled = false
+	anchor.add_child(rim)
+
+	# Odak spot ışığı + görünür ışık huzmesi + toz zerrecikleri (SceneLighting EXPOSURE=1.6 ile dengeli enerji)
+	var rig := _create_spotlight_rig(anchor, 12.5, 0.11)
+	var actors := _spawn_lineup_actors(anchor, space, anchor_y, true)
+	_hide_nearby_map_lamps(anchor, actors)
+
+	_map_stage = {
+		"anchor": anchor,
+		"cam": cam,
+		"cam_look": CAM_BASE_LOOK,
+		"cam_base_z": cam_base_z,
+		"spot": rig["spot"],
+		"spot_base_e": 12.5,
+		"spot_conf_e": 16.0,
+		"shaft": rig["shaft"],
+		"shaft_mat": rig["shaft_mat"],
+		"dust_mat": rig["dust_mat"],
+		"fill": fill_sp,
+		"rim": rim,
+		"actors": actors,
+	}
+
+
+## ESKİ TASARIM: Klasik tam ekran taktik hangar (SharpViewport + MenuFloor.gdshader)
+func _ensure_classic_stage() -> void:
+	if not _classic_stage.is_empty():
+		return
 	var sv: TextureRect = SHARP_VIEWPORT.new()
 	sv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	sv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(sv)
+	_classic_holder.add_child(sv)
 
-	_stage_vp = sv.viewport
-	_stage_vp.own_world_3d = true
-	_stage_vp.msaa_3d = Viewport.MSAA_2X
-	_stage_vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	_stage_vp.scaling_3d_scale = 0.85
+	var vp: SubViewport = sv.viewport
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_2X
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = 0.85
 
 	# Ortam: karanlık taktik hangar (ACES + ucuz glow seviyeleri)
 	var env_node := WorldEnvironment.new()
@@ -280,7 +522,11 @@ func _build_3d_stage() -> void:
 	env.glow_intensity = 0.45
 	env.set_glow_level(0, 0.0)
 	env_node.environment = env
-	_stage_vp.add_child(env_node)
+	vp.add_child(env_node)
+
+	var anchor := Node3D.new()
+	anchor.name = "ClassicHangarStage3D"
+	vp.add_child(anchor)
 
 	# Zemin: MenuFloor.gdshader taktik ızgara
 	var floor_mesh := MeshInstance3D.new()
@@ -290,14 +536,14 @@ func _build_3d_stage() -> void:
 	var fm := ShaderMaterial.new()
 	fm.shader = FLOOR_SHADER
 	floor_mesh.material_override = fm
-	_stage_vp.add_child(floor_mesh)
+	anchor.add_child(floor_mesh)
 
 	# Kamera
-	_cam = Camera3D.new()
-	_cam.fov = 34.0
-	_cam.position = CAM_BASE_POS
-	_stage_vp.add_child(_cam)
-	_cam.look_at(CAM_BASE_LOOK, Vector3.UP)
+	var cam := Camera3D.new()
+	cam.fov = 34.0
+	cam.position = CAM_BASE_POS
+	anchor.add_child(cam)
+	cam.look_at(CAM_BASE_LOOK, Vector3.UP)
 
 	# Hafif genel ay ışığı (pasif 4 operatör siluet olarak seçilsin)
 	var fill_dir := DirectionalLight3D.new()
@@ -305,22 +551,43 @@ func _build_3d_stage() -> void:
 	fill_dir.light_color = Color(0.68, 0.78, 0.96)
 	fill_dir.light_energy = 0.28
 	fill_dir.shadow_enabled = false
-	_stage_vp.add_child(fill_dir)
+	anchor.add_child(fill_dir)
 
+	var rig := _create_spotlight_rig(anchor, 20.0, 0.14)
+	var actors := _spawn_lineup_actors(anchor, null, 0.0, false)
+
+	_classic_stage = {
+		"vp_rect": sv,
+		"vp": vp,
+		"anchor": anchor,
+		"cam": cam,
+		"cam_look": CAM_BASE_LOOK,
+		"cam_base_z": CAM_BASE_POS.z,
+		"spot": rig["spot"],
+		"spot_base_e": 20.0,
+		"spot_conf_e": 26.0,
+		"shaft": rig["shaft"],
+		"shaft_mat": rig["shaft_mat"],
+		"dust_mat": rig["dust_mat"],
+		"actors": actors,
+	}
+
+
+func _create_spotlight_rig(parent: Node3D, base_energy: float, base_shaft_intensity: float) -> Dictionary:
 	# Tek yukarıdan dar odak spot ışığı (11.5° koni — sadece o karakteri aydınlatır, komşuya taşmaz)
-	_spot = SpotLight3D.new()
-	_spot.position = Vector3(0.0, 5.4, 0.6)
-	_spot.light_color = Color.WHITE
-	_spot.light_energy = 20.0
-	_spot.spot_range = 9.5
-	_spot.spot_angle = 11.5
-	_spot.spot_angle_attenuation = 1.8
-	_spot.spot_attenuation = 0.8
-	_spot.shadow_enabled = true
-	_stage_vp.add_child(_spot)
+	var spot := SpotLight3D.new()
+	spot.position = Vector3(0.0, 5.4, 0.6)
+	spot.light_color = Color.WHITE
+	spot.light_energy = base_energy
+	spot.spot_range = 9.5
+	spot.spot_angle = 11.5
+	spot.spot_angle_attenuation = 1.8
+	spot.spot_attenuation = 0.8
+	spot.shadow_enabled = true
+	parent.add_child(spot)
 
-	# Yukarıdan inen görünür ışık huzmesi konisi (LightShaft.gdshader — tepeden fenerle tutulduğu belli olsun)
-	_spot_shaft = MeshInstance3D.new()
+	# Yukarıdan inen görünür ışık huzmesi konisi (LightShaft.gdshader)
+	var shaft := MeshInstance3D.new()
 	var sm := CylinderMesh.new()
 	sm.top_radius = 0.14
 	sm.bottom_radius = 1.05
@@ -328,17 +595,17 @@ func _build_3d_stage() -> void:
 	sm.radial_segments = 32
 	sm.cap_top = false
 	sm.cap_bottom = false
-	_spot_shaft.mesh = sm
-	_spot_shaft.position = Vector3(0.0, 2.7, 0.48)
-	_spot_shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_spot_shaft_mat = ShaderMaterial.new()
-	_spot_shaft_mat.shader = SHAFT_SHADER
-	_spot_shaft_mat.set_shader_parameter("color", Color.WHITE)
-	_spot_shaft_mat.set_shader_parameter("intensity", 0.14)
-	_spot_shaft.material_override = _spot_shaft_mat
-	_stage_vp.add_child(_spot_shaft)
+	shaft.mesh = sm
+	shaft.position = Vector3(0.0, 2.7, 0.48)
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shaft_mat := ShaderMaterial.new()
+	shaft_mat.shader = SHAFT_SHADER
+	shaft_mat.set_shader_parameter("color", Color.WHITE)
+	shaft_mat.set_shader_parameter("intensity", base_shaft_intensity)
+	shaft.material_override = shaft_mat
+	parent.add_child(shaft)
 
-	# Işık huzmesinin içinde süzülen toz zerrecikleri (fenerle birlikte kayar, ışık renginde parıldar)
+	# Işık huzmesinin içinde süzülen toz zerrecikleri
 	var dust := CPUParticles3D.new()
 	dust.amount = 92
 	dust.lifetime = 3.8
@@ -369,78 +636,136 @@ func _build_3d_stage() -> void:
 	dtex.fill_to = Vector2(1.0, 0.5)
 	dtex.width = 16
 	dtex.height = 16
-	_spot_dust_mat = StandardMaterial3D.new()
-	_spot_dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_spot_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_spot_dust_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_spot_dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	_spot_dust_mat.vertex_color_use_as_albedo = true
-	_spot_dust_mat.albedo_texture = dtex
-	_spot_dust_mat.albedo_color = Color(1, 1, 1, 0.72)
+	var dust_mat := StandardMaterial3D.new()
+	dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dust_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	dust_mat.vertex_color_use_as_albedo = true
+	dust_mat.albedo_texture = dtex
+	dust_mat.albedo_color = Color(1, 1, 1, 0.72)
 	var dmesh := QuadMesh.new()
 	dmesh.size = Vector2(0.017, 0.017)
-	dmesh.material = _spot_dust_mat
+	dmesh.material = dust_mat
 	dust.mesh = dmesh
-	_spot_shaft.add_child(dust)
+	shaft.add_child(dust)
 
-	# 5 operatörü V-formasyonunda sahneye diz
+	return {"spot": spot, "shaft": shaft, "shaft_mat": shaft_mat, "dust_mat": dust_mat}
+
+
+func _spawn_lineup_actors(anchor: Node3D, space: PhysicsDirectSpaceState3D, anchor_y: float, snap_to_ground: bool) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	var is_knife := NetworkManager.get_weapon_mode() == "knife"
 	for i in CHARACTERS.size():
 		var c: Dictionary = CHARACTERS[i]
 		var char_name: String = c["name"]
-		var char_col: Color = c["color"]
+		var local_pos: Vector3 = LINEUP_POS[i]
+		if snap_to_ground and space != null:
+			var wp := anchor.to_global(local_pos)
+			var gy := _sample_ground_y(space, wp, anchor_y)
+			local_pos.y = gy - anchor_y
 
 		var root := Node3D.new()
-		root.position = LINEUP_POS[i]
+		root.position = local_pos
 		root.rotation.y = LINEUP_YAW[i]
-		_stage_vp.add_child(root)
+		anchor.add_child(root)
 
 		var model: Node3D = SURVIVALIST.instantiate()
 		model.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)  # +Z → -Z (kameraya dönük)
 		root.add_child(model)
 		model.apply_outfit(char_name)
 
-		# Üst gövde + eldeki 3D silah (MenuBackground3D ile aynı modifier zinciri)
 		var twist_ref: Node = null
 		var hand_ref: Node = null
+		var ap_ref: AnimationPlayer = null
+		var upper_ref: Node = null
 		var sks := model.find_children("*", "Skeleton3D", true, false)
 		var aps := model.find_children("*", "AnimationPlayer", true, false)
 		if not sks.is_empty() and not aps.is_empty():
 			var sk: Skeleton3D = sks[0]
 			var ap: AnimationPlayer = aps[0]
+			ap_ref = ap
 			var upper: Node = UPPER_BODY.new()
 			sk.add_child(upper)
+			upper_ref = upper
 			var twist: Node = SPINE_TWIST.new()
 			sk.add_child(twist)
 			twist_ref = twist
 			var rifle: Node3D = HAND_RIFLE.build_weapon_mesh(char_name)
 			sk.add_child(rifle)
+			var knife: Node3D = HAND_RIFLE.build_knife_model()
+			sk.add_child(knife)
 			var hand: Node = HAND_RIFLE.new()
 			hand.rifle = rifle
+			hand.knife = knife
+			hand.knife_only = is_knife
 			hand.aim_node = root
 			sk.add_child(hand)
 			hand_ref = hand
-			if is_knife and hand.has_method("show_knife"):
-				hand.show_knife(9999.0)
-			if ap.has_animation(&"AimIdle"):
-				upper.set_base(ap.get_animation(&"AimIdle"))
+			var upper_base: StringName = &"Idle" if is_knife else &"AimIdle"
+			if ap.has_animation(upper_base):
+				upper.set_base(ap.get_animation(upper_base))
 			if ap.has_animation(&"Idle"):
 				ap.play(&"Idle")
 				ap.seek(float(i) * 0.45, true)  # 5 asker aynı anda senkron nefes almasın
 
-		_slots.append({
-			"name": char_name,
-			"color": char_col,
+		out.append({
 			"root": root,
+			"pos": local_pos,
 			"base_yaw": LINEUP_YAW[i],
 			"twist": twist_ref,
 			"hand": hand_ref,
+			"ap": ap_ref,
+			"upper": upper_ref,
+			"flipping": false,
 			"corr": 0.0,
-			"tag_panel": null,
-			"tag_lbl": null,
-			"sub_lbl": null,
-			"slot_btn": null,
 		})
+	return out
+
+
+func _sample_ground_y(space: PhysicsDirectSpaceState3D, world_pos: Vector3, fallback_y: float) -> float:
+	if space == null:
+		return fallback_y
+	var q := PhysicsRayQueryParameters3D.create(
+		Vector3(world_pos.x, fallback_y + 5.5, world_pos.z),
+		Vector3(world_pos.x, fallback_y - 6.0, world_pos.z),
+		1
+	)
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		return float((hit["position"] as Vector3).y)
+	return fallback_y
+
+
+## Operatör diziliminin tam üstüne/dibine düşen harita duvar lambalarını vitrin boyunca gizler
+## (aksi halde seçili olmayan bir karakterin üstünde turuncu/beyaz spot ışığı varmış gibi görünür).
+## Maça geçerken teardown_stage() hepsini geri açar.
+func _hide_nearby_map_lamps(anchor: Node3D, actors: Array) -> void:
+	if _host_map == null or not is_instance_valid(_host_map):
+		return
+	var wl := _host_map.get_node_or_null("WallLamps")
+	if wl == null:
+		return
+	var actor_world: Array[Vector3] = []
+	for act: Dictionary in actors:
+		actor_world.append(anchor.to_global(act["pos"] as Vector3))
+	for child in wl.get_children():
+		if not (child is Node3D):
+			continue
+		var lamp := child as Node3D
+		if not lamp.visible:
+			continue
+		var lp := lamp.global_position
+		var too_close := false
+		for ap: Vector3 in actor_world:
+			var dx := lp.x - ap.x
+			var dz := lp.z - ap.z
+			if dx * dx + dz * dz < 6.5 * 6.5:
+				too_close = true
+				break
+		if too_close:
+			lamp.visible = false
+			_hidden_lamps.append(lamp)
 
 
 func _build_interactive_stage_overlay() -> void:
@@ -448,7 +773,7 @@ func _build_interactive_stage_overlay() -> void:
 	var click_row := HBoxContainer.new()
 	click_row.anchor_left = 0.06
 	click_row.anchor_right = 0.94
-	click_row.anchor_top = 0.10
+	click_row.anchor_top = 0.14
 	click_row.anchor_bottom = 0.72
 	click_row.add_theme_constant_override("separation", 8)
 	add_child(click_row)
@@ -459,9 +784,10 @@ func _build_interactive_stage_overlay() -> void:
 	_floating_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_floating_layer)
 
-	for i in _slots.size():
-		var sl: Dictionary = _slots[i]
-		var char_name: String = sl["name"]
+	for i in CHARACTERS.size():
+		var c: Dictionary = CHARACTERS[i]
+		var char_name: String = c["name"]
+		var char_col: Color = c["color"]
 
 		var hit := Control.new()
 		hit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -479,7 +805,6 @@ func _build_interactive_stage_overlay() -> void:
 				if ev.double_click:
 					_on_confirm())
 		click_row.add_child(hit)
-		sl["slot_btn"] = hit
 
 		# Baş-üstü kompakt cam künye
 		var tag := PanelContainer.new()
@@ -496,9 +821,38 @@ func _build_interactive_stage_overlay() -> void:
 		slbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		tb.add_child(slbl)
 		_floating_layer.add_child(tag)
-		sl["tag_panel"] = tag
-		sl["tag_lbl"] = tlbl
-		sl["sub_lbl"] = slbl
+
+		_slots.append({
+			"name": char_name,
+			"color": char_col,
+			"tag_panel": tag,
+			"tag_lbl": tlbl,
+			"sub_lbl": slbl,
+			"slot_btn": hit,
+		})
+
+
+## Ana menüdekiyle aynı görsel dilde Eski / Yeni Tasarım geçiş butonu (sağ üstte, üst barın hemen altında)
+func _build_design_toggle() -> Button:
+	_design_toggle_btn = Button.new()
+	_design_toggle_btn.focus_mode = Control.FOCUS_NONE
+	_design_toggle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_design_toggle_btn.tooltip_text = "Harita içi yeni tasarım ile klasik zeminli eski tasarım arasında geçiş yap"
+	_design_toggle_btn.custom_minimum_size = Vector2(190, 44)
+	_design_toggle_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_design_toggle_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_design_toggle_btn.offset_right = -36.0
+	_design_toggle_btn.offset_top = 86.0
+	_design_toggle_btn.add_theme_font_override("font", UITheme.font_caps)
+	_design_toggle_btn.add_theme_font_size_override("font_size", 17)
+	_design_toggle_btn.add_theme_stylebox_override("normal", UITheme.style(Color(UITheme.SURFACE, 0.72), UITheme.RADIUS, Color(UITheme.BORDER, 0.9), 1, 16, 8))
+	_design_toggle_btn.add_theme_stylebox_override("hover", UITheme.style(Color(UITheme.SURFACE_3, 0.9), UITheme.RADIUS, UITheme.FRAME, 1, 16, 8))
+	_design_toggle_btn.add_theme_stylebox_override("pressed", UITheme.style(Color(UITheme.SURFACE_3, 1.0), UITheme.RADIUS, UITheme.ACCENT, 1, 16, 8))
+	_design_toggle_btn.add_theme_color_override("font_color", UITheme.TEXT_DIM)
+	_design_toggle_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	_design_toggle_btn.add_theme_color_override("font_pressed_color", UITheme.ACCENT)
+	_design_toggle_btn.pressed.connect(_toggle_design_mode)
+	return _design_toggle_btn
 
 
 func _build_top_bar() -> Control:
@@ -754,11 +1108,13 @@ func _build_bottom_briefing() -> Control:
 	_confirm_btn = Button.new()
 	_confirm_btn.text = "ONAYLA"
 	_confirm_btn.theme_type_variation = "PrimaryButton"
+	_confirm_btn.focus_mode = Control.FOCUS_NONE
 	_confirm_btn.custom_minimum_size = Vector2(290, 68)
 	_confirm_btn.add_theme_font_size_override("font_size", 22)
 	_confirm_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_confirm_btn.pressed.connect(_on_confirm)
 	act_col.add_child(_confirm_btn)
+	preload("res://scenes/ui/ButtonGlow.gd").attach(_confirm_btn)
 
 	var hint := UITheme.label("Operatöre tıkla · Çift tık / Enter onayla", 14, UITheme.TEXT_DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -811,7 +1167,62 @@ func _on_confirm() -> void:
 	_hovered = ""
 	_confirm_btn.text = "BEKLENİYOR..."
 	_update_visuals()
+	_play_confirm_backflip(_local_selected)
 	NetworkManager.request_select_character(_local_selected)
+
+
+## Onaylanan operatöre geriye doğru takla (BackFlip) oynatır; bitince sinyal yayar (GameManager yükleme ekranına geçer).
+func _play_confirm_backflip(char_name: String) -> void:
+	var idx := _char_index(char_name)
+	if idx < 0:
+		return
+	_confirm_anim_active = true
+	SFX.play_ui(get_tree(), "flip", -4.0)
+	var flip_dur := CONFIRM_FLIP_END / CONFIRM_FLIP_SPEED
+	var affected: Array[Dictionary] = []
+	for stage: Dictionary in [_map_stage, _classic_stage]:
+		if stage.is_empty():
+			continue
+		var actors: Array = stage.get("actors", [])
+		if idx >= actors.size():
+			continue
+		var act: Dictionary = actors[idx]
+		var ap := act.get("ap") as AnimationPlayer
+		var upper: Node = act.get("upper")
+		var twist: Node = act.get("twist")
+		act["flipping"] = true
+		act["corr"] = 0.0
+		if twist != null and is_instance_valid(twist):
+			twist.twist = 0.0
+		if upper != null and is_instance_valid(upper) and upper.has_method("set_enabled_smooth"):
+			upper.set_enabled_smooth(false)
+		if ap != null and is_instance_valid(ap) and ap.has_animation(CONFIRM_FLIP_ANIM):
+			var clip_len := minf(ap.get_animation(CONFIRM_FLIP_ANIM).length, CONFIRM_FLIP_END)
+			flip_dur = maxf(clip_len / CONFIRM_FLIP_SPEED, 0.8)
+			ap.speed_scale = CONFIRM_FLIP_SPEED
+			ap.play(CONFIRM_FLIP_ANIM, 0.1)
+		affected.append(act)
+
+	await get_tree().create_timer(flip_dur).timeout
+	if is_inside_tree():
+		for act: Dictionary in affected:
+			act["flipping"] = false
+			var ap := act.get("ap") as AnimationPlayer
+			var upper: Node = act.get("upper")
+			if ap != null and is_instance_valid(ap):
+				ap.speed_scale = 1.0
+				if ap.has_animation(&"Idle"):
+					ap.play(&"Idle", 0.2)
+			if upper != null and is_instance_valid(upper) and upper.has_method("set_enabled_smooth"):
+				upper.set_enabled_smooth(true)
+	_confirm_anim_active = false
+	confirm_anim_finished.emit()
+
+
+## GameManager haritaya geçmeden önce onay takla animasyonunun bitmesini bekler.
+func wait_confirm_anim() -> void:
+	if _confirm_anim_active:
+		await confirm_anim_finished
 
 
 # ─────────────────────────────────────────────
@@ -998,7 +1409,7 @@ func _update_briefing(char_name: String, taken: Dictionary, my_char: String) -> 
 	_ins_role.text = UITheme.upper_tr(tr(String(c["role"])))
 	_ins_sv.text = tr("SV %d") % lv + " / %d" % (PROFILE.STATS.size() * PROFILE.MAX_LEVEL)
 
-	# Alınmış rozeti (hover artık doğrudan _local_selected'ı güncellediği için önizleme çelişkisi yok)
+	# Alınmış rozeti
 	var is_taken_other := taken.has(char_name) and my_char != char_name
 	if is_taken_other:
 		_ins_badge.visible = true

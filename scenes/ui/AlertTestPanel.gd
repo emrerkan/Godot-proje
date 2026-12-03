@@ -49,18 +49,18 @@ func _ready() -> void:
 	_section(list, "HEDEF ÇİPİ (üst orta, sürekli)")
 	_btn(list, "Isınma", func() -> void: hud.debug_objective("ISINMA  ·  3/8 OYUNCU HAZIR  ·  EN FAZLA 1:45", UITheme.TEXT))
 	_btn(list, "Süreli mod", func() -> void: hud.debug_objective("EN ÇOK ÖLDÜREN TAKIM KAZANIR", UITheme.ACCENT))
-	_btn(list, "Tek kart · yerde", func() -> void: _obj("KART YERDE", UITheme.ACCENT, "Kartı bul ve al"))
-	_btn(list, "Tek kart · sende", func() -> void: _obj("KART SENDE", UITheme.SUCCESS, "Kapıya koş, çemberde kal"))
-	_btn(list, "Tek kart · takımında", func() -> void: _obj("KART TAKIMINDA", blue, "Taşıyıcıyı koru"))
-	_btn(list, "Tek kart · rakipte", func() -> void: _obj(tr("KART %s TAKIMINDA") % "KIRMIZI", red, "Taşıyıcıyı durdur"))
-	_btn(list, "Çoklu kart · 0/3", func() -> void: _obj("KARTLAR", UITheme.TEXT, "Kartları bul ve al", true, 0, 3))
+	_btn(list, "Tek kart · yerde", func() -> void: _obj("KART YERDE", UITheme.ACCENT, ""))
+	_btn(list, "Tek kart · sende", func() -> void: _obj("KART SENDE", UITheme.SUCCESS, ""))
+	_btn(list, "Tek kart · takımında", func() -> void: _obj("KART TAKIMINDA", blue, ""))
+	_btn(list, "Tek kart · rakipte", func() -> void: _obj(tr("KART %s TAKIMINDA") % "KIRMIZI", red, ""))
+	_btn(list, "Çoklu kart · 0/3", func() -> void: _obj("KARTLAR", UITheme.TEXT, "", true, 0, 3))
 	_btn(list, "Çoklu kart · 2/3", func() -> void: _obj("KARTLAR", UITheme.TEXT, "", true, 2, 3))
 	_btn(list, "Çoklu kart · hepsi sizde", func() -> void: _obj("TÜM KARTLAR SİZDE", UITheme.TEXT, "Kartları çıkışa götürün", true, 3, 3))
 	_btn(list, "Çoklu kart · rakip topladı", func() -> void: _obj(tr("%s TAKIMI TÜM KARTLARI TOPLADI") % "KIRMIZI", UITheme.TEXT, "Taşıyıcıları durdur", true, 3, 3))
 
 	_section(list, "KAPI KİLİDİ (çember dolar)")
-	_btn(list, "Takımın kapıyı açıyor", func() -> void: _unlock(tr("%s TAKIM KAPIYI AÇIYOR") % "MAVİ", blue, "Taşıyıcıyı koru"))
-	_btn(list, "Rakip kapıyı açıyor", func() -> void: _unlock(tr("%s TAKIM KAPIYI AÇIYOR") % "KIRMIZI", UITheme.DANGER, "Kapıya git, onları durdur"))
+	_btn(list, "Takımın kapıyı açıyor", func() -> void: _unlock(tr("%s TAKIM KAPIYI AÇIYOR") % "MAVİ", blue, ""))
+	_btn(list, "Rakip kapıyı açıyor", func() -> void: _unlock(tr("%s TAKIM KAPIYI AÇIYOR") % "KIRMIZI", UITheme.DANGER, ""))
 
 	_section(list, "ÖLÜM BANDI (alt, silah resmi)")
 	for ch: String in CHARS:
@@ -94,14 +94,12 @@ func _ready() -> void:
 
 	_section(list, "UYARI BANDI · MAÇ / KART")
 	_banner(list, "MAÇ BAŞLADI", UITheme.SUCCESS)
-	_banner(list, "MAÇ BAŞLADI", UITheme.SUCCESS, "Kazanmak için öldür")
-	_banner(list, "MAÇ BAŞLADI  ·  SADECE BIÇAK", UITheme.SUCCESS)
 	_banner(list, "SON 1 DAKİKA", UITheme.ACCENT)
-	_banner(list, "KARTI ALDIN!", UITheme.SUCCESS, "Kapıya koş, çemberde kal")
+	_banner(list, "KARTI ALDIN!", UITheme.SUCCESS)
 	_banner(list, tr("KART ALINDI · %d/%d") % [1, 3], UITheme.SUCCESS)
-	_banner(list, tr("%s TAKIM KARTI ALDI!") % "KIRMIZI", red, "Taşıyıcıyı durdur")
+	_banner(list, tr("%s TAKIM KARTI ALDI!") % "KIRMIZI", red)
 	_banner(list, tr("%s TAKIM KARTI DÜŞÜRDÜ!") % "MAVİ", blue)
-	_banner(list, "KİLİT SIFIRLANDI", UITheme.DANGER, "Çemberde kal")
+	_banner(list, "KİLİT SIFIRLANDI", UITheme.DANGER)
 
 	_section(list, "UYARI BANDI · GÜÇLER")
 	for t: int in [0, 1, 2, 4, 5, 6, 7, 8, 9]:
@@ -120,8 +118,7 @@ func _ready() -> void:
 
 	_section(list, "UYARI BANDI · TUZAK")
 	_banner(list, "Tuzak yere bırakıldı", _col(6))
-	_banner(list, "TUZAĞA YAKALANDIN!", UITheme.DANGER, "Tuzak çözücüyü kullan")
-	_banner(list, "TUZAĞA YAKALANDIN!", UITheme.DANGER, "Takım arkadaşın seni kurtarabilir")
+	_banner(list, "TUZAĞA YAKALANDIN!", UITheme.DANGER)
 	_banner(list, tr("%s TUZAĞA YAKALANDI!") % "BOT 2", UITheme.DANGER, "Takım arkadaşını kurtar")
 	_banner(list, tr("Tuzağınız %s oyuncusunu yakaladı!") % "BOT 5", _col(6))
 	_banner(list, "TUZAKTAN KURTULDUN", _col(9))

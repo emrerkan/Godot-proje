@@ -136,7 +136,7 @@ func _ready() -> void:
 	# (biraz beklenir — host'un Map/PowerupManager'ı henüz yüklenmemişse RPC "node bulunamadı" hatası verir)
 	if not NetworkManager.is_host() and multiplayer.has_multiplayer_peer():
 		await get_tree().create_timer(1.5).timeout
-		if is_instance_valid(self) and multiplayer.has_multiplayer_peer() and not NetworkManager.is_host():
+		if is_instance_valid(self) and multiplayer.has_multiplayer_peer() and not NetworkManager.is_host() and GameManager.state == GameManager.State.IN_GAME:
 			_request_sync.rpc_id(1)
 
 
@@ -1050,12 +1050,7 @@ func _trap_trigger_rpc(id: int, trapped_peer: int) -> void:
 	var trapped_name: String = NetworkManager.players.get(trapped_peer, {}).get("name", "?")
 	var col: Color = INFO[Type.TRAP]["color"]
 	if me == trapped_peer:
-		# Slotta Tuzak Çözücü varsa Q ipucu (inventory tüm peer'larda aynı — _set_item_rpc herkese)
 		notice.emit(tr("TUZAĞA YAKALANDIN!"), UITheme.DANGER)
-		if get_item(me) == Type.TRAP_BREAKER:
-			tip.emit("Tuzak çözücüyü kullan")
-		elif not GameManager.is_deathmatch():
-			tip.emit("Takım arkadaşın seni kurtarabilir")
 	elif not GameManager.is_deathmatch() and _team_of(trapped_peer) == _local_team():
 		notice.emit(tr("%s TUZAĞA YAKALANDI!") % trapped_name, UITheme.DANGER)
 		tip.emit("Takım arkadaşını kurtar")

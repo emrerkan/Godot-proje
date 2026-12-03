@@ -24,22 +24,36 @@ const BEAM_SHADER := preload("res://scenes/ui/canvas_ui_loading_beam.gdshader")
 const OVERLAY_SHADER := preload("res://scenes/ui/MenuOverlay.gdshader")
 const OVERLAY_FOG := 0.08
 const OVERLAY_VIGNETTE := 0.9
+## Köşeli parantez içindeki ifadeler ([Ctrl], [Space], [F] vb.) klavye tuşu rozeti olarak çizilir.
 const TIPS: Array[String] = [
-	"Fenerin seni uzaktan ele verir — karanlıkta kapatıp yaklaş.",
+	"[Ctrl] tuşuna basılı tutarak çömelirsin.",
+	"İleri giderken [Ctrl] + [Space] ile ileri takla atarsın.",
+	"Geri giderken [Ctrl] + [Space] ile ters takla atarsın.",
+	"Takla sırasında ateş edemezsin.",
+	"[F] ile feneri kapatabilirsin.",
+	"[Space] tuşunu kullanarak zıplayabilirsin.",
+	"[Shift] ile koşabilirsin.",
+	"[V] veya [Sağ Tık] ile bıçağı kullanabilirsin.",
+	"[Q] tuşu ile özel gücünü kullanabilirsin.",
+	"[R] ile şarjör değiştirirsin.",
+	"[T] ile takım sohbetine, [Enter] ile genel sohbete yazabilirsin.",
+	"[TAB] ile skor tablosunu görebilirsin.",
 	"Çömelirken mermiler üstünden geçer, ama bombaya karşı korumaz.",
-	"Çıkış noktasını sadece kartı taşıyan görür. Takımın onu korumalı.",
 	"Kilit açılırken çemberden çıkarsan ilerleme sıfırlanır.",
-	"Yüksek kenarlara zıplayarak çıkabilirsin (Space).",
-	"Sis bombası görüşü keser — kartı taşırken kaçış yolu açar.",
-	"Uydu rakipleri haritada gösterir ama kartın yerini göstermez.",
-	"Sniper mermileri duvarı deler. Duvar arkası her zaman güvenli değil.",
+	"Çıkış noktasını sadece kartı taşıyan görür.",
+	"Kartı alınca çıkış kapısına gidip çemberde kalarak kilidi aç.",
+	"Sis bombası görüşü keser.",
+	"Uydu rakipleri gösterir ama kartın yerini göstermez.",
+	"Sniper mermileri duvarı deler.",
+	"Tuzağa yakalanırsan takım arkadaşın veya Tuzak Çözücü seni kurtarabilir.",
 ]
 
 var _root: Control
 var _title: Label
 var _sub: Label
-var _tip: Label
+var _tip_flow: HFlowContainer
 var _tip_panel: Control
+var _keycap_style: StyleBoxFlat
 var _tip_index := 0
 var _tip_timer := 0.0
 var _title_key := ""
@@ -200,17 +214,30 @@ func _init() -> void:
 	tbox.add_theme_constant_override("separation", 10)
 	panel.add_child(tbox)
 	tbox.add_child(UITheme.label("◆  TAKTİK İPUCU", 18, UITheme.ACCENT, UITheme.font_caps))
-	_tip = UITheme.label("", 23, UITheme.TEXT)
-	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tip.custom_minimum_size = Vector2(867, 0)
-	tbox.add_child(_tip)
+	_keycap_style = StyleBoxFlat.new()
+	_keycap_style.bg_color = Color(1.0, 1.0, 1.0, 0.08)
+	_keycap_style.border_color = Color(UITheme.ACCENT, 0.72)
+	_keycap_style.border_width_left = 1
+	_keycap_style.border_width_top = 1
+	_keycap_style.border_width_right = 1
+	_keycap_style.border_width_bottom = 3
+	_keycap_style.set_corner_radius_all(5)
+	_keycap_style.content_margin_left = 10
+	_keycap_style.content_margin_right = 10
+	_keycap_style.content_margin_top = 2
+	_keycap_style.content_margin_bottom = 3
+	_tip_flow = HFlowContainer.new()
+	_tip_flow.custom_minimum_size = Vector2(867, 0)
+	_tip_flow.add_theme_constant_override("h_separation", 7)
+	_tip_flow.add_theme_constant_override("v_separation", 8)
+	tbox.add_child(_tip_flow)
 
 
 func _show(title: String, subtitle: String) -> void:
 	if _closing or _shown_at == 0.0:
 		_shown_at = Time.get_ticks_msec() / 1000.0
 		_tip_index = randi() % TIPS.size()
-		_tip.text = TIPS[_tip_index]
+		_set_tip(TIPS[_tip_index])
 		_tip_timer = 0.0
 	_closing = false
 	if _tween:
@@ -223,13 +250,55 @@ func _show(title: String, subtitle: String) -> void:
 	_progress = -1.0
 
 
+## Metni çevirir, `[Tuş]` bloklarını klavye tuşu rozeti (PanelContainer) olarak satır içine yerleştirir
+func _set_tip(raw_tip: String) -> void:
+	for child: Node in _tip_flow.get_children():
+		_tip_flow.remove_child(child)
+		child.queue_free()
+	var text := tr(raw_tip)
+	var pos := 0
+	var length := text.length()
+	while pos < length:
+		var open := text.find("[", pos)
+		if open == -1:
+			_add_tip_words(text.substr(pos))
+			break
+		if open > pos:
+			_add_tip_words(text.substr(pos, open - pos))
+		var close := text.find("]", open + 1)
+		if close == -1:
+			_add_tip_words(text.substr(open))
+			break
+		_add_tip_keycap(text.substr(open + 1, close - open - 1))
+		pos = close + 1
+
+
+func _add_tip_words(chunk: String) -> void:
+	for word: String in chunk.split(" ", false):
+		var lbl := UITheme.label(word, 23, UITheme.TEXT)
+		lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_tip_flow.add_child(lbl)
+
+
+func _add_tip_keycap(key_text: String) -> void:
+	var cap := PanelContainer.new()
+	cap.add_theme_stylebox_override("panel", _keycap_style)
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var kl := UITheme.label(key_text, 20, UITheme.ACCENT, UITheme.font_mono)
+	kl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.add_child(kl)
+	_tip_flow.add_child(cap)
+
+
 ## İpucunu söndür → değiştir → yak
 func _next_tip() -> void:
 	var tw := create_tween()
 	tw.tween_property(_tip_panel, "modulate:a", 0.0, TIP_FADE)
 	tw.tween_callback(func() -> void:
 		_tip_index = (_tip_index + 1) % TIPS.size()
-		_tip.text = TIPS[_tip_index])
+		_set_tip(TIPS[_tip_index]))
 	tw.tween_property(_tip_panel, "modulate:a", 1.0, TIP_FADE)
 
 
