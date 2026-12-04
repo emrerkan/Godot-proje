@@ -816,4 +816,11 @@ const STRINGS := {
 	"Bu takıma bot ekle": "Add a bot to this team",
 	"Botu çıkar": "Remove bot",
 	"BOT · otomatik": "BOT · auto",
+	# Tekrar hoş geldin diyaloğu (WelcomeBack.gd)
+	"TEKRAR HOŞ GELDİN": "WELCOME BACK",
+	"Bir dakika... Sen de kimsin?": "Wait a minute... Who are you?",
+	"Komutan? Sen misin? Sen Antalya'ya gittiğinden beri sensizlik çok zordu.": "Commander? Is that you? It's been so hard without you since you left for Antalya.",
+	"Tekrardan hoş geldin usta.": "Welcome back, boss.",
+	"Devam etmek için tıkla": "Click to continue",
+	"Kapatmak için tıkla": "Click to close",
 }

@@ -1,7 +1,7 @@
 78098b89c88a74ebe8c20117b8754620
-::res://::1796335614
+::res://::1796380796
 CLAUDE.md::TextFile::-1::1794951460::0::1::::<><><>0<>0<><>::
-default_env.tres::Environment::6696662647191849165::1796335614::0::1::::<><><>0<>0<><>::
+default_env.tres::Environment::6696662647191849165::1796370142::0::1::::<><><>0<>0<><>::
 DOKUMANTASYON.md::TextFile::-1::1793201239::0::1::::<><><>0<>0<><>::
 export_presets.cfg::TextFile::-1::1795709819::0::1::::<><><>0<>0<><>::
 icon.svg::CompressedTexture2D::3864269300686135935::1791462691::1791898819::1::::<><><>0<>0<>e6b9b2ed665b320379262aa861e8dd4f<>res://.godot/imported/icon.svg-218a8f2b3041327d8a5756f3a245f83b.ctex::
@@ -39,7 +39,7 @@ Reloading.fbx::PackedScene::5511805981034815183::1792097557::1792098637::1::::<>
 Stabbing.fbx::PackedScene::561556108126808549::1793378659::1793379178::1::::<><><>0<>0<>67e70a2c7a004c6d157d66e4981aed63<>res://.godot/imported/Stabbing.fbx-02796188ac788f0441e0975355166bd2.scn::
 survivalist_anims.res::AnimationLibrary::-1::1793378781::0::1::::<><><>0<>0<><>::
 WalkFiring Rifle.fbx::PackedScene::7768675704610384817::1792097861::1792098637::1::::<><><>0<>0<>382f2c31ae0c68831971dce35956c2e4<>res://.godot/imported/WalkFiring Rifle.fbx-27f2595e2923fbc22c35299c4873394d.scn::
-::res://asset model/::1795519173
+::res://asset model/::1796380041
 Maze_minimap.png::CompressedTexture2D::1462531893630378816::1792001739::1792001947::1::::<><><>0<>0<>f9629cfa9212102f2b12c09d4c47fca4<>res://.godot/imported/Maze_minimap.png-c904ebecc948f89760bde3a6925af329.ctex::
 Maze_walls.obj::Mesh::719441962526475491::1792001676::1792001947::1::::<><><>0<>0<>d73752f1f459acb54da55d4bc448825d<>res://.godot/imported/Maze_walls.obj-669d60ea602c09d7b300fc0efc01fbf9.mesh<*>res://.godot/imported/Maze_walls.obj-669d60ea602c09d7b300fc0efc01fbf9.mesh::
 PowerUp_Flashbang.fbx::PackedScene::5499742386829646906::1792402151::1792933145::1::::<><><>0<>0<>e1208d03673c8b8a009023a7b8772309<>res://.godot/imported/PowerUp_Flashbang.fbx-0627f76492395855946b63de99d43b29.scn::
@@ -603,9 +603,9 @@ tent_camo_canvas_nor_gl.png::CompressedTexture2D::3133459431100096059::179414395
 wooden_military_crate_arm_1k.jpg::CompressedTexture2D::3346387965387086972::1794143951::1794145482::1::::<><><>0<>0<>5d16827eeb17d2dc00bea5858ff4b4a5<>res://.godot/imported/wooden_military_crate_arm_1k.jpg-f590b69a7cfda6776afe8129ead11a96.s3tc.ctex::
 wooden_military_crate_diff_1k.jpg::CompressedTexture2D::3449252702215136457::1794143951::1794145483::1::::<><><>0<>0<>2cd9fce4d20775b4c3080d84613cff41<>res://.godot/imported/wooden_military_crate_diff_1k.jpg-515b44d63bf5daacdc04de762dcd4139.bptc.ctex::
 wooden_military_crate_nor_gl_1k.jpg::CompressedTexture2D::6919321041969314998::1794143951::1794145483::1::::<><><>0<>0<>708d1630e206594db81ce021fdb3b099<>res://.godot/imported/wooden_military_crate_nor_gl_1k.jpg-de9febb74175f4b6e529d4b1e05ca845.s3tc.ctex::
-::res://asset model/haritalar/Map4_Orman_v3_1/::1796335613
+::res://asset model/haritalar/Map4_Orman_v3_1/::1796335861
 Map4_Orman_Kereste_Kampi_5v5v5v5_v3_1.gltf::PackedScene::8722472537789438527::1796335754::1796335861::1::::<><><>0<>0<>169cbca747ee479ef0c01512a0bbce68<>res://.godot/imported/Map4_Orman_Kereste_Kampi_5v5v5v5_v3_1.gltf-3315e9df4707b26d9d3f8956966c9956.scn::uid://c264f387d3d3c::::res://asset model/haritalar/Map4_Orman_v3_1/textures/ground_forest_soil_albedo.png<>uid://c4cc8daf37f3f::::res://asset model/haritalar/Map4_Orman_v3_1/textures/ground_forest_soil_orm.png<>uid://c28cf6a3da00c::::res://asset model/haritalar/Map4_Orman_v3_1/textures/ground_forest_soil_normal.png<>uid://c372773e8aa65::::res://asset model/haritalar/Map4_Orman_v3_1/textures/water_creek_bed_albedo.png<>uid://c00cc1ee6aa3b::::res://asset model/haritalar/Map4_Orman_v3_1/textures/water_creek_bed_orm.png<>uid://ca14157cbab21::::res://asset model/haritalar/Map4_Orman_v3_1/textures/water_creek_bed_normal.png<>uid://c17036ae1e27a::::res://asset model/haritalar/Map4_Orman_v3_1/textures/ground_mud_path_albedo.png<>uid://c6b748648a5b1::::res://asset model/haritalar/Map4_Orman_v3_1/textures/ground_mud_path_orm.png<>uid://c3a4506ca8781::::res://asset model/haritalar/Map4_Orman_v3_1/textures/ground_mud_path_normal.png<>uid://cbf5e83644abf::::res://asset model/haritalar/Map4_Orman_v3_1/textures/ground_moss_floor_albedo.png<>uid://ce72c04d161c7::::res://asset model/haritalar/Map4_Orman_v3_1/textures/ground_moss_floor_orm.png<>uid://da1f7e8b4efa7::::res://asset model/haritalar/Map4_Orman_v3_1/textures/ground_moss_floor_normal.png<>uid://c5bf7f32778d7::::res://asset model/haritalar/Map4_Orman_v3_1/textures/wood_cabin_planks_albedo.png<>uid://cce14ebb4ae8a::::res://asset model/haritalar/Map4_Orman_v3_1/textures/wood_cabin_planks_orm.png<>uid://cd0c6e3a6b1f8::::res://asset model/haritalar/Map4_Orman_v3_1/textures/wood_cabin_planks_normal.png<>uid://c47c82f4074ea::::res://asset model/haritalar/Map4_Orman_v3_1/textures/wood_log_bark_albedo.png<>uid://cdfd566a6b3aa::::res://asset model/haritalar/Map4_Orman_v3_1/textures/wood_log_bark_orm.png<>uid://c7a12c6af86d3::::res://asset model/haritalar/Map4_Orman_v3_1/textures/wood_log_bark_normal.png<>uid://c81c2e00f6180::::res://asset model/haritalar/Map4_Orman_v3_1/textures/metal_rusty_shed_albedo.png<>uid://cd4efd8af6fba::::res://asset model/haritalar/Map4_Orman_v3_1/textures/metal_rusty_shed_orm.png<>uid://c8afafabbae15::::res://asset model/haritalar/Map4_Orman_v3_1/textures/metal_rusty_shed_normal.png<>uid://daabb7a20130a::::res://asset model/haritalar/Map4_Orman_v3_1/textures/metal_military_olive_albedo.png<>uid://dadbddb70c2a2::::res://asset model/haritalar/Map4_Orman_v3_1/textures/metal_military_olive_orm.png<>uid://da337a57133b4::::res://asset model/haritalar/Map4_Orman_v3_1/textures/metal_military_olive_normal.png<>uid://c0d3a8d5856da::::res://asset model/haritalar/Map4_Orman_v3_1/textures/wood_log_cut_albedo.png<>uid://daf714f2a8bc2::::res://asset model/haritalar/Map4_Orman_v3_1/textures/wood_log_cut_orm.png<>uid://cd8820411d2a2::::res://asset model/haritalar/Map4_Orman_v3_1/textures/wood_log_cut_normal.png<>uid://c2a811df62e0f::::res://asset model/haritalar/Map4_Orman_v3_1/textures/fabric_sandbag_mud_albedo.png<>uid://ca8f0e480a216::::res://asset model/haritalar/Map4_Orman_v3_1/textures/fabric_sandbag_mud_orm.png<>uid://c6dga87d74ba3::::res://asset model/haritalar/Map4_Orman_v3_1/textures/fabric_sandbag_mud_normal.png<>uid://c5503b7168cf0::::res://asset model/haritalar/Map4_Orman_v3_1/textures/prop_crate_olive_albedo.png<>uid://cac18c3bad21a::::res://asset model/haritalar/Map4_Orman_v3_1/textures/prop_crate_olive_orm.png<>uid://ca54a33db774a::::res://asset model/haritalar/Map4_Orman_v3_1/textures/prop_crate_olive_normal.png<>uid://c30a0325a238e::::res://asset model/haritalar/Map4_Orman_v3_1/textures/foliage_pine_needles_albedo.png<>uid://c1b30fba0e318::::res://asset model/haritalar/Map4_Orman_v3_1/textures/foliage_pine_needles_orm.png<>uid://c1445e2168aed::::res://asset model/haritalar/Map4_Orman_v3_1/textures/foliage_pine_needles_normal.png<>uid://da52f84aa5b8c::::res://asset model/haritalar/Map4_Orman_v3_1/textures/rock_mossy_granite_albedo.png<>uid://c21b464124a1b::::res://asset model/haritalar/Map4_Orman_v3_1/textures/rock_mossy_granite_orm.png<>uid://c4ebbc4d2daad::::res://asset model/haritalar/Map4_Orman_v3_1/textures/rock_mossy_granite_normal.png<>uid://c328a85b0ba26::::res://asset model/haritalar/Map4_Orman_v3_1/textures/foliage_fern_bush_albedo.png<>uid://ca8171b7e8cf6::::res://asset model/haritalar/Map4_Orman_v3_1/textures/foliage_fern_bush_orm.png<>uid://c4bdba4b06f4f::::res://asset model/haritalar/Map4_Orman_v3_1/textures/foliage_fern_bush_normal.png<>uid://ceefdb7a32fd3::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_vines_ivy_albedo.png<>uid://cb87b4a4a2bba::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_vines_ivy_orm.png<>uid://cc7ae0070ca60::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_vines_ivy_normal.png<>uid://cecf60d60c4f8::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_moss_patch_albedo.png<>uid://c400d0831bd26::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_moss_patch_orm.png<>uid://ce6f6d031e4e0::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_moss_patch_normal.png<>uid://da58df4cec085::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_fallen_leaves_albedo.png<>uid://ce7c8a8f7f6dd::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_fallen_leaves_orm.png<>uid://c8c8c0a42bbca::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_fallen_leaves_normal.png<>uid://c522f83dbc032::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_tree_roots_albedo.png<>uid://cde800ef4a7f2::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_tree_roots_orm.png<>uid://c7a1d45600837::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_tree_roots_normal.png<>uid://ca6012da07a71::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_mud_puddle_albedo.png<>uid://c4e41d808fa05::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_mud_puddle_orm.png<>uid://c217b4c4dcd6b::::res://asset model/haritalar/Map4_Orman_v3_1/textures/decal_mud_puddle_normal.png
-::res://asset model/haritalar/Map4_Orman_v3_1/textures/::1796335611
+::res://asset model/haritalar/Map4_Orman_v3_1/textures/::1796335859
 decal_fallen_leaves_albedo.png::CompressedTexture2D::7223202709356508084::1796335792::1796335804::1::::<><><>0<>0<>d29cae85781596214b09170240180880<>res://.godot/imported/decal_fallen_leaves_albedo.png-9961ffd2003d96137b55d8e528d6077b.bptc.ctex::
 decal_fallen_leaves_normal.png::CompressedTexture2D::7095210509735995936::1796335792::1796335798::1::::<><><>0<>0<>0b6e77080b87d9674027794db996e0c2<>res://.godot/imported/decal_fallen_leaves_normal.png-43f11d2f8accac6c3a6a14395cf110c2.s3tc.ctex::
 decal_fallen_leaves_orm.png::CompressedTexture2D::5119837246501357037::1796335792::1796335798::1::::<><><>0<>0<>9e146d518ead6f66f641440ef3242954<>res://.godot/imported/decal_fallen_leaves_orm.png-42b7107d5aba22adc44d43a05ed04a41.s3tc.ctex::
@@ -1089,6 +1089,11 @@ steel_frame_shelves_01_nor_gl_1k.jpg::CompressedTexture2D::6809889379500102936::
 wooden_military_crate_arm_1k.jpg::CompressedTexture2D::6723542201398346212::1794143947::1795423408::1::::<><><>0<>0<>4bbfd194bae218760699464ea7a35456<>res://.godot/imported/wooden_military_crate_arm_1k.jpg-9bfb097fcc8c52780d12a0a77360e51d.s3tc.ctex::
 wooden_military_crate_diff_1k.jpg::CompressedTexture2D::6791811429006497968::1794143947::1795423423::1::::<><><>0<>0<>aeb15e21394b66f3a2c9ce9e83dfbfbd<>res://.godot/imported/wooden_military_crate_diff_1k.jpg-a3ad21b23f2db063a3bab2746c7ceaf8.bptc.ctex::
 wooden_military_crate_nor_gl_1k.jpg::CompressedTexture2D::6674445946973591048::1794143947::1795423408::1::::<><><>0<>0<>eb2a548f84051d7cbe032d727d351c2e<>res://.godot/imported/wooden_military_crate_nor_gl_1k.jpg-fcd2deaa6d5f4e3f9ed5a147ac2a5afa.s3tc.ctex::
+::res://asset model/hosgeldin-ekrani/::1796380522
+karakter_godot.glb::PackedScene::2672522535712797058::1796380432::1796380522::1::::<><><>0<>0<>5c270f1556fa10abefd01c0e48ee85bb<>res://.godot/imported/karakter_godot.glb-bdc10312412d9e1f2f5fc39685076efe.scn::uid://2ao7vo725q2d::::res://asset model/hosgeldin-ekrani/karakter_godot_Color_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b.jpg<>uid://cl3bydrd37li3::::res://asset model/hosgeldin-ekrani/karakter_godot_tripo_material_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b_orm.jpg<>uid://c1ej82xa3vxir::::res://asset model/hosgeldin-ekrani/karakter_godot_tripo_material_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b_normal.jpg
+karakter_godot_Color_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b.jpg::CompressedTexture2D::1896007087639389561::1796380491::1796380505::1::::<><><>0<>0<>aaa9980f29cf5d82eee05d49beedcfad<>res://.godot/imported/karakter_godot_Color_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b.jpg-310aea9b2f236752dfff2892b075c54b.ctex::
+karakter_godot_tripo_material_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b_normal.jpg::CompressedTexture2D::6606615650824268069::1796380515::1796380521::1::::<><><>0<>0<>2e1201ed78a87899e8d5f7160b7b84d8<>res://.godot/imported/karakter_godot_tripo_material_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b_normal.jpg-beae3cc0de6fc944202ec9c24953aebe.ctex::
+karakter_godot_tripo_material_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b_orm.jpg::CompressedTexture2D::5602824984571435960::1796380506::1796380514::1::::<><><>0<>0<>50e1ff20e37f96157fa2fce03a0fdd6a<>res://.godot/imported/karakter_godot_tripo_material_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b_orm.jpg-52231b6d26191f69fe941d9b7af15639.ctex::
 ::res://asset model/karakterler/::1794591295
 ::res://asset model/karakterler/Medic/::1794638860
 medic_color.jpg::CompressedTexture2D::4546997288091955073::1794591373::1794592555::1::::<><><>0<>0<>d70d0ee1db50a59c931e6a3daffefc71<>res://.godot/imported/medic_color.jpg-aec7997b2e1c05dcecbb70bf97068516.ctex::
@@ -1294,8 +1299,9 @@ NetworkManager.gd::GDScript::9209667055640192206::1796333370::0::1::::<>Node<><>
 RoomManager.gd::GDScript::5147526031797872081::1792937033::0::1::::<>Node<><>0<>0<><>::
 TeamManager.gd::GDScript::5085910100125812743::1793300921::0::1::::<>Node<><>0<>0<><>::
 TestTuning.gd::GDScript::1580991221280849944::1796041889::0::1::::<>Node<><>0<>0<><>::
-::res://docs/::1794951461
+::res://docs/::1796337468
 DEVAM_NOTU_SOHBET.md::TextFile::-1::1793371116::0::1::::<><><>0<>0<><>::
+GOREV_VE_DB_TASARIMI.md::TextFile::-1::1796337468::0::1::::<><><>0<>0<><>::
 KARAKTER_TASARIM_PROMPTLARI.md::TextFile::-1::1794501986::0::1::::<><><>0<>0<><>::
 PROJE_GECMISI.md::TextFile::-1::1794951461::0::1::::<><><>0<>0<><>::
 SANAT_KITABI.md::TextFile::-1::1793790842::0::1::::<><><>0<>0<><>::
@@ -1385,8 +1391,8 @@ PowerTrees.gd::GDScript::754348811696285178::1793791625::0::1::::<>RefCounted<><
 FpsCounter.gd::GDScript::4647926397458315530::1793618674::0::1::::<>CanvasLayer<><>0<>0<><>::
 GameSettings.gd::GDScript::2415301790995857930::1795379655::0::1::::GameSettings<>RefCounted<><>0<>0<><>::
 Lang.gd::GDScript::8106666341045231932::1793300822::0::1::::<>RefCounted<><>0<>0<><>::
-LangEN.gd::GDScript::4404694485949967786::1796334879::0::1::::<>RefCounted<><>0<>0<><>::
-::res://scenes/ui/::1796160236
+LangEN.gd::GDScript::4404694485949967786::1796380427::0::1::::<>RefCounted<><>0<>0<><>::
+::res://scenes/ui/::1796380491
 AlertTestPanel.gd::GDScript::8170637961199222443::1796309973::0::1::::<>Control<><>0<>0<><>::
 BlurBackdrop.gdshader::Shader::7215197929924138539::1795709827::0::1::::<><><>0<>0<><>::
 ButtonGlow.gd::GDScript::4575613962671875788::1793797898::0::1::::<>ColorRect<><>0<>0<><>::
@@ -1405,7 +1411,7 @@ KillNotice.gd::GDScript::8837665884753055991::1795380997::0::1::::<>Control<><>0
 LoadingScreen.gd::GDScript::2537174481377333505::1796334943::0::1::::<>CanvasLayer<><>0<>0<><>::
 Lobby.gd::GDScript::4296871368415808814::1796158958::0::1::::<>Control<><>0<>0<><>::
 Lobby.tscn::PackedScene::599431858240::1791901794::0::1::::<><><>0<>0<><>::res://scenes/ui/Lobby.gd
-MainMenu.gd::GDScript::8439908814310268348::1795878780::0::1::::<>Control<><>0<>0<><>::
+MainMenu.gd::GDScript::8439908814310268348::1796380427::0::1::::<>Control<><>0<>0<><>::
 MainMenu.tscn::PackedScene::24787520941091264::1791901250::0::1::::<><><>0<>0<><>::uid://dsimchieg6245::::res://scenes/ui/MainMenu.gd
 MatchEndOverlay.gd::GDScript::704356288845839368::1795611070::0::1::::<>Control<><>0<>0<><>::
 MenuBackground3D.gd::GDScript::3928217606991327291::1795709838::0::1::::<>TextureRect<><>0<>0<><>::
@@ -1422,6 +1428,7 @@ ToggleSwitch.gd::GDScript::1557326574484812343::1793887999::0::1::::<>Button<><>
 UITheme.gd::GDScript::8308980242542175942::1795611072::0::1::::UITheme<>RefCounted<><>0<>0<><>::
 UpgradePage.gd::GDScript::2551666789966317583::1793949867::0::1::::<>VBoxContainer<><>0<>0<><>::
 WeaponRender.gd::GDScript::8698443637256891233::1794691717::0::1::::<>RefCounted<><>0<>0<><>::
+WelcomeBack.gd::GDScript::258204892698687019::1796380652::0::1::::<>Control<><>0<>0<><>::
 ::res://scenes/weapons/::1794950340
 Bullet.gd::GDScript::604230341112233499::1796040872::0::1::::<>Area3D<><>0<>0<><>::
 Bullet.tscn::PackedScene::-1::1793460938::0::1::::<><><>0<>0<><>::res://scenes/weapons/Bullet.gd<>res://asset model/mermiler/Mermi_OyunIci_Tracer_Scale.glb

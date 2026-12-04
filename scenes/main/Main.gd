@@ -5,6 +5,7 @@
 extends Node
 
 const LOADING := preload("res://scenes/ui/LoadingScreen.gd")
+const WELCOME_BACK := preload("res://scenes/ui/WelcomeBack.gd")
 const MENU_PATH := "res://scenes/ui/MainMenu.tscn"
 const MENU_SETTLE_FRAMES := 8
 const BENCHMARK := preload("res://scenes/benchmark/Benchmark.gd")
@@ -28,12 +29,25 @@ func _load_menu() -> void:
 	await tree.process_frame
 	await tree.process_frame
 	var packed: PackedScene = null
-	if ResourceLoader.load_threaded_request(MENU_PATH, "", true) == OK:
-		var progress := []
-		while ResourceLoader.load_threaded_get_status(MENU_PATH, progress) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			LOADING.set_progress(tree, float(progress[0]) if not progress.is_empty() else 0.0)
+	var want_wb: bool = WELCOME_BACK.should_show() and ResourceLoader.exists(WELCOME_BACK.MODEL_PATH)
+	var menu_req := ResourceLoader.load_threaded_request(MENU_PATH, "", true) == OK
+	var wb_req := want_wb and ResourceLoader.load_threaded_request(WELCOME_BACK.MODEL_PATH) == OK
+	if menu_req or wb_req:
+		var p_menu := []
+		var p_wb := []
+		while true:
+			var m_st := ResourceLoader.load_threaded_get_status(MENU_PATH, p_menu) if menu_req else ResourceLoader.THREAD_LOAD_LOADED
+			var w_st := ResourceLoader.load_threaded_get_status(WELCOME_BACK.MODEL_PATH, p_wb) if wb_req else ResourceLoader.THREAD_LOAD_LOADED
+			var m_prog := 1.0 if m_st != ResourceLoader.THREAD_LOAD_IN_PROGRESS else (float(p_menu[0]) if not p_menu.is_empty() else 0.0)
+			var w_prog := 1.0 if w_st != ResourceLoader.THREAD_LOAD_IN_PROGRESS else (float(p_wb[0]) if not p_wb.is_empty() else 0.0)
+			LOADING.set_progress(tree, (m_prog * 0.6 + w_prog * 0.4) if wb_req else m_prog)
+			if m_st != ResourceLoader.THREAD_LOAD_IN_PROGRESS and w_st != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				break
 			await tree.process_frame
-		packed = ResourceLoader.load_threaded_get(MENU_PATH) as PackedScene
+		if menu_req:
+			packed = ResourceLoader.load_threaded_get(MENU_PATH) as PackedScene
+		if wb_req:
+			WELCOME_BACK.set_preloaded_model(ResourceLoader.load_threaded_get(WELCOME_BACK.MODEL_PATH) as PackedScene)
 	LOADING.set_progress(tree, 1.0)
 	if packed == null:
 		packed = load(MENU_PATH) as PackedScene

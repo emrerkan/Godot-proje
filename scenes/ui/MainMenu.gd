@@ -27,6 +27,7 @@ const SFX := preload("res://scenes/audio/Sfx.gd")
 const NUMBER_STEPPER := preload("res://scenes/ui/NumberStepper.gd")
 const TOGGLE_SWITCH := preload("res://scenes/ui/ToggleSwitch.gd")
 const ICONS := preload("res://scenes/ui/IconSet.gd")
+const WELCOME_BACK := preload("res://scenes/ui/WelcomeBack.gd")
 
 ## OYNA alt menüsü: [anahtar, metin, panel başlığı] — anahtar = _pages anahtarı
 const PLAY_ITEMS := [["browse", "ODALAR"], ["create", "ODA KUR"], ["code", "KOD İLE KATIL"]]
@@ -159,6 +160,9 @@ func _ready() -> void:
 	if not GameManager.menu_notice.is_empty():
 		_set_status(tr(GameManager.menu_notice), "error")
 		GameManager.menu_notice = ""
+	# "Tekrar hoş geldin" diyaloğu — şimdilik oyun her açıldığında bir kez (maçtan dönüşte değil)
+	if WELCOME_BACK.should_show():
+		add_child(WELCOME_BACK.new())
 
 
 ## Dil değişince (AYARLAR → OYUN → Dil) kodla biçimlenmiş metinleri yeniden yaz — sabit metinleri Control'ler kendisi çevirir
