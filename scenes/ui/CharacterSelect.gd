@@ -298,7 +298,6 @@ func _process(delta: float) -> void:
 	var active_name := _get_displayed_char()
 	var active_idx := maxi(_char_index(active_name), 0)
 	var active_pos: Vector3 = actors[active_idx]["pos"]
-	var active_col: Color = CHARACTERS[active_idx]["color"]
 	var t := Time.get_ticks_msec() / 1000.0
 	var k := 1.0 if _snap_stage else (1.0 - exp(-5.5 * delta))
 	_snap_stage = false
@@ -325,23 +324,22 @@ func _process(delta: float) -> void:
 		var sp_target := Vector3(active_pos.x, active_pos.y + 5.4, active_pos.z + 0.35)
 		spot.position = spot.position.lerp(sp_target, k)
 		spot.look_at(anchor.to_global(active_pos + Vector3(0.0, 0.85, 0.0)), Vector3.UP)
-		var want_col := active_col.lerp(Color.WHITE, 0.20)
-		spot.light_color = spot.light_color.lerp(want_col, k)
+		spot.light_color = UITheme.ACCENT
 		var want_energy := float(stage.get("spot_conf_e", 26.0)) if _confirmed else float(stage.get("spot_base_e", 20.0))
 		spot.light_energy = lerpf(spot.light_energy, want_energy, k)
 		var shaft := stage.get("shaft") as MeshInstance3D
 		var shaft_mat := stage.get("shaft_mat") as ShaderMaterial
 		if shaft != null and shaft_mat != null:
 			shaft.position = Vector3(spot.position.x, active_pos.y + 2.7, spot.position.z - 0.12)
-			shaft_mat.set_shader_parameter("color", spot.light_color)
+			shaft_mat.set_shader_parameter("color", UITheme.ACCENT)
 			shaft_mat.set_shader_parameter("intensity", (0.16 if _confirmed else 0.11) if on_map else (0.19 if _confirmed else 0.14))
 		var dust_mat := stage.get("dust_mat") as StandardMaterial3D
 		if dust_mat != null:
-			dust_mat.albedo_color = Color(spot.light_color, 0.72)
+			dust_mat.albedo_color = Color(UITheme.ACCENT, 0.72)
 		var rim := stage.get("rim") as OmniLight3D
 		if rim != null and is_instance_valid(rim):
 			rim.position = rim.position.lerp(Vector3(active_pos.x, active_pos.y + 1.55, active_pos.z - 1.35), k)
-			rim.light_color = spot.light_color
+			rim.light_color = UITheme.ACCENT
 
 	# 3D baş-üstü yüzen etiket projeksiyon ölçeği:
 	# Ana pencere kamerasında unproject_position doğrudan mantıksal (1920×1080) koordinat döner;
@@ -466,7 +464,7 @@ func _ensure_map_stage() -> void:
 	# Aktif operatörün arkasından hafif kontur (rim) ışığı — koyu duvar/gece önünde silueti ayırır
 	var rim := OmniLight3D.new()
 	rim.position = Vector3(0.0, 1.55, -1.35)
-	rim.light_color = Color.WHITE
+	rim.light_color = UITheme.ACCENT
 	rim.light_energy = 0.75
 	rim.omni_range = 5.5
 	rim.shadow_enabled = false
@@ -577,7 +575,7 @@ func _create_spotlight_rig(parent: Node3D, base_energy: float, base_shaft_intens
 	# Tek yukarıdan dar odak spot ışığı (11.5° koni — sadece o karakteri aydınlatır, komşuya taşmaz)
 	var spot := SpotLight3D.new()
 	spot.position = Vector3(0.0, 5.4, 0.6)
-	spot.light_color = Color.WHITE
+	spot.light_color = UITheme.ACCENT
 	spot.light_energy = base_energy
 	spot.spot_range = 9.5
 	spot.spot_angle = 11.5
@@ -600,7 +598,7 @@ func _create_spotlight_rig(parent: Node3D, base_energy: float, base_shaft_intens
 	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var shaft_mat := ShaderMaterial.new()
 	shaft_mat.shader = SHAFT_SHADER
-	shaft_mat.set_shader_parameter("color", Color.WHITE)
+	shaft_mat.set_shader_parameter("color", UITheme.ACCENT)
 	shaft_mat.set_shader_parameter("intensity", base_shaft_intensity)
 	shaft.material_override = shaft_mat
 	parent.add_child(shaft)
@@ -643,7 +641,7 @@ func _create_spotlight_rig(parent: Node3D, base_energy: float, base_shaft_intens
 	dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	dust_mat.vertex_color_use_as_albedo = true
 	dust_mat.albedo_texture = dtex
-	dust_mat.albedo_color = Color(1, 1, 1, 0.72)
+	dust_mat.albedo_color = Color(UITheme.ACCENT, 0.72)
 	var dmesh := QuadMesh.new()
 	dmesh.size = Vector2(0.017, 0.017)
 	dmesh.material = dust_mat

@@ -679,6 +679,7 @@ func get_nav_grid() -> Dictionary:
 		"height": _grid_h,
 		"origin": Vector2(_bounds.position.x, _bounds.position.z),
 		"cell": GRID_STEP,
+		"heights": _heights,
 	}
 	return _nav_grid
 

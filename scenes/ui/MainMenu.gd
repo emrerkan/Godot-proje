@@ -14,6 +14,7 @@ const NAME_MAX_LEN := 16
 const CALLSIGNS: Array[String] = ["Kurt", "Gölge", "Baykuş", "Şahin", "Kobra", "Tilki", "Atmaca", "Hayalet", "Puma", "Akrep"]
 
 const MENU_BACKGROUND := preload("res://scenes/ui/MenuBackground3D.gd")
+const MENU_FLOOR_LOGO_3D := preload("res://scenes/ui/MenuFloorLogo3D.gd")
 const MENU_CARDS_3D := preload("res://scenes/ui/MenuCards3D.gd")
 const MENU_OVERLAY := preload("res://scenes/ui/MenuOverlay.gdshader")
 const MENU_BEAM := preload("res://scenes/ui/canvas_ui_menu_beam.gdshader")
@@ -46,9 +47,11 @@ var _profile_level_lbl: Label
 var _profile_xp_lbl: Label
 var _profile_page: Node
 var _background: Node = null
+var _floor_logo_3d: Control = null
 var _cards_3d: Control = null
 var _use_card_menu := true
 var _design_toggle_btn: Button
+var _brand_header: Control
 var _quit_btn: Button
 var _top_bar: Control
 var _sub_bar: Control                 # yeni tasarımda PROFİL / AYARLAR üst başlık çubuğu
@@ -205,7 +208,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func _build_ui() -> void:
 	# 3D arka plan: ızgara zeminde fenerli askerler devriye gezer + fareyi takip eden fener
 	_background = MENU_BACKGROUND.new()
+	_background.avoid_logo_zone = _use_card_menu
+	_background.use_labyrinth_floor = _use_card_menu
 	add_child(_background)
+	# Yeni tasarım: tam 1080p keskinlikte zemine kazınmış 3D TACTICAL / DARK logosu (MenuOverlay altında)
+	_floor_logo_3d = MENU_FLOOR_LOGO_3D.new()
+	add_child(_floor_logo_3d)
 	var overlay := ColorRect.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -376,6 +384,14 @@ func _apply_menu_design() -> void:
 	var show_sub_bar := _use_card_menu and _section != "play"
 	if _cards_3d:
 		_cards_3d.set_cards_active(show_cards)
+	if _brand_header:
+		_brand_header.visible = not _use_card_menu
+	if _floor_logo_3d:
+		_floor_logo_3d.set_logo_active(_use_card_menu)
+	if _background and _background.has_method("set_avoid_logo_zone"):
+		_background.set_avoid_logo_zone(_use_card_menu)
+	if _background and _background.has_method("set_labyrinth_floor"):
+		_background.set_labyrinth_floor(_use_card_menu)
 	if _top_bar:
 		_top_bar.visible = not _use_card_menu
 	if _sub_bar:
@@ -629,6 +645,8 @@ func _on_settings_applied() -> void:
 		var idx := _background.get_index()
 		_background.queue_free()
 		_background = MENU_BACKGROUND.new()
+		_background.avoid_logo_zone = _use_card_menu
+		_background.use_labyrinth_floor = _use_card_menu
 		add_child(_background)
 		move_child(_background, idx)
 
@@ -704,21 +722,29 @@ func _build_brand_column() -> Control:
 	col.custom_minimum_size = Vector2(600, 0)
 	col.add_theme_constant_override("separation", 0)
 
-	col.add_child(UITheme.label("TACTICAL", 57, UITheme.TEXT, UITheme.font_title))
+	# 2D sol üst başlık + açıklama: yalnızca Eski Tasarımda görünür;
+	# Yeni Tasarımda yerini zemine kazınmış 3D TACTICAL / DARK logosu alır.
+	var brand_header := VBoxContainer.new()
+	brand_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brand_header.add_theme_constant_override("separation", 0)
+	_brand_header = brand_header
+	col.add_child(brand_header)
+
+	brand_header.add_child(UITheme.label("TACTICAL", 57, UITheme.TEXT, UITheme.font_title))
 	var dark := UITheme.label("DARK", 120, UITheme.ACCENT, UITheme.font_title)
 	dark.add_theme_constant_override("line_spacing", -20)
-	col.add_child(dark)
+	brand_header.add_child(dark)
 	# Logo altı kehribar çizgi (yazısız — kullanıcı isteğiyle etiketler kaldırıldı)
 	var bar := ColorRect.new()
 	bar.color = UITheme.ACCENT
 	bar.custom_minimum_size = Vector2(93, 5)
 	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	col.add_child(bar)
-	col.add_child(_spacer(23))
+	brand_header.add_child(bar)
+	brand_header.add_child(_spacer(23))
 
 	var tagline := UITheme.label("Zifiri karanlıkta yalnızca el fenerin var.\nKartı bul, kapıya ulaştır, takımını zafere taşı.", 23, UITheme.TEXT_DIM)
 	tagline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(tagline)
+	brand_header.add_child(tagline)
 
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL

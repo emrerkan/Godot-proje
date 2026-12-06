@@ -41,7 +41,7 @@ const FILES := {
 	"explosion_far": ["grenade_far_1.wav"],
 	"flashbang": ["flash_bang_01.ogg", "flash_bang_04.ogg", "flash_bang_10.ogg"],
 	"mag_out": ["mag_out.ogg"], "mag_in": ["mag_in.ogg"], "bolt": ["bolt.ogg"],
-	"stab": ["stab.ogg"], "throw": ["throw.ogg"],
+	"stab": ["knife.wav"], "throw": ["throw.ogg"],
 	"ui_click": ["fener-acma-kapama.mp3"],   # kullanıcı: menü tıkı = fener düğmesi
 	"flashlight_toggle": ["fener-acma-kapama.mp3"],  # oyun içi el feneri aç/kapa (3D ses)
 	# kullanıcı: eski Kenney hover sesi "baloncuk" gibiydi → OYUNDAKİ ATEŞ sesi (kısık smg); yükseltme satın alınca tüfek atışı
@@ -53,7 +53,7 @@ const FILES := {
 	"kill_confirm": ["kill_confirm_bong.ogg"],                             # Interface bong_001 (kullanıcı: metal "çank" yerine bong)
 	"flesh_hit": ["flesh_hit_1.ogg", "flesh_hit_2.ogg", "flesh_hit_3.ogg", "flesh_hit_4.ogg"],  # Impact impactPunch_medium + impactSoft_medium
 	"shell_casing": ["shell_casing_1.ogg", "shell_casing_2.ogg", "shell_casing_3.ogg", "shell_casing_4.ogg", "shell_casing_5.ogg"],  # impactTin_medium + impactMetal_light_004
-	"lunge_whoosh": ["lunge_whoosh_1.ogg", "lunge_whoosh_2.ogg"],                             # RPG cloth4/cloth2 (gövde savrulması; stab.ogg = knifeSlice)
+	"lunge_whoosh": ["lunge_whoosh_1.ogg", "lunge_whoosh_2.ogg"],                             # RPG cloth4/cloth2 (gövde savrulması)
 }
 ## Kodla sentezlenen sesler (bip/çan/çınlama — sentezin iyi yaptığı basit sesler)
 const SYNTH: Array[String] = ["tinnitus", "smoke", "unlock_tick", "unlock_tick_enemy", "unlock_reset", "match_win", "match_lose", "xp_tick", "xp_roll", "xp_level_up"]

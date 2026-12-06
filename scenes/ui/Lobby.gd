@@ -83,6 +83,11 @@ func _process(delta: float) -> void:
 func _build_ui() -> void:
 	# 3D arka plan (MainMenu ile aynı): fenerli askerler devriyede, fare feneri takım renginde
 	_background = MENU_BACKGROUND.new()
+	var cfg := ConfigFile.new()
+	var use_new_design := true
+	if cfg.load("user://settings.cfg") == OK:
+		use_new_design = String(cfg.get_value("ui", "menu_design", "cards")) == "cards"
+	_background.use_labyrinth_floor = use_new_design
 	add_child(_background)
 	var overlay := ColorRect.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)

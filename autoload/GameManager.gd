@@ -1399,30 +1399,29 @@ func are_allies(peer_a: int, peer_b: int) -> bool:
 	return NetworkManager.are_allies(peer_a, peer_b)
 
 
-## Doğma konumu: takım modlarında takım köşesi; Deathmatch'te haritanın herhangi bir geçerli noktasından
-## canlı oyunculara en uzak güvenli nokta seçilir.
+const DM_SPAWN_CARD_CLEAR := 10.0     # Deathmatch: kart alanlarından en az bu kadar uzak doğ (m)
+const DM_SPAWN_PLAYER_CLEAR := 14.0   # Deathmatch: canlı oyunculardan ideal güvenli mesafe (m)
+const DM_SPAWN_SAMPLE_TRIES := 120    # Rastgele güvenli nokta deneme sayısı
+
+var _dm_spawn_scene_id := 0
+var _dm_spawn_pool: Array[Vector3] = []
+
+
+## Doğma konumu: takım modlarında takım köşesi; Deathmatch'te kart alanları hariç haritanın
+## herhangi bir erişilebilir, duvarlardan güvenli mesafedeki yürünebilir noktasından rastgele seçilir.
 func get_spawn_position(peer_id: int, team_id: int) -> Vector3:
 	if not is_deathmatch():
 		return TeamManager.get_spawn_position(team_id)
-	var candidates: Array[Vector3] = []
-	for tid: int in TeamManager.spawn_points:
-		for pt: Vector3 in TeamManager.spawn_points[tid]:
-			candidates.append(pt)
-	var scene := get_tree().current_scene
-	if scene:
-		var pp := scene.get_node_or_null("PowerupPoints")
-		if pp:
-			for c in pp.get_children():
-				if c is Node3D:
-					candidates.append((c as Node3D).global_position)
-		if not is_deathmatch_cards():
-			var cp := scene.find_child("CardPoints", true, false)
-			if cp:
-				for c in cp.get_children():
-					if c is Node3D:
-						candidates.append((c as Node3D).global_position)
-	if candidates.is_empty():
+	var pool := _get_dm_spawn_pool()
+	if pool.is_empty():
 		return TeamManager.get_spawn_position(team_id)
+	var forbidden := _get_marker_positions("CardPoints")
+	if is_deathmatch_cards():
+		if door_instance and is_instance_valid(door_instance):
+			forbidden.append((door_instance as Node3D).global_position)
+		for cn: Variant in cards.values():
+			if cn != null and is_instance_valid(cn) and int(cn.carrier_peer) == -1:
+				forbidden.append((cn as Node3D).global_position)
 	var others: Array[Vector3] = []
 	for pid: int in active_players:
 		if pid == peer_id:
@@ -1430,27 +1429,180 @@ func get_spawn_position(peer_id: int, team_id: int) -> Vector3:
 		var p: Variant = active_players[pid]
 		if p != null and is_instance_valid(p) and not p.is_dead:
 			others.append((p as Node3D).global_position)
-	if is_deathmatch_cards():
-		if door_instance and is_instance_valid(door_instance):
-			others.append((door_instance as Node3D).global_position)
-		for cn: Variant in cards.values():
-			if cn != null and is_instance_valid(cn) and int(cn.carrier_peer) == -1:
-				others.append((cn as Node3D).global_position)
-	if others.is_empty():
-		return candidates[randi() % candidates.size()]
-	var scored: Array[Dictionary] = []
-	for cpos: Vector3 in candidates:
-		var min_d := INF
+	var card_clear_sq := DM_SPAWN_CARD_CLEAR * DM_SPAWN_CARD_CLEAR
+	var player_clear_sq := DM_SPAWN_PLAYER_CLEAR * DM_SPAWN_PLAYER_CLEAR
+	var best_found := false
+	var best_pos := Vector3.ZERO
+	var best_dist_sq := -1.0
+	for _i in DM_SPAWN_SAMPLE_TRIES:
+		var cpos: Vector3 = pool[randi() % pool.size()]
+		var near_card := false
+		for fpos: Vector3 in forbidden:
+			var fdx := cpos.x - fpos.x
+			var fdz := cpos.z - fpos.z
+			if fdx * fdx + fdz * fdz < card_clear_sq:
+				near_card = true
+				break
+		if near_card:
+			continue
+		if others.is_empty():
+			return cpos
+		var min_d2 := INF
 		for opos: Vector3 in others:
 			var dx := cpos.x - opos.x
 			var dz := cpos.z - opos.z
-			var d := dx * dx + dz * dz
-			if d < min_d:
-				min_d = d
-		scored.append({"pos": cpos, "dist": min_d})
-	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["dist"]) > float(b["dist"]))
-	var top_n := maxi(1, int(ceil(float(scored.size()) * 0.25)))
-	return scored[randi() % top_n]["pos"]
+			var d2 := dx * dx + dz * dz
+			if d2 < min_d2:
+				min_d2 = d2
+		if min_d2 >= player_clear_sq:
+			return cpos
+		if min_d2 > best_dist_sq:
+			best_dist_sq = min_d2
+			best_pos = cpos
+			best_found = true
+	if best_found:
+		return best_pos
+	# Tüm rastgele örnekler kart alanına denk geldiyse (çok küçük harita): havuzdan kart dışı ilk uygun nokta
+	var fallback_pos: Vector3 = pool[randi() % pool.size()]
+	var fallback_card_d2 := -1.0
+	for cpos: Vector3 in pool:
+		var min_f2 := INF
+		for fpos: Vector3 in forbidden:
+			var fdx := cpos.x - fpos.x
+			var fdz := cpos.z - fpos.z
+			var fd2 := fdx * fdx + fdz * fdz
+			if fd2 < min_f2:
+				min_f2 = fd2
+		if min_f2 >= card_clear_sq:
+			return cpos
+		if min_f2 > fallback_card_d2:
+			fallback_card_d2 = min_f2
+			fallback_pos = cpos
+	return fallback_pos
+
+
+func _get_dm_spawn_pool() -> Array[Vector3]:
+	var scene := get_tree().current_scene
+	if scene == null or not is_instance_valid(scene):
+		return []
+	var sid := scene.get_instance_id()
+	if sid == _dm_spawn_scene_id and not _dm_spawn_pool.is_empty():
+		return _dm_spawn_pool
+	_dm_spawn_scene_id = sid
+	_dm_spawn_pool = _build_dm_spawn_pool(scene)
+	return _dm_spawn_pool
+
+
+## Haritanın gezinme ızgarasından (get_nav_grid) takım spawn noktalarından BFS ile erişilebilen,
+## 3x3 çevresi açık (duvar/boşluktan ≥1.5 m uzak) tüm yürünebilir zemin noktalarını üretir.
+func _build_dm_spawn_pool(scene: Node) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	if not scene.has_method("get_nav_grid"):
+		return out
+	var grid: Dictionary = scene.get_nav_grid()
+	if grid.is_empty():
+		return out
+	var wall: PackedByteArray = grid.get("wall", PackedByteArray())
+	var w: int = int(grid.get("width", 0))
+	var h: int = int(grid.get("height", 0))
+	var origin: Vector2 = grid.get("origin", Vector2.ZERO)
+	var cell: float = float(grid.get("cell", 1.0))
+	var heights: PackedFloat32Array = grid.get("heights", PackedFloat32Array())
+	var has_heights := heights.size() == w * h
+	if w < 3 or h < 3 or cell <= 0.0 or wall.size() < w * h:
+		return out
+	# Erişilebilirlik (BFS): takım spawn noktalarından yürünerek ulaşılabilen hücreler (çatı/çit dışı elenir)
+	var reachable := PackedByteArray()
+	reachable.resize(w * h)
+	var queue := PackedInt32Array()
+	for tid: int in TeamManager.spawn_points:
+		for pt: Vector3 in TeamManager.spawn_points[tid]:
+			var gx := clampi(int(floor((pt.x - origin.x) / cell)), 0, w - 1)
+			var gz := clampi(int(floor((pt.z - origin.y) / cell)), 0, h - 1)
+			var seed_idx := -1
+			if wall[gz * w + gx] == 0:
+				seed_idx = gz * w + gx
+			else:
+				for r in range(1, 5):
+					for dz in range(-r, r + 1):
+						for dx in range(-r, r + 1):
+							var nx := gx + dx
+							var nz := gz + dz
+							if nx >= 0 and nz >= 0 and nx < w and nz < h and wall[nz * w + nx] == 0:
+								seed_idx = nz * w + nx
+								break
+						if seed_idx != -1:
+							break
+					if seed_idx != -1:
+						break
+			if seed_idx != -1 and reachable[seed_idx] == 0:
+				reachable[seed_idx] = 1
+				queue.append(seed_idx)
+	var head := 0
+	while head < queue.size():
+		var cur := queue[head]
+		head += 1
+		var cx := cur % w
+		@warning_ignore("integer_division")
+		var cz := cur / w
+		if cx + 1 < w:
+			var ni := cur + 1
+			if wall[ni] == 0 and reachable[ni] == 0:
+				reachable[ni] = 1
+				queue.append(ni)
+		if cx - 1 >= 0:
+			var ni := cur - 1
+			if wall[ni] == 0 and reachable[ni] == 0:
+				reachable[ni] = 1
+				queue.append(ni)
+		if cz + 1 < h:
+			var ni := cur + w
+			if wall[ni] == 0 and reachable[ni] == 0:
+				reachable[ni] = 1
+				queue.append(ni)
+		if cz - 1 >= 0:
+			var ni := cur - w
+			if wall[ni] == 0 and reachable[ni] == 0:
+				reachable[ni] = 1
+				queue.append(ni)
+	var use_reach := not queue.is_empty()
+	var planes: Array = scene.get_camera_limits() if scene.has_method("get_camera_limits") else []
+	for z in range(1, h - 1):
+		for x in range(1, w - 1):
+			var idx := z * w + x
+			if use_reach and reachable[idx] == 0:
+				continue
+			if wall[idx] != 0:
+				continue
+			# 3x3 komşuluk tamamen açık olmalı → duvar/kaya/su kenarına yapışık doğma yok
+			var clear := true
+			for dz in range(-1, 2):
+				var row := (z + dz) * w
+				for dx in range(-1, 2):
+					if wall[row + x + dx] != 0:
+						clear = false
+						break
+				if not clear:
+					break
+			if not clear:
+				continue
+			var px := origin.x + (float(x) + 0.5) * cell
+			var pz := origin.y + (float(z) + 0.5) * cell
+			var py := 0.0
+			if has_heights:
+				var hh := heights[idx]
+				if is_nan(hh):
+					continue
+				py = hh + 0.05
+			var in_bounds := true
+			for pl: Vector3 in planes:
+				if px * pl.x + pz * pl.y > pl.z - 1.5:
+					in_bounds = false
+					break
+			if not in_bounds:
+				continue
+			out.append(Vector3(px, py, pz))
+	return out
 
 
 ## Deathmatch bireysel sıralama: önce en fazla öldürme (K), eşitlikte en az ölüm (Ö).

@@ -12,6 +12,9 @@ const UPPER_BODY := preload("res://scenes/player/UpperBodyLayer.gd")
 const SPINE_TWIST := preload("res://scenes/player/SpineTwistModifier.gd")
 const HAND_RIFLE := preload("res://scenes/player/HandRifle.gd")
 const FLOOR_SHADER := preload("res://scenes/ui/MenuFloor.gdshader")
+const GRATE_DIFFUSE := preload("res://asset model/haritalar/Map0_Labirent_v3/textures/bunker_steel_grate_2k_Diffuse.png")
+const GRATE_ARM := preload("res://asset model/haritalar/Map0_Labirent_v3/textures/bunker_steel_grate_2k_arm.png")
+const GRATE_NORMAL := preload("res://asset model/haritalar/Map0_Labirent_v3/textures/bunker_steel_grate_2k_nor_gl.png")
 
 const SOLDIER_COUNT := 5
 const CHARACTERS: Array[String] = ["Tank", "Visioner", "Runner", "Sniper", "Medic"]
@@ -20,6 +23,10 @@ const WALK_SPEED := Vector2(0.85, 1.35)    # m/s
 const WALK_ANIM_REF := 1.3                 # Walk animasyonu bu hızda 1.0x (ayak kaymasın)
 const TURN_RATE := 1.6                     # rad/s
 const SEPARATION := 2.2                    # bu mesafeden yakın askerler birbirinden uzaklaşır
+# Yeni tasarımda sol-üst zemindeki 3D TACTICAL/DARK logosu (+ asker başı izdüşümü) için kaçınma köşesi
+const LOGO_AVOID_MAX_X := -3.2
+const LOGO_AVOID_MAX_Z := -0.6
+const LOGO_AVOID_BUFFER := 1.4
 const FOG_DENSITY := 0.0                   # hacimsel sis (0 = kapalı). Açınca ~%10 FPS; menü dumanı MenuOverlay'den geliyor
 const RENDER_SCALE := 0.6                  # arka plan 3D çözünürlüğü (1 = tam)
 const SOLDIER_BODY_LIGHT := false          # iGPU performansı: 5 ekstra OmniLight3D kapalı (geri almak için true yap)
@@ -44,6 +51,10 @@ var _mouse_light: SpotLight3D
 var _mouse_target := Vector3.ZERO
 var _walkers: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
+var avoid_logo_zone := false
+var use_labyrinth_floor := false
+var _floor_mesh: MeshInstance3D = null
+var _floor_mat: ShaderMaterial = null
 
 
 func _ready() -> void:
@@ -79,14 +90,18 @@ func _ready() -> void:
 	env.environment.volumetric_fog_length = 40.0
 	_vp.add_child(env)
 
-	var floor_mesh := MeshInstance3D.new()
+	_floor_mesh = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(90, 60)
-	floor_mesh.mesh = pm
-	var fm := ShaderMaterial.new()
-	fm.shader = FLOOR_SHADER
-	floor_mesh.material_override = fm
-	_vp.add_child(floor_mesh)
+	_floor_mesh.mesh = pm
+	_floor_mat = ShaderMaterial.new()
+	_floor_mat.shader = FLOOR_SHADER
+	_floor_mat.set_shader_parameter("grate_albedo", GRATE_DIFFUSE)
+	_floor_mat.set_shader_parameter("grate_arm", GRATE_ARM)
+	_floor_mat.set_shader_parameter("grate_normal", GRATE_NORMAL)
+	_floor_mat.set_shader_parameter("use_grate", use_labyrinth_floor)
+	_floor_mesh.material_override = _floor_mat
+	_vp.add_child(_floor_mesh)
 
 	_cam = Camera3D.new()
 	_cam.fov = 42.0
@@ -153,7 +168,7 @@ func _spawn_soldier(i: int) -> void:
 		body.light_color = Color(0.85, 0.88, 1.0)
 		root.add_child(body)
 
-	var pos := Vector3(_rng.randf_range(-BOUNDS.x, BOUNDS.x), 0, _rng.randf_range(-BOUNDS.y, BOUNDS.y))
+	var pos := _random_target()
 	root.position = pos
 	var w := {
 		"root": root, "ap": ap, "twist": twist, "hand": hand,
@@ -164,8 +179,46 @@ func _spawn_soldier(i: int) -> void:
 	_walkers.append(w)
 
 
+func set_labyrinth_floor(enabled: bool) -> void:
+	use_labyrinth_floor = enabled
+	if _floor_mat:
+		_floor_mat.set_shader_parameter("use_grate", enabled)
+
+
+func set_avoid_logo_zone(enabled: bool) -> void:
+	avoid_logo_zone = enabled
+	if not enabled:
+		return
+	for w: Dictionary in _walkers:
+		var root: Node3D = w["root"]
+		if _in_logo_zone(root.position):
+			root.position = _push_out_of_logo_zone(root.position)
+		if _in_logo_zone(w["target"]):
+			w["target"] = _random_target()
+
+
+func _in_logo_zone(p: Vector3, pad: float = 0.0) -> bool:
+	return avoid_logo_zone and p.x < LOGO_AVOID_MAX_X + pad and p.z < LOGO_AVOID_MAX_Z + pad
+
+
+func _push_out_of_logo_zone(p: Vector3) -> Vector3:
+	if not _in_logo_zone(p):
+		return p
+	var dx := LOGO_AVOID_MAX_X - p.x
+	var dz := LOGO_AVOID_MAX_Z - p.z
+	if dx < dz:
+		p.x = LOGO_AVOID_MAX_X
+	else:
+		p.z = LOGO_AVOID_MAX_Z
+	return p
+
+
 func _random_target() -> Vector3:
-	return Vector3(_rng.randf_range(-BOUNDS.x, BOUNDS.x), 0, _rng.randf_range(-BOUNDS.y, BOUNDS.y))
+	for _attempt in 16:
+		var p := Vector3(_rng.randf_range(-BOUNDS.x, BOUNDS.x), 0, _rng.randf_range(-BOUNDS.y, BOUNDS.y))
+		if not _in_logo_zone(p, 0.4):
+			return p
+	return Vector3(0.0, 0.0, 2.0)
 
 
 func _process(delta: float) -> void:
@@ -233,11 +286,24 @@ func _update_soldier(w: Dictionary, delta: float) -> void:
 			var d := away.length()
 			if d > 0.01 and d < SEPARATION:
 				desired += away / d * (SEPARATION - d) * 0.8
+		# Yeni tasarımda sol-üstteki 3D zemin logosu bölgesine yaklaşan askerleri yumuşakça dışarı yönlendir
+		if _in_logo_zone(pos, LOGO_AVOID_BUFFER):
+			var dx := (LOGO_AVOID_MAX_X + LOGO_AVOID_BUFFER) - pos.x
+			var dz := (LOGO_AVOID_MAX_Z + LOGO_AVOID_BUFFER) - pos.z
+			if dx < dz:
+				desired.x += clampf(dx / LOGO_AVOID_BUFFER, 0.2, 1.5) * 2.4
+			else:
+				desired.z += clampf(dz / LOGO_AVOID_BUFFER, 0.2, 1.5) * 2.4
 		if desired.length() > 0.01:
 			var want_yaw := atan2(-desired.x, -desired.z)
 			w["yaw"] = rotate_toward(float(w["yaw"]), want_yaw, TURN_RATE * delta)
 		var fwd := Vector3(-sin(float(w["yaw"])), 0, -cos(float(w["yaw"])))
-		root.position = pos + fwd * float(w["speed"]) * delta
+		var next_pos := pos + fwd * float(w["speed"]) * delta
+		if _in_logo_zone(next_pos):
+			next_pos = _push_out_of_logo_zone(next_pos)
+			if _in_logo_zone(w["target"], 0.4):
+				w["target"] = _random_target()
+		root.position = next_pos
 		if ap.current_animation != &"Walk":
 			ap.play(&"Walk", 0.3)
 		ap.speed_scale = float(w["speed"]) / WALK_ANIM_REF
