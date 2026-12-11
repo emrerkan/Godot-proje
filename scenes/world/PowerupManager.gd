@@ -25,6 +25,7 @@ signal notice(text: String, color: Color)
 signal tip(text: String)   # tavsiye (HUD sağ ortada beyaz, söner) — uyarı bandına yazılmaz
 signal flashed(strength: float)                     # yerel oyuncu flaşla kör oldu (0..1)
 signal trap_rescue_changed(trapped_peer: int, ratio: float, rescuer_peer: int)  # HUD kurtarma barı
+signal pick_cooldown_started(duration: float, power_type: int)  # Sınırsız Güç modu: seçim sonrası bekleme başladı
 
 enum Type { BOMB, HEAL, INTEL_SAT, ENEMY_SAT, FLASH, SMOKE, TRAP, INVIS, SPECIAL_GUN, TRAP_BREAKER }  # index sabit (Powerup.gd/Minimap sayıyla kullanır; INVIS=7, SPECIAL_GUN=8, TRAP_BREAKER=9) — yeni tip SONA eklenir
 const NONE := -1
@@ -55,6 +56,7 @@ const MAX_ACTIVE := 5
 ## Etkiler — yükseltilebilen değerler (iyileştirme, yarıçap, fitil, atış, süre, tuzak...) burada DEĞİL:
 ## PowerTrees.BASE + kullananın güç ağacı → `_m(peer)` (her peer players listesinden aynı sonucu hesaplar).
 const POWER_TREES := preload("res://scenes/profile/PowerTrees.gd")
+const EVENT_COLLECTOR := preload("res://scenes/profile/MatchEventCollector.gd")
 const BOMB_DAMAGE := 75.0          # merkezde; kenarda PowerTrees "bomb_edge" (%35) oranına düşer — bilerek yükseltilmez
 const BOMB_SHAKE_RANGE := 16.0     # bu mesafenin ötesinde sarsıntı yok
 const SMOKE_FADE := 3.5            # SmokeCloud seyrelme süresi (radar örtüsü bitişi için)
@@ -70,6 +72,23 @@ const TRAP_SELF_RESCUE_TIME := 3.0    # Tuzak Çözücü ile kendini çözme (ar
 const SPECIAL_DAMAGE := 999.0         # Özel silah mermisi hasarı (Weapon.fire_special kullanır)
 const Q_DEBOUNCE_MS := 250            # Özel silah hazırla/vazgeç + çözücü ret bildirimi spam koruması
 const SPECIAL_SPENT_LOCK_MS := 1500   # yerel atıştan sonra host slotu boşaltana kadar Q yok sayılır
+
+## Sınırsız Güç modu (B tuşu — Taktik Çember): tüm aktif güçlerin sırası ve güce özel bekleme süreleri (sn)
+const PICK_ORDER: Array[int] = [
+	Type.TRAP_BREAKER, Type.SMOKE, Type.FLASH, Type.BOMB, Type.TRAP,
+	Type.HEAL, Type.INTEL_SAT, Type.INVIS, Type.SPECIAL_GUN,
+]
+const PICK_COOLDOWNS := {
+	Type.TRAP_BREAKER: 12.0,
+	Type.SMOKE:        15.0,
+	Type.FLASH:        16.0,
+	Type.BOMB:         18.0,
+	Type.TRAP:         20.0,
+	Type.HEAL:         22.0,
+	Type.INTEL_SAT:    30.0,
+	Type.INVIS:        35.0,
+	Type.SPECIAL_GUN:  45.0,
+}
 
 ## Maç başında karaktere özel TEK SEFERLİK güç (GameManager._begin_actual_game_rpc → grant_starting_items)
 const STARTING_ITEMS := {
@@ -106,6 +125,12 @@ var _special_toggle_msec: Dictionary = {}
 ## Yerel: Q debounce (özel silah + çözücü ret bildirimi) ve atış sonrası kilit (msec, Time.get_ticks_msec)
 var _q_lock_until := 0
 var _special_spent_until := 0
+
+## Sınırsız Güç modu: host peer bazlı seçim kilidi (msec), yerel geri sayım durumu (HUD + PowerWheel)
+var _pick_cd_until_msec: Dictionary = {}
+var pick_cd_remaining := 0.0
+var pick_cd_total := 0.0
+var pick_last_type := NONE
 
 ## Yerel: "Radar Örtüsü" sis bulutları — içlerindekiler uydu haritasında çizilmez (Minimap hidden_from_satellite)
 var _radar_smokes: Array[Dictionary] = []   # {pos, radius, from, until} (sn)
@@ -146,12 +171,14 @@ func set_points(points: Array[Vector3]) -> void:
 
 
 func _process(delta: float) -> void:
+	if pick_cd_remaining > 0.0:
+		pick_cd_remaining = maxf(pick_cd_remaining - delta, 0.0)
 	if NetworkManager.is_host() and GameManager.state == GameManager.State.IN_GAME:
 		_update_traps(delta)
 	if not NetworkManager.is_host() or GameManager.state != GameManager.State.IN_GAME or not GameManager.match_live or _points.is_empty():
 		return  # maç başlamadan (yükleme beklemesi) güç doğmaz
-	if not NetworkManager.powers_enabled():
-		return  # oda kuralı: özellikler kapalı → güç doğmaz
+	if not NetworkManager.powers_enabled() or NetworkManager.is_unlimited_powers():
+		return  # oda kuralı: özellikler kapalı veya Sınırsız Güç modu (yerde doğmaz, B ile seçilir)
 	_spawn_timer -= delta
 	if _spawn_timer > 0.0:
 		return
@@ -260,7 +287,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo or ChatBox.is_typing or not GameManager.match_live:
 		return
-	if TEST_MODE and _handle_test_key(k.physical_keycode):
+	if TEST_MODE and not preload("res://scenes/ui/PowerWheel.gd").is_open and _handle_test_key(k.physical_keycode):
 		get_viewport().set_input_as_handled()
 		return
 	if k.physical_keycode != USE_KEY or not NetworkManager.powers_enabled():
@@ -559,8 +586,8 @@ func _set_item_rpc(peer_id: int, type: int, picked_up: bool = false, silent: boo
 ## RPC yok: herkes aynı players listesinden aynı sonucu YEREL hesaplar → oyun başlar başlamaz slotta, host'un
 ## envanteri de aynı (kullanım host'ta doğrulanır). Sadece maç başı bir kez.
 func grant_starting_items() -> void:
-	if not NetworkManager.powers_enabled():
-		return  # oda kuralı: özellikler (güçler) kapalı → başlangıç gücü de yok
+	if not NetworkManager.powers_enabled() or NetworkManager.is_unlimited_powers():
+		return  # oda kuralı: özellikler kapalı veya Sınırsız Güç (oyuncu ilk gücünü B ile seçer)
 	for pid: int in NetworkManager.players:
 		var character: String = NetworkManager.players[pid].get("character", "")
 		if STARTING_ITEMS.has(character) and get_item(pid) == NONE:
@@ -581,6 +608,63 @@ func _on_kill_happened(_killer: int, victim: int, _method: int) -> void:
 func _on_peer_left(peer: int) -> void:
 	_special_armed.erase(peer)
 	_special_toggle_msec.erase(peer)
+	_pick_cd_until_msec.erase(peer)
+
+
+# ─────────────────────────────────────────────
+#  Sınırsız Güç Modu — B ile Seçim + Güce Özel Bekleme (host yetkili)
+# ─────────────────────────────────────────────
+
+func request_pick_power(type: int) -> void:
+	if not NetworkManager.is_unlimited_powers() or not GameManager.match_live:
+		return
+	if not PICK_COOLDOWNS.has(type):
+		return
+	if type == Type.SPECIAL_GUN and NetworkManager.get_weapon_mode() == "knife":
+		return
+	if pick_cd_remaining > 0.05:
+		return
+	if NetworkManager.is_host():
+		_request_pick_power(type)
+	else:
+		_request_pick_power.rpc_id(1, type)
+
+
+@rpc("any_peer", "reliable")
+func _request_pick_power(type: int) -> void:
+	if not NetworkManager.is_host() or not NetworkManager.is_unlimited_powers() or not GameManager.match_live:
+		return
+	if not PICK_COOLDOWNS.has(type):
+		return
+	if type == Type.SPECIAL_GUN and NetworkManager.get_weapon_mode() == "knife":
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	if peer == 0:
+		peer = 1
+	var player: Variant = GameManager.active_players.get(peer)
+	if player == null or not is_instance_valid(player) or player.is_dead:
+		return
+	var now := Time.get_ticks_msec()
+	var until: int = int(_pick_cd_until_msec.get(peer, 0))
+	if now < until:
+		return
+	var cd: float = float(PICK_COOLDOWNS[type])
+	_pick_cd_until_msec[peer] = now + int(roundf(cd * 1000.0))
+	if _special_armed.get(peer, false):
+		_special_gun_rpc.rpc(peer, false)
+	_set_item_rpc.rpc(peer, type, false, false)
+	if peer == 1:
+		_pick_cooldown_rpc(cd, type)
+	else:
+		_pick_cooldown_rpc.rpc_id(peer, cd, type)
+
+
+@rpc("authority", "reliable")
+func _pick_cooldown_rpc(duration: float, power_type: int) -> void:
+	pick_cd_total = duration
+	pick_cd_remaining = duration
+	pick_last_type = power_type
+	pick_cooldown_started.emit(duration, power_type)
 
 
 # ─────────────────────────────────────────────
@@ -638,6 +722,8 @@ func _invis_rpc(peer: int, duration: float) -> void:
 	var pl: Variant = GameManager.active_players.get(peer)
 	if pl != null and is_instance_valid(pl) and pl.has_method("set_invisible"):
 		pl.set_invisible(true, duration)
+	if peer == NetworkManager.get_local_id() and GameManager.match_live and not GameManager.is_benchmark:
+		EVENT_COLLECTOR.record_event("powerup_use", {"power_type": "invis"})
 
 
 ## ÖZEL SİLAH hazır/değil (her peer): lazer + nişangah + HUD çipi Player.special_armed_changed'dan gelir.
@@ -697,6 +783,7 @@ func _set_special_armed_host(peer: int, player: Node, want_armed: bool) -> void:
 func _use_trap_breaker(peer: int, player: Node) -> void:
 	if not player.is_trapped:
 		_set_item_rpc.rpc(peer, NONE)
+		_notify_powerup_used(peer, "trap_breaker")
 		return
 	var found_id := -1
 	var found: Variant = null
@@ -709,6 +796,7 @@ func _use_trap_breaker(peer: int, player: Node) -> void:
 	if found == null:
 		return
 	_set_item_rpc.rpc(peer, NONE)
+	_notify_powerup_used(peer, "trap_breaker")
 	found.self_rescue = true
 	# Client'lara hemen bildir (10 Hz sync'i bekleme): rescuer == trapped → self_rescue
 	_trap_rescue_sync_rpc.rpc(found_id, found.rescue_ratio, peer)
@@ -736,6 +824,22 @@ func _request_special_fired() -> void:
 		return
 	_set_item_rpc.rpc(peer, NONE)
 	_special_gun_rpc.rpc(peer, false)
+	_notify_powerup_used(peer, "special_gun")
+
+
+func _notify_powerup_used(peer: int, power_type: String) -> void:
+	if NetworkManager.is_bot(peer):
+		return
+	if peer == NetworkManager.get_local_id():
+		_powerup_used_rpc(power_type)
+	elif multiplayer.has_multiplayer_peer():
+		_powerup_used_rpc.rpc_id(peer, power_type)
+
+
+@rpc("authority", "reliable")
+func _powerup_used_rpc(power_type: String) -> void:
+	if GameManager.match_live and not GameManager.is_benchmark:
+		EVENT_COLLECTOR.record_event("powerup_use", {"power_type": power_type})
 
 
 ## Sağlık (host): Medic hedef seçer; kritik canda "Acil Müdahale" çarpanı, "Yenilenme" ek can 4 sn'ye yayılır,
@@ -759,6 +863,8 @@ func _use_heal(peer: int, team: int, player: Node, aim: Vector3, m: Dictionary) 
 				_heal(pl, amount * float(m["heal_group"]))
 	if target != player:
 		_medic_heal_rpc.rpc(peer, target.peer_id, int(round(amount)))
+	else:
+		_notify_powerup_used(peer, "heal")
 
 
 func _heal(target: Node, amount: float) -> void:
@@ -817,6 +923,9 @@ func _medic_heal_rpc(medic_peer: int, target_peer: int, amount: int) -> void:
 	if me == medic_peer:
 		notice.emit(tr("%s iyileştirildi (+%d)") % [target_name, amount], col)
 		GameManager.gain_xp(GameManager.XP_HEAL_ALLY, "Takım arkadaşı iyileştirildi")
+		if GameManager.match_live and not GameManager.is_benchmark:
+			EVENT_COLLECTOR.record_event("ally_heal", {})
+			EVENT_COLLECTOR.record_event("powerup_use", {"power_type": "heal"})
 	elif me == target_peer:
 		notice.emit(tr("MEDIC %s seni iyileştirdi") % medic_name, col)
 
@@ -881,6 +990,9 @@ func _player_rids() -> Array[RID]:
 
 @rpc("authority", "call_local", "reliable")
 func _bomb_rpc(_id: int, from: Vector3, target: Vector3, team: int, thrower: int = -1, flash: bool = false, smoke: bool = false) -> void:
+	if thrower == NetworkManager.get_local_id() and GameManager.match_live and not GameManager.is_benchmark:
+		var ptype := "flash" if flash else ("smoke" if smoke else "bomb")
+		EVENT_COLLECTOR.record_event("powerup_use", {"power_type": ptype})
 	# Fırlatanın el bombası atma animasyonu (her peer'da)
 	var pl: Variant = GameManager.active_players.get(thrower)
 	if pl != null and is_instance_valid(pl) and pl.has_method("play_action"):
@@ -972,6 +1084,8 @@ func _on_bomb_exploded(pos: Vector3, flash: bool, thrower: int, thrower_team: in
 
 @rpc("authority", "call_local", "reliable")
 func _reveal_rpc(team: int, kind: String, duration: float, user_peer: int) -> void:
+	if user_peer == NetworkManager.get_local_id() and GameManager.match_live and not GameManager.is_benchmark:
+		EVENT_COLLECTOR.record_event("powerup_use", {"power_type": "sat"})
 	if GameManager.is_deathmatch():
 		if user_peer == NetworkManager.get_local_id():
 			reveal_until[kind] = Time.get_ticks_msec() / 1000.0 + duration
@@ -1022,6 +1136,8 @@ func _trap_spawn_rpc(id: int, pos: Vector3, team: int, owner_peer: int) -> void:
 	_traps[id] = trap
 	if owner_peer == NetworkManager.get_local_id():
 		notice.emit(tr("Tuzak yere bırakıldı"), Color(INFO[Type.TRAP]["color"]))
+		if team >= 0 and GameManager.match_live and not GameManager.is_benchmark:
+			EVENT_COLLECTOR.record_event("powerup_use", {"power_type": "trap"})
 
 
 @rpc("authority", "call_local", "reliable")

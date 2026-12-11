@@ -3,7 +3,8 @@
 ## Tarifler docs/SANAT_KITABI.md §8.2'deki 24×24 birimlik ızgaradan: tek renk, düz uçlu çizgi, sivri köşe,
 ## "daire" yerine sekizgen, kapalı gövdelerde α 0.25 iç dolgu, küçük vurgu parçaları tam dolu.
 ## `color` değişince kendini yeniden çizer. Kimlikler: health, speed, damage, weapon, stamina, bomb, heal, sat, flash,
-## smoke, trap, lock, check, invis, special, breaker, knife, dot. Ölçek `custom_minimum_size`'dan (px/24) alınır.
+## smoke, trap, lock, check, invis, special, breaker, knife, dot, trophy, card, clock, bot, pvp, gift, star, boost,
+## diamond. Ölçek `custom_minimum_size`'dan (px/24) alınır.
 ## Sınıf adı YOK (global class cache'e bağımlı olmasın) — kullanan dosya preload eder.
 
 extends Control
@@ -163,6 +164,53 @@ func _draw() -> void:
 			# Minimal taktik nokta: yumuşak dış hale + keskin dolu merkez daire
 			draw_circle(Vector2(12, 12) * _s, 8.5 * _s, Color(color, color.a * 0.22), true, -1.0, true)
 			draw_circle(Vector2(12, 12) * _s, 4.8 * _s, color, true, -1.0, true)
+		"trophy":
+			_poly([7, 4, 17, 4, 16, 11.5, 13.5, 14.5, 10.5, 14.5, 8, 11.5], true, true)
+			_poly([7.5, 5.5, 3.5, 5.5, 3.5, 9.5, 7.8, 11])
+			_poly([16.5, 5.5, 20.5, 5.5, 20.5, 9.5, 16.2, 11])
+			_ln(12, 14.5, 12, 18.5)
+			_poly([7, 18.5, 17, 18.5, 18.5, 21, 5.5, 21], true, true)
+		"card":
+			_poly([4.5, 3, 15.5, 3, 19.5, 7, 19.5, 21, 4.5, 21], true, true)
+			_solid([7.5, 7, 11.5, 7, 11.5, 10, 7.5, 10])
+			_ln(7.5, 13.5, 16.5, 13.5)
+			_ln(7.5, 17, 14, 17)
+		"clock":
+			_poly([15.06, 5.61, 19.39, 9.94, 19.39, 16.06, 15.06, 20.39, 8.94, 20.39, 4.61, 16.06, 4.61, 9.94, 8.94, 5.61], true, true)
+			_ln(10, 3, 14, 3)
+			_ln(12, 3, 12, 5.61)
+			_poly([12, 8.5, 12, 13, 16, 13])
+			_solid([11, 12, 13, 12, 13, 14, 11, 14])
+		"bot":
+			_poly([6, 7, 18, 7, 20, 9, 20, 18.5, 18, 20.5, 6, 20.5, 4, 18.5, 4, 9], true, true)
+			_ln(12, 7, 12, 4)
+			_solid([10.8, 2.5, 13.2, 2.5, 13.2, 4.5, 10.8, 4.5])
+			_ln(2, 12, 4, 12)
+			_ln(20, 12, 22, 12)
+			_solid([7.5, 11.5, 10, 11.5, 10, 14, 7.5, 14])
+			_solid([14, 11.5, 16.5, 11.5, 16.5, 14, 14, 14])
+			_ln(8.5, 17, 15.5, 17)
+		"pvp":
+			_ln(4.5, 19.5, 19.5, 4.5)
+			_ln(19.5, 19.5, 4.5, 4.5)
+			_ln(6, 14, 10, 18)
+			_ln(18, 14, 14, 18)
+			_solid([12, 10.2, 13.8, 12, 12, 13.8, 10.2, 12])
+		"gift":
+			_poly([4, 10, 20, 10, 20, 20.5, 4, 20.5], true, true)
+			_poly([3, 6, 21, 6, 21, 10, 3, 10], true, true)
+			_poly([8.5, 6, 9.5, 3.5, 14.5, 3.5, 15.5, 6])
+			_ln(8.5, 10, 8.5, 20.5)
+			_ln(15.5, 10, 15.5, 20.5)
+			_solid([10.5, 9, 13.5, 9, 13.5, 13, 10.5, 13])
+		"star":
+			_poly([12, 3, 14.35, 9.36, 21.13, 9.63, 15.8, 13.84, 17.64, 20.37, 12, 16.6, 6.36, 20.37, 8.2, 13.84, 2.87, 9.63, 9.65, 9.36], true, true)
+		"boost":
+			_poly([5, 10.5, 12, 3.5, 19, 10.5])
+			_poly([5, 16.5, 12, 9.5, 19, 16.5])
+			_solid([6, 19.5, 18, 19.5, 18, 21.5, 6, 21.5])
+		"diamond":
+			_solid([12, 4, 20, 12, 12, 20, 4, 12])
 
 
 ## Düz sayı listesi (x, y, x, y …) birim → piksel noktaları

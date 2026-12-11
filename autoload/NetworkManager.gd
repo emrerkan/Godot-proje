@@ -165,8 +165,14 @@ func create_server(player_name: String, p_room_name: String = "", p_password: St
 		room_settings["card_count"] = clampi(int(p_settings["card_count"]), CARD_COUNT_MIN, CARD_COUNT_MAX)
 	if p_settings.has("match_minutes"):
 		room_settings["match_minutes"] = clampi(int(p_settings["match_minutes"]), MATCH_MINUTES_MIN, MATCH_MINUTES_MAX)
-	if p_settings.has("powers"):
-		room_settings["powers"] = bool(p_settings["powers"])
+	if p_settings.has("power_mode") and POWER_MODES.has(String(p_settings["power_mode"])):
+		var pm_pow := String(p_settings["power_mode"])
+		room_settings["power_mode"] = pm_pow
+		room_settings["powers"] = pm_pow != "off"
+	elif p_settings.has("powers"):
+		var en := bool(p_settings["powers"])
+		room_settings["powers"] = en
+		room_settings["power_mode"] = "normal" if en else "off"
 	if p_settings.has("weapon_mode") and (String(p_settings["weapon_mode"]) == "normal" or String(p_settings["weapon_mode"]) == "knife"):
 		room_settings["weapon_mode"] = String(p_settings["weapon_mode"])
 	if p_settings.has("bot_difficulty") and BOT_DIFFICULTIES.has(String(p_settings["bot_difficulty"])):
@@ -918,8 +924,13 @@ func _chat_receive(msg: Dictionary) -> void:
 
 static func _default_settings() -> Dictionary:
 	return {"map": MAPS[0]["id"], "team_size": TEAM_SIZE_MAX, "has_password": false,
-		"play_mode": "team", "win_mode": "cards", "card_count": 1, "match_minutes": MATCH_MINUTES_DEFAULT, "powers": true, "weapon_mode": "normal",
+		"play_mode": "team", "win_mode": "cards", "card_count": 1, "match_minutes": MATCH_MINUTES_DEFAULT,
+		"powers": true, "power_mode": "normal", "weapon_mode": "normal",
 		"bot_difficulty": BOT_DIFFICULTY_DEFAULT}
+
+
+## Özel güç modu: "normal" (yerde doğar), "unlimited" (B ile sınırsız seçim + güce özel bekleme), "off" (kapalı)
+const POWER_MODES: Array[String] = ["normal", "unlimited", "off"]
 
 
 ## Bot zorluğu (oda kuralı — botları sadece host simüle eder; değerler BotBrain.DIFFICULTY)
@@ -989,17 +1000,33 @@ func get_weapon_mode() -> String:
 	return m if m == "knife" else "normal"
 
 
-## Bıçak modunda güçler HER ZAMAN kapalı
-## Bıçak modunda da açılabilir (kullanıcı isteği); bıçakta sadece ÖZEL SİLAH doğmaz (PowerupManager — tüfek yok)
+func get_power_mode() -> String:
+	if room_settings.has("power_mode"):
+		var m := String(room_settings.get("power_mode", "normal"))
+		if POWER_MODES.has(m):
+			return m
+	return "normal" if bool(room_settings.get("powers", true)) else "off"
+
+
+func is_unlimited_powers() -> bool:
+	return get_power_mode() == "unlimited"
+
+
+func set_power_mode(mode: String) -> void:
+	if not is_host() or is_game_running() or not POWER_MODES.has(mode):
+		return
+	room_settings["power_mode"] = mode
+	room_settings["powers"] = mode != "off"
+	_push_settings()
+
+
+## Bıçak modunda da açılabilir (kullanıcı isteği); bıçakta sadece ÖZEL SİLAH doğmaz/seçilmez (tüfek yok)
 func powers_enabled() -> bool:
-	return bool(room_settings.get("powers", true))
+	return get_power_mode() != "off"
 
 
 func set_powers(enabled: bool) -> void:
-	if not is_host() or is_game_running():
-		return
-	room_settings["powers"] = enabled
-	_push_settings()
+	set_power_mode("normal" if enabled else "off")
 
 
 func set_win_mode(mode: String) -> void:
@@ -1083,7 +1110,7 @@ func get_room_status() -> Dictionary:
 	return {
 		"team_size": get_team_size(), "max_players": get_max_players(),
 		"map_name": get_map_info()["name"], "state": "game" if is_game_running() else "lobby",
-		"powers": powers_enabled(), "weapon_mode": get_weapon_mode(),
+		"powers": powers_enabled(), "power_mode": get_power_mode(), "weapon_mode": get_weapon_mode(),
 		"play_mode": get_play_mode(), "win_mode": get_win_mode(),
 		"card_count": get_card_count(), "match_minutes": get_match_minutes(), "bot_difficulty": get_bot_difficulty(),
 	}

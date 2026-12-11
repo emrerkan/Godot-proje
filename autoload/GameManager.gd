@@ -48,6 +48,7 @@ const XP_KNIFE_BONUS := 40            # bıçakla öldürmek (önden)
 const XP_BACKSTAB_BONUS := 80         # arkadan bıçaklamak
 const KILL_KNIFE := 2                 # = Player.DAMAGE_MELEE
 const KILL_BACKSTAB := 3              # = Player.DAMAGE_BACKSTAB
+const KILL_SPECIAL := 4               # = Player.DAMAGE_SPECIAL
 const XP_CARD_PICKUP := 150
 const XP_CARRY := 25                  # kart sendeyken her XP_CARRY_INTERVAL
 const XP_CARRY_INTERVAL := 10.0
@@ -93,6 +94,9 @@ var _match_xp_closed := false
 ## restore_from_migration SIFIRLAMAZ (aynı maç sürüyor).
 const MATCH_STATS := preload("res://scenes/profile/MatchStats.gd")
 var _match_stats_recorded := false
+## Görev olay toplayıcı: maç içi olayları biriktirir, yalnızca normal maç sonunda işler.
+const EVENT_COLLECTOR := preload("res://scenes/profile/MatchEventCollector.gd")
+var last_match_quest_deltas: Array[Dictionary] = []
 
 enum State { MENU, LOBBY, CHARACTER_SELECT, IN_GAME, ENDED }
 
@@ -280,6 +284,8 @@ func _begin_actual_game_rpc() -> void:
 	state = State.IN_GAME
 	_reset_match_xp(true)
 	_match_stats_recorded = false
+	EVENT_COLLECTOR.abandon()
+	last_match_quest_deltas.clear()
 	door_unlock = 0.0
 	match_live = false
 	_local_loaded = false
@@ -436,6 +442,8 @@ func _match_go_rpc() -> void:
 	if match_live or state != State.IN_GAME or not _local_loaded:
 		return
 	match_live = true
+	if not is_benchmark:
+		_begin_quest_match()
 	LOADING.close(get_tree(), 0)  # zaman aşımı sınırında yetişen peer'ın perdesi hâlâ açık olabilir
 	# Isınmadan maça: herkes KENDİ oyuncusunu spawn'ına ışınlar (_apply_respawn call_local — can/mermi/dayanıklılık dolar)
 	var me: Variant = active_players.get(NetworkManager.get_local_id())
@@ -540,6 +548,8 @@ func _notify_player_spawned(peer_id: int, team_id: int, pos: Vector3) -> void:
 	player.global_position = pos
 	player.initialize(peer_id, team_id, character)
 	active_players[peer_id] = player
+	if match_live and not is_benchmark and NetworkManager.is_bot(peer_id):
+		EVENT_COLLECTOR.mark_has_bots()
 
 
 ## Client, bağlandıktan sonra host'tan mevcut aktif oyuncuları (ve varsa kart/kapı objelerini) talep eder
@@ -806,6 +816,8 @@ func _apply_card_pickup_rpc(card_id: int, carrier_peer_id: int, carrier_pos: Vec
 	if carrier_peer_id == NetworkManager.get_local_id():
 		gain_xp(XP_CARD_PICKUP, "Kart alındı")
 		_xp_carry_timer = 0.0
+		if match_live and not is_benchmark:
+			EVENT_COLLECTOR.record_event("card_pickup", {})
 	card_picked_up.emit(carrier_peer_id, carrier_pos, carrier_team_id)
 	cards_changed.emit()
 
@@ -944,7 +956,8 @@ func _announce_kill_rpc(killer_peer_id: int, victim_peer_id: int, method: int) -
 	player_stats[victim_peer_id]["deaths"] += 1
 	# Kart düşürme RPC'si bundan SONRA gelir → kartlar hâlâ kurbanın üzerinde
 	if killer_peer_id == NetworkManager.get_local_id() and killer_peer_id != victim_peer_id:
-		if get_cards_held(victim_peer_id) > 0:
+		var victim_had_card := get_cards_held(victim_peer_id) > 0
+		if victim_had_card:
 			gain_xp(XP_KILL + XP_CARRIER_KILL_BONUS, "Kart taşıyıcısı öldürüldü")
 		else:
 			gain_xp(XP_KILL, "Düşman öldürüldü")
@@ -952,6 +965,23 @@ func _announce_kill_rpc(killer_peer_id: int, victim_peer_id: int, method: int) -
 			gain_xp(XP_BACKSTAB_BONUS, "Arkadan bıçaklandı")
 		elif method == KILL_KNIFE:
 			gain_xp(XP_KNIFE_BONUS, "Bıçakla öldürüldü")
+		if match_live and not is_benchmark:
+			var weapon_str := "gun"
+			if method == KILL_KNIFE or method == KILL_BACKSTAB:
+				weapon_str = "knife"
+			elif method == 1:
+				weapon_str = "bomb"
+			elif method == KILL_SPECIAL:
+				weapon_str = "special_gun"
+			var victim_is_bot := NetworkManager.is_bot(victim_peer_id)
+			if victim_is_bot:
+				EVENT_COLLECTOR.mark_has_bots()
+			EVENT_COLLECTOR.record_event("kill", {
+				"weapon": weapon_str,
+				"is_backstab": method == KILL_BACKSTAB,
+				"victim_had_card": victim_had_card,
+				"vs_bot": victim_is_bot,
+			})
 	emit_signal("kill_happened", killer_peer_id, victim_peer_id, method)
 
 
@@ -998,6 +1028,7 @@ func _apply_end_game(winning_team: int, reason: String = "", winner_peer: int = 
 			if won_dm:
 				gain_xp(XP_DM_MVP_1, "1. MVP")
 		_record_match_stats("win" if won_dm else "loss")
+		_finalize_match_quests("win" if won_dm else "loss", reason, won_dm)
 		state = State.ENDED
 		emit_signal("game_ended", -1)
 		return
@@ -1016,6 +1047,8 @@ func _apply_end_game(winning_team: int, reason: String = "", winner_peer: int = 
 				gain_xp(int(my_mvp["xp"]), "%d. MVP" % int(my_mvp["rank"]))
 		# Profil istatistiği: MVP olanlar galibiyet ("win") sayılır
 		_record_match_stats("win" if not my_mvp.is_empty() else "loss")
+		var is_dm_mvp := not my_mvp.is_empty() and int(my_mvp.get("rank", 99)) == 1
+		_finalize_match_quests("win" if not my_mvp.is_empty() else "loss", reason, is_dm_mvp)
 		state = State.ENDED
 		emit_signal("game_ended", -1)
 		return
@@ -1027,14 +1060,61 @@ func _apply_end_game(winning_team: int, reason: String = "", winner_peer: int = 
 			gain_xp(XP_WIN, "Zafer")
 	# İstatistik kaydı game_ended'dan ÖNCE (profil/HUD sinyalde güncel veriyi okuyabilsin)
 	var stats_team: int = NetworkManager.players.get(NetworkManager.get_local_id(), {}).get("team_id", -1)
-	if winning_team == -1:
-		_record_match_stats("draw")
-	elif stats_team == winning_team:
-		_record_match_stats("win")
-	else:
-		_record_match_stats("loss")
+	var team_result := "draw" if winning_team == -1 else ("win" if stats_team == winning_team else "loss")
+	_record_match_stats(team_result)
+	_finalize_match_quests(team_result, reason, _is_team_match_mvp())
 	state = State.ENDED
 	emit_signal("game_ended", winning_team)
+
+
+func _begin_quest_match() -> void:
+	last_match_quest_deltas.clear()
+	var local_id := NetworkManager.get_local_id()
+	var local_data: Dictionary = NetworkManager.players.get(local_id, {})
+	if NetworkManager.players.has(local_id) and int(local_data.get("team_id", -1)) < 0:
+		EVENT_COLLECTOR.abandon()
+		return
+	var has_bots := false
+	var human_count := 0
+	for pid: int in NetworkManager.players:
+		var pdata: Dictionary = NetworkManager.players[pid]
+		if NetworkManager.is_bot(pid):
+			has_bots = true
+		elif int(pdata.get("team_id", -1)) >= 0:
+			human_count += 1
+	var mode_str := "knife" if NetworkManager.get_weapon_mode() == "knife" else ("timed" if is_timed_match() else "cards")
+	EVENT_COLLECTOR.begin_match({
+		"has_bots": has_bots,
+		"human_count": human_count,
+		"bot_difficulty": NetworkManager.get_bot_difficulty(),
+		"map": String(NetworkManager.get_map_info().get("id", "")),
+		"mode": mode_str,
+		"character": String(local_data.get("character", "")),
+	})
+
+
+func _is_team_match_mvp() -> bool:
+	var local_id := NetworkManager.get_local_id()
+	var ranking := get_deathmatch_ranking()
+	for row: Dictionary in ranking:
+		if int(row.get("peer_id", -1)) == local_id:
+			return int(row.get("rank", 99)) == 1 and int(row.get("kills", 0)) > 0
+	return false
+
+
+func _finalize_match_quests(result_str: String, reason: String, is_mvp: bool) -> void:
+	if not match_live or is_benchmark or not EVENT_COLLECTOR.is_active():
+		return
+	var local_id := NetworkManager.get_local_id()
+	if result_str == "win" and (reason == "card" or (not is_timed_match() and reason != "time")):
+		EVENT_COLLECTOR.record_event("card_extract_win", {
+			"card_count": NetworkManager.get_card_count(),
+			"was_carrier": get_cards_held(local_id) > 0,
+		})
+	if is_mvp:
+		EVENT_COLLECTOR.record_event("match_mvp", {})
+	EVENT_COLLECTOR.record_event("match_complete", {"result": result_str})
+	last_match_quest_deltas = EVENT_COLLECTOR.flush_to_quests()
 
 
 ## Yerel oyuncunun bu maçını MatchStats'a yazar (maç başına bir kez). Gerçek maç başlamadıysa (yükleme/ısınma),
@@ -1779,6 +1859,9 @@ func get_migration_state() -> Dictionary:
 				positions[pname] = (p as Node3D).global_position
 	gstate["positions"] = positions
 	gstate["stats_by_name"] = _stats_by_name()
+	var qc_snap := EVENT_COLLECTOR.get_migration_snapshot()
+	qc_snap["owner_name"] = NetworkManager.local_player_name
+	gstate["quest_collector"] = qc_snap
 	return gstate
 
 
@@ -1799,6 +1882,12 @@ func restore_from_migration(mig: Dictionary) -> void:
 	# da sonuç değişmez) haritayı YENİDEN YÜKLEMEDEN doğrudan zaferi ilan et — client ekranında
 	# gereksiz 'YÜKLENİYOR' perdesi hiç görünmesin (HUD zaten canlı, game_ended sinyaline bağlı).
 	var gen := _session_gen
+	var qc_raw: Variant = mig.get("quest_collector", null)
+	if qc_raw is Dictionary and not (qc_raw as Dictionary).is_empty():
+		var qc_dict: Dictionary = qc_raw
+		var snap_owner := String(qc_dict.get("owner_name", ""))
+		if snap_owner.is_empty() or snap_owner == NetworkManager.local_player_name or not EVENT_COLLECTOR.is_active():
+			EVENT_COLLECTOR.restore_migration_snapshot(qc_dict)
 	if mig.has("instant_winner"):
 		_apply_end_game(int(mig["instant_winner"]), "", int(mig.get("instant_winner_peer", -1)))
 		if NetworkManager.is_host():
@@ -1901,6 +1990,8 @@ func return_to_menu() -> void:
 	# Maç sürerken menüye dönen = terk (player_stats temizlenmeden önce kaydet; yüklemede atılan match_live false → kaydedilmez)
 	if state == State.IN_GAME:
 		_record_match_stats("abandoned")
+	EVENT_COLLECTOR.abandon()
+	last_match_quest_deltas.clear()
 	active_players.clear()
 	player_stats.clear()
 	cards.clear()

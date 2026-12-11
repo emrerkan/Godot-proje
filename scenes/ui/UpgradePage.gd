@@ -14,6 +14,9 @@ const PROFILE := preload("res://scenes/profile/PlayerProfile.gd")
 const POWER_TREES := preload("res://scenes/profile/PowerTrees.gd")
 const ICONS := preload("res://scenes/ui/IconSet.gd")
 const STATS_PAGE := preload("res://scenes/ui/StatsPage.gd")
+const QUEST_PAGE := preload("res://scenes/ui/QuestPage.gd")
+const QUESTS := preload("res://scenes/profile/QuestManager.gd")
+const QUEST_BADGES := preload("res://scenes/ui/QuestRewardBadges.gd")
 const SFX := preload("res://scenes/audio/Sfx.gd")
 const ROLES := {"Tank": "Ön Hat", "Visioner": "Keşif", "Runner": "Hızlı Sızma", "Sniper": "Uzun Menzil", "Medic": "Destek"}
 
@@ -40,15 +43,18 @@ const DUST_MOTION_SPEED := 4.0  # toz durma/kalkma hızı (1/sn) — boşta duru
 const BUTTON_STATES: Array[String] = ["normal", "hover", "pressed", "hover_pressed"]
 const BUTTON_FONT_COLORS: Array[String] = ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]
 
-var _tab_buttons: Dictionary = {}      # "char"/"power" → Button
+var _tab_buttons: Dictionary = {}      # "char"/"power"/"stats"/"quests" → Button
 var _char_page: VBoxContainer
 var _power_page: VBoxContainer
 var _stats_page: VBoxContainer         # İSTATİSTİK sekmesi (StatsPage.gd)
+var _quest_page: QUEST_PAGE            # GÖREVLER sekmesi (QuestPage.gd)
+var _quest_tab_badge: PanelContainer
 var _xp_chip: PanelContainer
 var _xp_lbl: Label
 var _level_lbl: Label
 var _xp_shown := -1
 var _xp_tween: Tween
+var _xp_flash_tw: Tween
 
 # Karakter sekmesi
 var _character := "Tank"
@@ -80,10 +86,25 @@ func _ready() -> void:
 	_build()
 	_show_tab("char")
 	refresh()
-	# Sabit pencere: güç sekmesi karakter sekmesi kadar yüksek (her karakterde aynı — satır yükseklikleri sabit) →
+	var ev := QUESTS.events()
+	if not ev.claim_finished.is_connected(_on_quest_claim_finished):
+		ev.claim_finished.connect(_on_quest_claim_finished)
+	if not ev.quests_changed.is_connected(_on_quests_changed):
+		ev.quests_changed.connect(_on_quests_changed)
+	# Sabit pencere: güç/istatistik/görev sekmeleri karakter sekmesi kadar yüksek (her karakterde aynı — satır yükseklikleri sabit) →
 	# karakter/ağaç/sekme değişince panel zıplamaz. Güç sekmesi ölçülmez: sarılan etiketler layout'tan önce dev yükseklik verir.
-	_power_page.custom_minimum_size.y = _char_page.get_combined_minimum_size().y
-	_stats_page.custom_minimum_size.y = _char_page.get_combined_minimum_size().y
+	var fixed_h: float = _char_page.get_combined_minimum_size().y
+	_power_page.custom_minimum_size.y = fixed_h
+	_stats_page.custom_minimum_size.y = fixed_h
+	_quest_page.custom_minimum_size.y = fixed_h
+
+
+func _exit_tree() -> void:
+	var ev := QUESTS.events()
+	if ev.claim_finished.is_connected(_on_quest_claim_finished):
+		ev.claim_finished.disconnect(_on_quest_claim_finished)
+	if ev.quests_changed.is_connected(_on_quests_changed):
+		ev.quests_changed.disconnect(_on_quests_changed)
 
 
 func _build() -> void:
@@ -92,12 +113,22 @@ func _build() -> void:
 	header.add_theme_constant_override("separation", 10)
 	add_child(header)
 	var group := ButtonGroup.new()
-	for t: Array in [["char", "KARAKTER GELİŞİMİ"], ["power", "GÜÇ GELİŞİMİ"], ["stats", "İSTATİSTİK"]]:
+	for t: Array in [["char", "KARAKTER GELİŞİMİ"], ["power", "GÜÇ GELİŞİMİ"], ["stats", "İSTATİSTİK"], ["quests", "GÖREVLER"]]:
 		var b := _tab_button(t[1], group)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(_show_tab.bind(t[0]))
 		header.add_child(b)
 		_tab_buttons[t[0]] = b
+		if String(t[0]) == "quests":
+			_quest_tab_badge = QUEST_BADGES.make_amber_badge(0)
+			_quest_tab_badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+			_quest_tab_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+			_quest_tab_badge.grow_vertical = Control.GROW_DIRECTION_BOTH
+			_quest_tab_badge.offset_left = -18.0
+			_quest_tab_badge.offset_right = -18.0
+			_quest_tab_badge.offset_top = 0.0
+			_quest_tab_badge.offset_bottom = 0.0
+			b.add_child(_quest_tab_badge)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
@@ -133,6 +164,10 @@ func _build() -> void:
 	_stats_page = STATS_PAGE.new()
 	_stats_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_stats_page)
+
+	_quest_page = QUEST_PAGE.new()
+	_quest_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(_quest_page)
 
 
 func _chip_style(border: Color) -> StyleBoxFlat:
@@ -281,14 +316,23 @@ func _process(delta: float) -> void:
 			mat.set_shader_parameter("dust_clock", b["clock"])
 
 
-func _show_tab(which: String) -> void:
+func _show_tab(which: String, jump_to_ready: bool = false) -> void:
 	for t: String in _tab_buttons:
 		(_tab_buttons[t] as Button).set_pressed_no_signal(t == which)
 	_char_page.visible = which == "char"
 	_power_page.visible = which == "power"
 	_stats_page.visible = which == "stats"
+	_quest_page.visible = which == "quests"
 	if which == "stats":
 		_stats_page.refresh()   # her açılışta veriyi yeniden oku, çubuklar dolsun
+	elif which == "quests":
+		_quest_page.refresh(jump_to_ready)
+
+
+## Ana menü / maç sonu kısayolundan doğrudan GÖREVLER sekmesine geçiş.
+func open_quests_tab(jump_to_ready: bool = true) -> void:
+	_show_tab("quests", jump_to_ready)
+	_refresh_quest_tab_badge()
 
 
 ## Klavye/gamepad girişi: sayfada odak yokken ilk yön tuşu odağı AKTİF alt sekmeye koyar (GUI'den önce, `_input`);
@@ -309,6 +353,10 @@ func _input(event: InputEvent) -> void:
 	var target: Control
 	if _stats_page.visible:
 		target = _tab_buttons.get("stats")   # istatistik sekmesinde odaklanacak içerik yok → sekme düğmesi
+	elif _quest_page.visible:
+		target = _quest_page.get_initial_focus_target()
+		if target == null:
+			target = _tab_buttons.get("quests")
 	elif _char_page.visible:
 		target = _char_buttons.get(_character)
 	else:
@@ -346,6 +394,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _cycle(dir: int) -> void:
 	if _stats_page.visible:
 		return   # istatistik sekmesinde alt sekme yok
+	if _quest_page.visible:
+		_quest_page.cycle_subtab(dir)
+		return
 	if _char_page.visible:
 		var i := PROFILE.CHARACTERS.find(_character)
 		_select(PROFILE.CHARACTERS[posmod(i + dir, PROFILE.CHARACTERS.size())])
@@ -363,8 +414,67 @@ func refresh(animate_stat: String = "", animate_xp: bool = false) -> void:
 	_level_lbl.text = tr("PROFİL SEVİYESİ %d") % PROFILE.profile_level()
 	_refresh_char(animate_stat)
 	_refresh_power()
+	_refresh_quest_tab_badge()
 	if _stats_page.visible:
 		_stats_page.refresh()
+	if _quest_page.visible:
+		_quest_page.refresh()
+
+
+func _refresh_quest_tab_badge() -> void:
+	if _quest_tab_badge == null:
+		return
+	var count: int = QUESTS.get_unclaimed_count()
+	QUEST_BADGES.update_amber_badge(_quest_tab_badge, count)
+	var q_btn: Button = _tab_buttons.get("quests", null) as Button
+	if q_btn == null:
+		return
+	if count > 0:
+		var tab_norm := UITheme.style(Color.TRANSPARENT, 0, Color.TRANSPARENT, 0, 30.0, 20.0)
+		tab_norm.content_margin_right = 88.0
+		tab_norm.border_width_bottom = 3
+		tab_norm.border_color = Color.TRANSPARENT
+		var tab_hover := tab_norm.duplicate() as StyleBoxFlat
+		tab_hover.bg_color = Color(1.0, 1.0, 1.0, 0.04)
+		tab_hover.border_color = Color(1.0, 1.0, 1.0, 0.3)
+		var tab_sel := UITheme.style(Color(1.0, 1.0, 1.0, 0.05), 0, Color.TRANSPARENT, 0, 30.0, 20.0)
+		tab_sel.content_margin_right = 88.0
+		tab_sel.border_width_bottom = 3
+		tab_sel.border_color = Color.WHITE
+		q_btn.add_theme_stylebox_override("normal", tab_norm)
+		q_btn.add_theme_stylebox_override("hover", tab_hover)
+		q_btn.add_theme_stylebox_override("pressed", tab_sel)
+		q_btn.add_theme_stylebox_override("hover_pressed", tab_sel)
+	else:
+		for s: String in BUTTON_STATES:
+			q_btn.remove_theme_stylebox_override(s)
+
+
+func _on_quest_claim_finished(_quest_id: String, _reset_key: String, ok: bool, _rewards: Array, _error_code: String) -> void:
+	if not ok or _xp_lbl == null:
+		return
+	_update_xp(true)
+	_level_lbl.text = tr("PROFİL SEVİYESİ %d") % PROFILE.profile_level()
+	_flash_xp_chip()
+	_refresh_quest_tab_badge()
+
+
+func _on_quests_changed() -> void:
+	_refresh_quest_tab_badge()
+
+
+func _flash_xp_chip() -> void:
+	if _xp_chip == null or not is_inside_tree():
+		return
+	if _xp_flash_tw != null and _xp_flash_tw.is_valid():
+		_xp_flash_tw.kill()
+	_xp_chip.add_theme_stylebox_override("panel", _chip_style(Color(1.0, 0.92, 0.72, 1.0)))
+	_xp_chip.modulate = Color(1.35, 1.25, 1.05, 1.0)
+	_xp_flash_tw = create_tween()
+	_xp_flash_tw.tween_property(_xp_chip, "modulate", Color.WHITE, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_xp_flash_tw.tween_callback(func() -> void:
+		if is_instance_valid(_xp_chip):
+			_xp_chip.add_theme_stylebox_override("panel", _chip_style(Color(UITheme.ACCENT, 0.5))))
 
 
 func _update_xp(animate: bool) -> void:

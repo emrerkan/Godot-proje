@@ -1,0 +1,860 @@
+{
+  "schema_version": 1,
+  "trees": [
+    {
+      "id": "combat_ops",
+      "category": "career",
+      "icon_id": "damage",
+      "sort_order": 10,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null,
+      "i18n": {
+        "tr": {
+          "name": "ÇATIŞMA",
+          "desc": "PvP çatışma ve yakın dövüş ustalığı operasyon zinciri"
+        },
+        "en": {
+          "name": "COMBAT OPS",
+          "desc": "PvP combat and melee mastery operation chain"
+        }
+      }
+    },
+    {
+      "id": "extract_ops",
+      "category": "career",
+      "icon_id": "card",
+      "sort_order": 20,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null,
+      "i18n": {
+        "tr": {
+          "name": "KART OP.",
+          "desc": "Erişim kartı ele geçirme, teslimat ve taşıyıcı avı operasyonları"
+        },
+        "en": {
+          "name": "CARD OPS",
+          "desc": "Access card capture, extraction, and carrier hunting operations"
+        }
+      }
+    },
+    {
+      "id": "bot_bootcamp",
+      "category": "bot_training",
+      "icon_id": "bot",
+      "sort_order": 30,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null,
+      "i18n": {
+        "tr": {
+          "name": "BOT EĞİTİMİ",
+          "desc": "Botlu maçlarda saha taktiklerini pekiştiren eğitim zinciri"
+        },
+        "en": {
+          "name": "BOT DRILL",
+          "desc": "Training chain to sharpen field tactics in bot matches"
+        }
+      }
+    }
+  ],
+  "quests": [
+    {
+      "id": "combat_root",
+      "tree_id": "combat_ops",
+      "category": "career",
+      "event_type": "kill",
+      "filters": {
+        "has_bots": false
+      },
+      "target_value": 25,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 800
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "İlk Temas",
+          "desc": "PvP maçlarda 25 rakip öldür"
+        },
+        "en": {
+          "title": "First Contact",
+          "desc": "Eliminate 25 opponents in PvP matches"
+        }
+      },
+      "prereq_quest_ids": [],
+      "prereq_mode": "all",
+      "ui_col": 0,
+      "ui_row": 1,
+      "icon_id": "damage",
+      "sort_order": 10,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "combat_a1",
+      "tree_id": "combat_ops",
+      "category": "career",
+      "event_type": "kill",
+      "filters": {
+        "weapon": "knife",
+        "has_bots": false
+      },
+      "target_value": 15,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 1000
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Yakın Temas",
+          "desc": "PvP maçlarda 15 bıçak öldürmesi yap"
+        },
+        "en": {
+          "title": "Close Quarters",
+          "desc": "Get 15 knife eliminations in PvP matches"
+        }
+      },
+      "prereq_quest_ids": [
+        "combat_root"
+      ],
+      "prereq_mode": "all",
+      "ui_col": 1,
+      "ui_row": 0,
+      "icon_id": "knife",
+      "sort_order": 20,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "combat_a2",
+      "tree_id": "combat_ops",
+      "category": "career",
+      "event_type": "kill",
+      "filters": {
+        "weapon": "knife",
+        "has_bots": false
+      },
+      "target_value": 50,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 2000
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Sessiz Bıçak",
+          "desc": "PvP maçlarda 50 bıçak öldürmesi yap"
+        },
+        "en": {
+          "title": "Silent Blade",
+          "desc": "Get 50 knife eliminations in PvP matches"
+        }
+      },
+      "prereq_quest_ids": [
+        "combat_a1"
+      ],
+      "prereq_mode": "all",
+      "ui_col": 2,
+      "ui_row": 0,
+      "icon_id": "knife",
+      "sort_order": 30,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "combat_b1",
+      "tree_id": "combat_ops",
+      "category": "career",
+      "event_type": "kill",
+      "filters": {
+        "has_bots": false
+      },
+      "target_value": 50,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 1200
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Saha Hakimiyeti",
+          "desc": "PvP maçlarda 50 rakip öldür"
+        },
+        "en": {
+          "title": "Field Control",
+          "desc": "Eliminate 50 opponents in PvP matches"
+        }
+      },
+      "prereq_quest_ids": [
+        "combat_root"
+      ],
+      "prereq_mode": "all",
+      "ui_col": 1,
+      "ui_row": 2,
+      "icon_id": "weapon",
+      "sort_order": 40,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "combat_b2",
+      "tree_id": "combat_ops",
+      "category": "career",
+      "event_type": "kill",
+      "filters": {
+        "has_bots": false
+      },
+      "target_value": 100,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 2500
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Ağır Ateş",
+          "desc": "PvP maçlarda 100 rakip öldür"
+        },
+        "en": {
+          "title": "Heavy Fire",
+          "desc": "Eliminate 100 opponents in PvP matches"
+        }
+      },
+      "prereq_quest_ids": [
+        "combat_b1"
+      ],
+      "prereq_mode": "all",
+      "ui_col": 2,
+      "ui_row": 2,
+      "icon_id": "weapon",
+      "sort_order": 50,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "combat_final_mvp",
+      "tree_id": "combat_ops",
+      "category": "career",
+      "event_type": "match_mvp",
+      "filters": {
+        "has_bots": false,
+        "human_count": {
+          "gte": 4
+        }
+      },
+      "target_value": 20,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 5000
+        },
+        {
+          "type": "cosmetic",
+          "item_id": "title_apex_operator",
+          "label_i18n": {
+            "tr": "UNVAN: SAHA LİDERİ",
+            "en": "TITLE: FIELD LEADER"
+          }
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Saha Lideri",
+          "desc": "En az 4 oyunculu PvP maçlarda 20 kez MVP ol"
+        },
+        "en": {
+          "title": "Field Leader",
+          "desc": "Earn MVP 20 times in 4+ player PvP matches"
+        }
+      },
+      "prereq_quest_ids": [
+        "combat_a2",
+        "combat_b2"
+      ],
+      "prereq_mode": "all",
+      "ui_col": 3,
+      "ui_row": 1,
+      "icon_id": "damage",
+      "sort_order": 60,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "ex_root",
+      "tree_id": "extract_ops",
+      "category": "career",
+      "event_type": "card_pickup",
+      "filters": {
+        "has_bots": false
+      },
+      "target_value": 5,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 600
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Kart Teması",
+          "desc": "PvP maçlarda 5 kez erişim kartı al"
+        },
+        "en": {
+          "title": "Card Contact",
+          "desc": "Pick up the access card 5 times in PvP matches"
+        }
+      },
+      "prereq_quest_ids": [],
+      "prereq_mode": "all",
+      "ui_col": 0,
+      "ui_row": 1,
+      "icon_id": "card",
+      "sort_order": 10,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "ex_a1",
+      "tree_id": "extract_ops",
+      "category": "career",
+      "event_type": "card_extract_win",
+      "filters": {
+        "has_bots": false,
+        "was_carrier": true
+      },
+      "target_value": 5,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 1500
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Kart Taşıyıcısı",
+          "desc": "Kartı bizzat taşıyarak 5 PvP kart teslim zaferi kazan"
+        },
+        "en": {
+          "title": "Card Carrier",
+          "desc": "Win 5 PvP card extraction matches while carrying a card"
+        }
+      },
+      "prereq_quest_ids": [
+        "ex_root"
+      ],
+      "prereq_mode": "all",
+      "ui_col": 1,
+      "ui_row": 0,
+      "icon_id": "card",
+      "sort_order": 20,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "ex_b1",
+      "tree_id": "extract_ops",
+      "category": "career",
+      "event_type": "kill",
+      "filters": {
+        "has_bots": false,
+        "victim_had_card": true
+      },
+      "target_value": 8,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 1500
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Kurye Avcısı",
+          "desc": "PvP maçlarda kart taşıyan 8 rakibi öldür"
+        },
+        "en": {
+          "title": "Courier Hunter",
+          "desc": "Eliminate 8 card carriers in PvP matches"
+        }
+      },
+      "prereq_quest_ids": [
+        "ex_root"
+      ],
+      "prereq_mode": "all",
+      "ui_col": 1,
+      "ui_row": 2,
+      "icon_id": "damage",
+      "sort_order": 30,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "ex_final",
+      "tree_id": "extract_ops",
+      "category": "career",
+      "event_type": "card_extract_win",
+      "filters": {
+        "has_bots": false,
+        "card_count": {
+          "gte": 2
+        }
+      },
+      "target_value": 3,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 3000
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Çoklu Tahliye",
+          "desc": "En az 2 kartlı PvP maçlarda 3 kart teslim zaferi kazan"
+        },
+        "en": {
+          "title": "Multi Extraction",
+          "desc": "Win 3 PvP extraction matches with 2 or more cards"
+        }
+      },
+      "prereq_quest_ids": [
+        "ex_a1",
+        "ex_b1"
+      ],
+      "prereq_mode": "any",
+      "ui_col": 2,
+      "ui_row": 1,
+      "icon_id": "card",
+      "sort_order": 40,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "bot_easy",
+      "tree_id": "bot_bootcamp",
+      "category": "bot_training",
+      "event_type": "match_complete",
+      "filters": {
+        "has_bots": true
+      },
+      "target_value": 2,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 300
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Temel Tatbikat",
+          "desc": "Botların bulunduğu 2 maçı tamamla"
+        },
+        "en": {
+          "title": "Basic Drill",
+          "desc": "Complete 2 matches with bots"
+        }
+      },
+      "prereq_quest_ids": [],
+      "prereq_mode": "all",
+      "ui_col": 0,
+      "ui_row": 1,
+      "icon_id": "bot",
+      "sort_order": 10,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "bot_med",
+      "tree_id": "bot_bootcamp",
+      "category": "bot_training",
+      "event_type": "match_complete",
+      "filters": {
+        "result": "win",
+        "has_bots": true,
+        "bot_difficulty": [
+          "medium",
+          "hard"
+        ]
+      },
+      "target_value": 2,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 450
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Taktik Tatbikat",
+          "desc": "Orta veya Zor botlara karşı 2 maç kazan"
+        },
+        "en": {
+          "title": "Tactical Drill",
+          "desc": "Win 2 matches against Medium or Hard bots"
+        }
+      },
+      "prereq_quest_ids": [
+        "bot_easy"
+      ],
+      "prereq_mode": "all",
+      "ui_col": 1,
+      "ui_row": 1,
+      "icon_id": "bot",
+      "sort_order": 20,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "bot_hard",
+      "tree_id": "bot_bootcamp",
+      "category": "bot_training",
+      "event_type": "match_complete",
+      "filters": {
+        "result": "win",
+        "has_bots": true,
+        "bot_difficulty": "hard"
+      },
+      "target_value": 3,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 750
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Zorlu Tatbikat",
+          "desc": "Zor botların bulunduğu 3 maçı kazan"
+        },
+        "en": {
+          "title": "Hard Drill",
+          "desc": "Win 3 matches with Hard bots"
+        }
+      },
+      "prereq_quest_ids": [
+        "bot_med"
+      ],
+      "prereq_mode": "all",
+      "ui_col": 2,
+      "ui_row": 1,
+      "icon_id": "bot",
+      "sort_order": 30,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "daily_card_pickup_2",
+      "tree_id": null,
+      "category": "daily",
+      "event_type": "card_pickup",
+      "filters": {
+        "has_bots": false
+      },
+      "target_value": 2,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 350
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Kart Avcısı",
+          "desc": "PvP maçlarda 2 kez erişim kartı al"
+        },
+        "en": {
+          "title": "Card Hunter",
+          "desc": "Pick up the access card 2 times in PvP matches"
+        }
+      },
+      "prereq_quest_ids": [],
+      "prereq_mode": "all",
+      "ui_col": null,
+      "ui_row": null,
+      "icon_id": "card",
+      "sort_order": 10,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "daily_knife_3",
+      "tree_id": null,
+      "category": "daily",
+      "event_type": "kill",
+      "filters": {
+        "weapon": "knife",
+        "has_bots": false
+      },
+      "target_value": 3,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 450
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Keskin Hamle",
+          "desc": "PvP maçlarda 3 bıçak öldürmesi yap"
+        },
+        "en": {
+          "title": "Sharp Strike",
+          "desc": "Get 3 knife eliminations in PvP matches"
+        }
+      },
+      "prereq_quest_ids": [],
+      "prereq_mode": "all",
+      "ui_col": null,
+      "ui_row": null,
+      "icon_id": "knife",
+      "sort_order": 20,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "daily_match_win_1",
+      "tree_id": null,
+      "category": "daily",
+      "event_type": "match_complete",
+      "filters": {
+        "result": "win",
+        "has_bots": false
+      },
+      "target_value": 1,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 400
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Günün Zaferi",
+          "desc": "1 PvP maçı kazan"
+        },
+        "en": {
+          "title": "Daily Victory",
+          "desc": "Win 1 PvP match"
+        }
+      },
+      "prereq_quest_ids": [],
+      "prereq_mode": "all",
+      "ui_col": null,
+      "ui_row": null,
+      "icon_id": "weapon",
+      "sort_order": 30,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "weekly_kills_30",
+      "tree_id": null,
+      "category": "weekly",
+      "event_type": "kill",
+      "filters": {
+        "has_bots": false
+      },
+      "target_value": 30,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 1200
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Haftalık Av",
+          "desc": "PvP maçlarda 30 rakip öldür"
+        },
+        "en": {
+          "title": "Weekly Hunt",
+          "desc": "Eliminate 30 opponents in PvP matches"
+        }
+      },
+      "prereq_quest_ids": [],
+      "prereq_mode": "all",
+      "ui_col": null,
+      "ui_row": null,
+      "icon_id": "damage",
+      "sort_order": 10,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "weekly_extract_3",
+      "tree_id": null,
+      "category": "weekly",
+      "event_type": "card_extract_win",
+      "filters": {
+        "has_bots": false
+      },
+      "target_value": 3,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 1400
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Haftalık Tahliye",
+          "desc": "PvP maçlarda 3 kart teslim zaferi kazan"
+        },
+        "en": {
+          "title": "Weekly Extraction",
+          "desc": "Win 3 PvP card extraction matches"
+        }
+      },
+      "prereq_quest_ids": [],
+      "prereq_mode": "all",
+      "ui_col": null,
+      "ui_row": null,
+      "icon_id": "card",
+      "sort_order": 20,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "weekly_powerup_10",
+      "tree_id": null,
+      "category": "weekly",
+      "event_type": "powerup_use",
+      "filters": {
+        "has_bots": false
+      },
+      "target_value": 10,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 900
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Taktik Ekipman",
+          "desc": "PvP maçlarda 10 kez özel güç kullan"
+        },
+        "en": {
+          "title": "Tactical Gear",
+          "desc": "Use special powers 10 times in PvP matches"
+        }
+      },
+      "prereq_quest_ids": [],
+      "prereq_mode": "all",
+      "ui_col": null,
+      "ui_row": null,
+      "icon_id": "sat",
+      "sort_order": 30,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "weekly_mvp_2",
+      "tree_id": null,
+      "category": "weekly",
+      "event_type": "match_mvp",
+      "filters": {
+        "has_bots": false,
+        "human_count": {
+          "gte": 4
+        }
+      },
+      "target_value": 2,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 1500
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Haftanın Lideri",
+          "desc": "En az 4 oyunculu PvP maçlarda 2 kez MVP ol"
+        },
+        "en": {
+          "title": "Weekly Leader",
+          "desc": "Earn MVP 2 times in 4+ player PvP matches"
+        }
+      },
+      "prereq_quest_ids": [],
+      "prereq_mode": "all",
+      "ui_col": null,
+      "ui_row": null,
+      "icon_id": "damage",
+      "sort_order": 40,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    },
+    {
+      "id": "event_night_ops_10",
+      "tree_id": null,
+      "category": "event",
+      "event_type": "kill",
+      "filters": {
+        "has_bots": false
+      },
+      "target_value": 10,
+      "rewards": [
+        {
+          "type": "xp",
+          "amount": 1000
+        },
+        {
+          "type": "xp_boost",
+          "duration_sec": 86400,
+          "timed": true,
+          "label_i18n": {
+            "tr": "24S +%25 XP",
+            "en": "24H +25% XP"
+          }
+        }
+      ],
+      "i18n": {
+        "tr": {
+          "title": "Gece Operasyonu",
+          "desc": "Gece etkinliği boyunca PvP maçlarda 10 rakip öldür"
+        },
+        "en": {
+          "title": "Night Operation",
+          "desc": "Eliminate 10 opponents in PvP matches during the Night Ops event"
+        }
+      },
+      "prereq_quest_ids": [],
+      "prereq_mode": "all",
+      "ui_col": null,
+      "ui_row": null,
+      "icon_id": "invis",
+      "sort_order": 10,
+      "is_active": true,
+      "starts_at": null,
+      "ends_at": null
+    }
+  ]
+}

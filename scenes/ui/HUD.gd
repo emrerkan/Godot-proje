@@ -15,6 +15,7 @@ const ICONS := preload("res://scenes/ui/IconSet.gd")
 const WEAPON_RENDER := preload("res://scenes/ui/WeaponRender.gd")
 const MATCH_END := preload("res://scenes/ui/MatchEndOverlay.gd")
 const HUD_WIDGETS := preload("res://scenes/ui/TacticalHudWidgets.gd")
+const POWER_WHEEL := preload("res://scenes/ui/PowerWheel.gd")
 ## Güç slotu sol-alt HUD panelinin sağında (27 kenar + 472 panel + 19 boşluk)
 const SIDE_COL_X := 518
 const SFX := preload("res://scenes/audio/Sfx.gd")
@@ -132,6 +133,10 @@ var _chip_box: VBoxContainer
 var _chip_invis: Dictionary = {}
 var _chip_armed: Dictionary = {}
 var _chip_breaker: Dictionary = {}
+var _slot_cd_lbl: Label = null       # Sınırsız Güç modu: güç slotunun kendi içindeki bekleme sayacı
+var _slot_cd_bar: ProgressBar = null
+var _slot_cd_fill: StyleBoxFlat = null
+var _power_wheel: Control = null
 var _invis_active := false
 var _invis_total := 6.0
 var _invis_left := 0.0
@@ -167,6 +172,9 @@ func _ready() -> void:
 	_setup_scoreboard()
 	_crosshair = preload("res://scenes/ui/Crosshair.gd").new()
 	_root.add_child(_crosshair)  # menülerin altında kalsın — menü açıkken zaten gizlenir
+	_power_wheel = POWER_WHEEL.new()
+	_power_wheel.setup(_powerups)
+	_root.add_child(_power_wheel)
 	_setup_blind_overlay()       # flaş körlüğü HUD'ı da kapatır, menüleri değil
 	_setup_pause_menu()
 	_settings_window = preload("res://scenes/ui/SettingsWindow.gd").new()
@@ -205,7 +213,7 @@ func _process(delta: float) -> void:
 	_update_time_chip()
 	# Menü/oyun sonu açıkken sohbet Enter ile açılmasın
 	_chat.enabled = not _pause_panel.visible and not _end_overlay.visible
-	_crosshair.allowed = _chat.enabled and _alert_test == null   # test paneli açıkken fare serbest
+	_crosshair.allowed = _chat.enabled and _alert_test == null and not POWER_WHEEL.is_open   # test paneli / güç çemberi açıkken fare serbest
 
 	# TAB skor tablosu (sohbete yazarken TAB kanal değiştirir)
 	var tab := Input.is_key_pressed(KEY_TAB) and not ChatBox.is_typing \
@@ -284,9 +292,22 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_on_powerup_notice(tr("TEST: harita aydınlatması AÇIK" if on else "TEST: harita aydınlatması KAPALI"), UITheme.SIGNAL)
 			get_viewport().set_input_as_handled()
 			return
+	if event is InputEventKey and event.pressed and not event.echo and not ChatBox.is_typing:
+		var k_phys := (event as InputEventKey).physical_keycode
+		if k_phys == KEY_B and NetworkManager.is_unlimited_powers() and GameManager.match_live \
+				and not _pause_panel.visible and not _end_overlay.visible and _power_wheel != null:
+			var dead_now: bool = _local_player != null and is_instance_valid(_local_player) and _local_player.is_dead
+			if not dead_now:
+				_power_wheel.toggle()
+				get_viewport().set_input_as_handled()
+				return
 	if event is InputEventKey and event.keycode == KEY_ESCAPE and event.pressed and not event.echo:
 		# Oyun bitmişse ESC menüsü açılmasın
 		if _end_overlay.visible:
+			return
+		if _power_wheel != null and _power_wheel.visible:
+			_power_wheel.close()
+			get_viewport().set_input_as_handled()
 			return
 		_toggle_pause_menu()
 		get_viewport().set_input_as_handled()
@@ -504,11 +525,32 @@ func _setup_item_slot() -> void:
 	key.add_child(UITheme.label("Q", 17, UITheme.TEXT, UITheme.font_bold))
 	head.add_child(key)
 	_item_icon_holder = CenterContainer.new()
-	_item_icon_holder.custom_minimum_size = Vector2(64, 64)
+	_item_icon_holder.custom_minimum_size = Vector2(56, 56) if NetworkManager.is_unlimited_powers() else Vector2(64, 64)
 	box.add_child(_item_icon_holder)
 	_item_name = UITheme.label("BOŞ", 15, UITheme.TEXT_DIM, UITheme.font_caps)
 	_item_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_item_name)
+	if NetworkManager.is_unlimited_powers():
+		# Sınırsız Güç modu: yan çip yerine süre sayacı + ince dolum barı doğrudan güç slotunun içinde
+		var cd_box := VBoxContainer.new()
+		cd_box.add_theme_constant_override("separation", 3)
+		var cd_sep := ColorRect.new()
+		cd_sep.color = Color(1, 1, 1, 0.12)
+		cd_sep.custom_minimum_size = Vector2(0, 1)
+		cd_box.add_child(cd_sep)
+		_slot_cd_lbl = UITheme.label("HAZIR", 14, UITheme.SIGNAL, UITheme.font_mono)
+		_slot_cd_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cd_box.add_child(_slot_cd_lbl)
+		_slot_cd_bar = ProgressBar.new()
+		_slot_cd_bar.show_percentage = false
+		_slot_cd_bar.max_value = 1.0
+		_slot_cd_bar.value = 1.0
+		_slot_cd_bar.custom_minimum_size = Vector2(0, 5)
+		_slot_cd_fill = UITheme.style(UITheme.SIGNAL, 2)
+		_slot_cd_bar.add_theme_stylebox_override("fill", _slot_cd_fill)
+		_slot_cd_bar.add_theme_stylebox_override("background", UITheme.style(Color(1, 1, 1, 0.1), 2))
+		cd_box.add_child(_slot_cd_bar)
+		box.add_child(cd_box)
 	_ignore_mouse_recursive(_item_slot)
 
 	_powerups = get_parent().get_node_or_null("PowerupManager")
@@ -693,6 +735,8 @@ func _update_power_status(delta: float) -> void:
 		_local_trapped = trapped
 		_refresh_chips()
 	if dead:
+		if _power_wheel != null and _power_wheel.visible:
+			_power_wheel.close()
 		# Ölüm her şeyi ANINDA bitirir — çip/hazır durumu kalıntısı kalmasın
 		if _armed:
 			_armed = false
@@ -701,6 +745,20 @@ func _update_power_status(delta: float) -> void:
 			_invis_active = false
 			_hide_invis_chip()
 		_refresh_chips()
+
+	if _slot_cd_lbl != null and _powerups != null:
+		var rem: float = float(_powerups.pick_cd_remaining)
+		var tot: float = maxf(float(_powerups.pick_cd_total), 0.1)
+		if rem > 0.01:
+			_slot_cd_lbl.text = "%.1fs" % rem
+			_slot_cd_lbl.add_theme_color_override("font_color", UITheme.ACCENT)
+			_slot_cd_fill.bg_color = UITheme.ACCENT
+			_slot_cd_bar.value = clampf(1.0 - (rem / tot), 0.0, 1.0)
+		else:
+			_slot_cd_lbl.text = tr("HAZIR")
+			_slot_cd_lbl.add_theme_color_override("font_color", UITheme.SIGNAL)
+			_slot_cd_fill.bg_color = UITheme.SIGNAL
+			_slot_cd_bar.value = 1.0
 
 	if _deny_t > 0.0:
 		_deny_t = maxf(_deny_t - delta, 0.0)
@@ -2108,6 +2166,8 @@ func _kf_icon(icon_id: String, draw_px: float, box_size: Vector2, col: Color) ->
 # ─────────────────────────────────────────────
 
 func _toggle_pause_menu() -> void:
+	if _power_wheel != null and _power_wheel.visible:
+		_power_wheel.close()
 	_pause_panel.visible = not _pause_panel.visible
 
 
@@ -2117,6 +2177,8 @@ func _on_leave_pressed() -> void:
 
 
 func _on_game_ended(winning_team: int) -> void:
+	if _power_wheel != null and _power_wheel.visible:
+		_power_wheel.close()
 	_pause_panel.hide()
 	if _settings_window != null:
 		_settings_window.close()
@@ -2143,7 +2205,8 @@ func _on_game_ended(winning_team: int) -> void:
 			-1, is_winner, UITheme.ACCENT, str(GameManager.get("end_reason")),
 			stats, GameManager.match_xp, GameManager.match_xp_breakdown,
 			GameManager.match_start_xp, GameManager.match_start_total_xp,
-			GameManager.RETURN_TO_LOBBY_DELAY, false, dm_mvps, 1 if is_winner else 0)
+			GameManager.RETURN_TO_LOBBY_DELAY, false, dm_mvps, 1 if is_winner else 0,
+			GameManager.last_match_quest_deltas)
 		return
 	if GameManager.is_deathmatch():
 		var dm_mvps := GameManager.get_deathmatch_mvps()
@@ -2163,7 +2226,8 @@ func _on_game_ended(winning_team: int) -> void:
 			-1, is_mvp, UITheme.ACCENT, str(GameManager.get("end_reason")),
 			stats, GameManager.match_xp, GameManager.match_xp_breakdown,
 			GameManager.match_start_xp, GameManager.match_start_total_xp,
-			GameManager.RETURN_TO_LOBBY_DELAY, false, dm_mvps, my_rank)
+			GameManager.RETURN_TO_LOBBY_DELAY, false, dm_mvps, my_rank,
+			GameManager.last_match_quest_deltas)
 		return
 	var won := winning_team == _get_local_team()
 	SFX.play_ui(get_tree(), "match_win" if won else "match_lose", -2.0)
@@ -2172,7 +2236,8 @@ func _on_game_ended(winning_team: int) -> void:
 		winning_team, won, team_color, str(GameManager.get("end_reason")),
 		stats, GameManager.match_xp, GameManager.match_xp_breakdown,
 		GameManager.match_start_xp, GameManager.match_start_total_xp,
-		GameManager.RETURN_TO_LOBBY_DELAY, false)
+		GameManager.RETURN_TO_LOBBY_DELAY, false, [], 0,
+		GameManager.last_match_quest_deltas)
 
 
 ## Sadece editör test paneli (AlertTestPanel): gerçek profili değiştirmeden maç sonu XP efektlerini önizler
@@ -2195,7 +2260,55 @@ func debug_end_screen(won: bool, level_up: bool) -> void:
 	var start_total := 850 if level_up else 400
 	var start_spend := 350
 	var win_team := 0 if won else 1
+	var sample_deltas: Array[Dictionary] = [
+		{
+			"quest_id": "daily_card_pickup_2",
+			"title_i18n": {"tr": "Kart Avcısı", "en": "Card Hunter"},
+			"category": "daily",
+			"tree_id": "",
+			"tree_name_i18n": {},
+			"icon_id": "card",
+			"prev_value": 1,
+			"new_value": 2,
+			"target_value": 2,
+			"delta": 1,
+			"status_after": "completed",
+			"newly_completed": true,
+			"newly_unlocked": false,
+		},
+		{
+			"quest_id": "combat_a1",
+			"title_i18n": {"tr": "Yakın Temas", "en": "Close Quarters"},
+			"category": "career",
+			"tree_id": "combat_ops",
+			"tree_name_i18n": {"tr": "ÇATIŞMA", "en": "COMBAT OPS"},
+			"icon_id": "knife",
+			"prev_value": 0,
+			"new_value": 0,
+			"target_value": 15,
+			"delta": 0,
+			"status_after": "active",
+			"newly_completed": false,
+			"newly_unlocked": true,
+		},
+		{
+			"quest_id": "combat_root",
+			"title_i18n": {"tr": "İlk Temas", "en": "First Contact"},
+			"category": "career",
+			"tree_id": "combat_ops",
+			"tree_name_i18n": {"tr": "ÇATIŞMA", "en": "COMBAT OPS"},
+			"icon_id": "damage",
+			"prev_value": 14,
+			"new_value": 18,
+			"target_value": 25,
+			"delta": 4,
+			"status_after": "active",
+			"newly_completed": false,
+			"newly_unlocked": false,
+		},
+	]
 	_end_overlay.present(
 		win_team, won, TeamManager.get_color(win_team), "",
 		{"kills": 4, "deaths": 2}, total, breakdown,
-		start_spend, start_total, GameManager.RETURN_TO_LOBBY_DELAY, true)
+		start_spend, start_total, GameManager.RETURN_TO_LOBBY_DELAY, true, [], 0,
+		sample_deltas)

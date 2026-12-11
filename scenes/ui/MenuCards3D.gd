@@ -90,12 +90,52 @@ var _swarm_mm: MultiMesh
 var _particles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 
+# PROFİL maddesi yerel 3D kehribar bildirim rozeti (saf sunum; count <= 0 iken gizli → 0 GPU maliyeti)
+var _profile_badge_root: Node3D = null
+var _profile_badge_plate: MeshInstance3D = null
+var _profile_badge_halo: MeshInstance3D = null
+var _profile_badge_halo_mat: StandardMaterial3D = null
+var _profile_badge_lbl: Label3D = null
+var _profile_badge_count: int = 0
+var _profile_badge_y: float = 0.0
+var _profile_badge_z: float = 0.0
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_rng.randomize()
 	_build_3d_scene()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_reposition_profile_badge()
+
+
+## PROFİL kart maddesinin yanındaki yerel 3D kehribar bildirim rozetini günceller (saf sunum).
+func set_profile_badge(count: int) -> void:
+	_profile_badge_count = maxi(0, count)
+	if _profile_badge_root == null:
+		return
+	if _profile_badge_count <= 0:
+		_profile_badge_root.visible = false
+		return
+	_profile_badge_lbl.text = "9+" if _profile_badge_count > 9 else str(_profile_badge_count)
+	_reposition_profile_badge()
+	_profile_badge_root.scale = Vector3.ONE
+	_profile_badge_root.visible = true
+
+
+func _reposition_profile_badge() -> void:
+	if _profile_badge_root == null:
+		return
+	var str_w := 0.0
+	if UITheme.font_bold != null:
+		str_w = UITheme.font_bold.get_string_size(tr("PROFİL"), HORIZONTAL_ALIGNMENT_LEFT, -1, 74).x * 0.0028
+	var half_w := str_w * 0.5
+	var x := minf(half_w + 0.15, CARD_W * 0.5 - 0.14)
+	_profile_badge_root.position = Vector3(x, _profile_badge_y, _profile_badge_z)
 
 
 ## Görünürlük ve GPU güncellemesini birlikte yönet (gizliyken SubViewport çizmez)
@@ -283,6 +323,9 @@ func _build_card_node(
 		u_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(u_bar)
 
+		if key == "profile":
+			_build_profile_badge(node, y_pos, front_z + 0.004)
+
 		_entries.append({
 			"key": key,
 			"card": node,
@@ -298,6 +341,91 @@ func _build_card_node(
 		})
 
 	return node
+
+
+func _build_profile_badge(card_node: Node3D, y_pos: float, z_pos: float) -> void:
+	_profile_badge_y = y_pos
+	_profile_badge_z = z_pos
+
+	_profile_badge_root = Node3D.new()
+	_profile_badge_root.visible = false
+	card_node.add_child(_profile_badge_root)
+
+	# İnce dış kehribar hale (nabız için; rozet gizliyken 0 GPU maliyeti)
+	_profile_badge_halo = MeshInstance3D.new()
+	_profile_badge_halo.mesh = _make_chamfered_plate_mesh(0.23, 0.17, 0.036)
+	_profile_badge_halo.position = Vector3(0.0, 0.0, -0.001)
+	_profile_badge_halo_mat = StandardMaterial3D.new()
+	_profile_badge_halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_profile_badge_halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_profile_badge_halo_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_profile_badge_halo_mat.albedo_color = Color(EDGE_AMBER.r, EDGE_AMBER.g, EDGE_AMBER.b, 0.22)
+	_profile_badge_halo.material_override = _profile_badge_halo_mat
+	_profile_badge_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_profile_badge_root.add_child(_profile_badge_halo)
+
+	# 8 köşeli pahlı opak kehribar plaka
+	_profile_badge_plate = MeshInstance3D.new()
+	_profile_badge_plate.mesh = _make_chamfered_plate_mesh(0.19, 0.13, 0.028)
+	var plate_mat := StandardMaterial3D.new()
+	plate_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	plate_mat.albedo_color = Color(EDGE_AMBER.r, EDGE_AMBER.g, EDGE_AMBER.b, 1.0)
+	_profile_badge_plate.material_override = plate_mat
+	_profile_badge_plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_profile_badge_root.add_child(_profile_badge_plate)
+
+	# Sayaç metni (1..9 veya 9+)
+	_profile_badge_lbl = Label3D.new()
+	_profile_badge_lbl.text = ""
+	_profile_badge_lbl.position = Vector3(0.0, 0.0, 0.002)
+	_profile_badge_lbl.font = UITheme.font_mono
+	_profile_badge_lbl.font_size = 42
+	_profile_badge_lbl.pixel_size = 0.0023
+	_profile_badge_lbl.modulate = UITheme.ACCENT_TEXT
+	_profile_badge_lbl.outline_size = 0
+	_profile_badge_lbl.shaded = false
+	_profile_badge_lbl.no_depth_test = false
+	_profile_badge_lbl.double_sided = false
+	_profile_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_profile_badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_profile_badge_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_profile_badge_root.add_child(_profile_badge_lbl)
+
+	_reposition_profile_badge()
+	if _profile_badge_count > 0:
+		set_profile_badge(_profile_badge_count)
+
+
+func _make_chamfered_plate_mesh(w: float, h: float, ch: float) -> ArrayMesh:
+	var hw := w * 0.5
+	var hh := h * 0.5
+	var c := minf(ch, minf(hw, hh) * 0.5)
+	var ring: Array[Vector2] = [
+		Vector2(hw, hh - c),
+		Vector2(hw - c, hh),
+		Vector2(-hw + c, hh),
+		Vector2(-hw, hh - c),
+		Vector2(-hw, -hh + c),
+		Vector2(-hw + c, -hh),
+		Vector2(hw - c, -hh),
+		Vector2(hw, -hh + c),
+	]
+	var n := ring.size()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in n:
+		var p0 := ring[i]
+		var p1 := ring[(i + 1) % n]
+		st.set_normal(Vector3.BACK)
+		st.set_uv(Vector2(0.5, 0.5))
+		st.add_vertex(Vector3.ZERO)
+		st.set_normal(Vector3.BACK)
+		st.set_uv(Vector2(p0.x / w + 0.5, 0.5 - p0.y / h))
+		st.add_vertex(Vector3(p0.x, p0.y, 0.0))
+		st.set_normal(Vector3.BACK)
+		st.set_uv(Vector2(p1.x / w + 0.5, 0.5 - p1.y / h))
+		st.add_vertex(Vector3(p1.x, p1.y, 0.0))
+	return st.commit()
 
 
 func _build_spotlight_shaft() -> void:
@@ -533,6 +661,16 @@ func _process(delta: float) -> void:
 		u_bar.scale = Vector3(maxf(0.01, ht), 1.0, 1.0)
 		var u_mat: StandardMaterial3D = e["bar_mat"]
 		u_mat.albedo_color.a = ht * 0.9
+
+	# PROFİL 3D bildirim rozeti hafif nabız (yalnızca rozet görünürken)
+	if _profile_badge_count > 0 and _profile_badge_root != null:
+		var pulse := 0.5 + 0.5 * sin(t * 3.2)
+		var bs := 1.0 + pulse * 0.045
+		_profile_badge_root.scale = Vector3(bs, bs, 1.0)
+		if _profile_badge_halo != null and _profile_badge_halo_mat != null:
+			var hs := 1.0 + pulse * 0.09
+			_profile_badge_halo.scale = Vector3(hs, hs, 1.0)
+			_profile_badge_halo_mat.albedo_color.a = 0.16 + pulse * 0.18
 
 	# Kraliçe arı toz sürüsünü güncelle
 	_update_swarm(delta, t, hovered_entry)

@@ -29,6 +29,8 @@ const NUMBER_STEPPER := preload("res://scenes/ui/NumberStepper.gd")
 const TOGGLE_SWITCH := preload("res://scenes/ui/ToggleSwitch.gd")
 const ICONS := preload("res://scenes/ui/IconSet.gd")
 const WELCOME_BACK := preload("res://scenes/ui/WelcomeBack.gd")
+const QUESTS := preload("res://scenes/profile/QuestManager.gd")
+const QUEST_BADGES := preload("res://scenes/ui/QuestRewardBadges.gd")
 
 ## OYNA alt menüsü: [anahtar, metin, panel başlığı] — anahtar = _pages anahtarı
 const PLAY_ITEMS := [["browse", "ODALAR"], ["create", "ODA KUR"], ["code", "KOD İLE KATIL"]]
@@ -46,6 +48,11 @@ var _menu_bg_setting := true
 var _profile_level_lbl: Label
 var _profile_xp_lbl: Label
 var _profile_page: Node
+var _nav_profile_badge: PanelContainer = null
+var _quest_shortcut_wrap: MarginContainer = null
+var _quest_shortcut_btn: Button = null
+var _quest_shortcut_lbl: Label = null
+var _quest_shortcut_cta: Label = null
 var _background: Node = null
 var _floor_logo_3d: Control = null
 var _cards_3d: Control = null
@@ -74,6 +81,10 @@ var _rooms_badge: Label             # ODALAR yanında bulunan oda sayısı
 
 # Oyun paneli (bulanık arka plan + cam kart; sayfalar burada)
 var _play_modal: Control
+var _info_popup: PanelContainer = null
+var _info_popup_title: Label = null
+var _info_popup_body: Label = null
+var _info_popup_tween: Tween = null
 var _play_blur: ShaderMaterial
 var _play_card: PanelContainer
 var _play_crumb: Label
@@ -114,8 +125,8 @@ var _map_limit_lbl: Label           # "EN FAZLA 3v3v3v3" (haritanın sınırı)
 var _size_buttons: Array[Button] = []   # 2v2v2v2 … 5v5v5v5 (ButtonGroup)
 var _weapon_buttons: Array[Button] = []   # NORMAL / SADECE BIÇAK (ButtonGroup)
 var _weapon_mode := "normal"
-var _powers_pref := true                  # kullanıcının özel güç tercihi (bıçakta anahtar kapalı görünse de korunur)
-var _powers_toggle: Button        # ODA KUR: özel güç aç/kapa (settings.cfg [room] powers)
+var _power_mode := "normal"                 # ODA KUR: "normal" / "unlimited" / "off" (settings.cfg [room] power_mode)
+var _power_mode_buttons: Array[Button] = []
 var _players_lbl: Label             # "12 OYUNCU"
 var _team_size := 0
 var _play_mode := "team"                 # ODA KUR: "team" / "deathmatch"
@@ -159,6 +170,10 @@ func _ready() -> void:
 	_apply_menu_design()
 	_sync_nav_strip.call_deferred(true)
 	_update_listening()
+	_refresh_quest_badges()
+	var qev := QUESTS.events()
+	if not qev.quests_changed.is_connected(_refresh_quest_badges):
+		qev.quests_changed.connect(_refresh_quest_badges)
 	# Maçtan atılarak dönüldüyse (yükleme süresi aşımı) sebebi göster
 	if not GameManager.menu_notice.is_empty():
 		_set_status(tr(GameManager.menu_notice), "error")
@@ -173,8 +188,15 @@ func _notification(what: int) -> void:
 	if what != NOTIFICATION_TRANSLATION_CHANGED or _room_list == null:
 		return
 	_refresh_profile_summary()
+	_refresh_quest_badges()
 	_refresh_room_list()
 	_update_size_options()
+
+
+func _exit_tree() -> void:
+	var qev := QUESTS.events()
+	if qev.quests_changed.is_connected(_refresh_quest_badges):
+		qev.quests_changed.disconnect(_refresh_quest_badges)
 
 
 func _process(_delta: float) -> void:
@@ -552,6 +574,8 @@ func _set_section(sec: String, instant: bool = false, open_play: bool = true) ->
 	# Ayrılırken: PROFİL'den dönüyorsak operatör kartındaki seviye/XP'yi güncelle
 	if prev == "profile" and sec != "profile":
 		_refresh_profile_summary()
+	if prev == "profile" or sec == "play":
+		_refresh_quest_badges()
 
 	# Girerken: veri tazele
 	if sec == "profile":
@@ -717,6 +741,31 @@ func _refresh_profile_summary() -> void:
 		_profile_xp_lbl.text = "◆ %d XP" % PROFILE.get_xp()
 
 
+func _refresh_quest_badges() -> void:
+	var n: int = QUESTS.get_unclaimed_count()
+	if _nav_profile_badge != null:
+		QUEST_BADGES.update_amber_badge(_nav_profile_badge, n)
+	if _cards_3d != null and _cards_3d.has_method("set_profile_badge"):
+		_cards_3d.call("set_profile_badge", n)
+	if _quest_shortcut_wrap != null:
+		if n > 0:
+			if _quest_shortcut_lbl != null:
+				_quest_shortcut_lbl.text = tr("%d GÖREV ÖDÜLÜ HAZIR") % n
+			if _quest_shortcut_cta != null:
+				_quest_shortcut_cta.text = tr("GÖREVLERİ AÇ →")
+			_quest_shortcut_wrap.visible = true
+		else:
+			_quest_shortcut_wrap.visible = false
+
+
+func _open_quests_directly() -> void:
+	if _play_modal != null and _play_modal.visible:
+		_close_play_panel()
+	_set_section("profile")
+	if _profile_page != null and _profile_page.has_method("open_quests_tab"):
+		_profile_page.call("open_quests_tab", true)
+
+
 func _build_brand_column() -> Control:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size = Vector2(600, 0)
@@ -749,6 +798,55 @@ func _build_brand_column() -> Control:
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(fill)
+
+	# Doğrudan GÖREVLER kısayol şeridi (yalnızca unclaimed > 0 iken görünür; hem 3D kart hem klasik menüde çalışır)
+	_quest_shortcut_wrap = MarginContainer.new()
+	_quest_shortcut_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quest_shortcut_wrap.add_theme_constant_override("margin_bottom", 12)
+	_quest_shortcut_wrap.visible = false
+	col.add_child(_quest_shortcut_wrap)
+
+	_quest_shortcut_btn = Button.new()
+	_quest_shortcut_btn.text = ""
+	_quest_shortcut_btn.custom_minimum_size = Vector2(0, 44)
+	_quest_shortcut_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_quest_shortcut_btn.focus_mode = Control.FOCUS_ALL
+	_quest_shortcut_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_quest_shortcut_btn.add_theme_stylebox_override("normal", UITheme.style(Color(0.06, 0.07, 0.08, 0.80), UITheme.RADIUS, Color(UITheme.ACCENT, 0.72), 2, 16, 8))
+	_quest_shortcut_btn.add_theme_stylebox_override("hover", UITheme.style(Color(UITheme.ACCENT, 0.14), UITheme.RADIUS, UITheme.ACCENT, 2, 16, 8))
+	_quest_shortcut_btn.add_theme_stylebox_override("pressed", UITheme.style(Color(UITheme.ACCENT, 0.24), UITheme.RADIUS, UITheme.ACCENT, 2, 16, 8))
+	_quest_shortcut_btn.add_theme_stylebox_override("focus", UITheme.style(Color(0.06, 0.07, 0.08, 0.80), UITheme.RADIUS, UITheme.FRAME, 2, 16, 8))
+	_quest_shortcut_btn.pressed.connect(_open_quests_directly)
+	_quest_shortcut_wrap.add_child(_quest_shortcut_btn)
+
+	var qs_margin := MarginContainer.new()
+	qs_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	qs_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qs_margin.add_theme_constant_override("margin_left", 16)
+	qs_margin.add_theme_constant_override("margin_right", 16)
+	_quest_shortcut_btn.add_child(qs_margin)
+
+	var qs_row := HBoxContainer.new()
+	qs_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qs_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	qs_row.add_theme_constant_override("separation", 10)
+	qs_margin.add_child(qs_row)
+
+	qs_row.add_child(ICONS.make("diamond", 11.0, UITheme.ACCENT))
+
+	_quest_shortcut_lbl = UITheme.label("", 14, UITheme.ACCENT, UITheme.font_caps)
+	_quest_shortcut_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_quest_shortcut_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_quest_shortcut_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_quest_shortcut_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_quest_shortcut_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qs_row.add_child(_quest_shortcut_lbl)
+
+	_quest_shortcut_cta = UITheme.label("", 13, UITheme.TEXT, UITheme.font_caps)
+	_quest_shortcut_cta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_quest_shortcut_cta.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_quest_shortcut_cta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qs_row.add_child(_quest_shortcut_cta)
 
 	# Operatör kartı: ad + profil özeti (PROFİL butonu üst menüde)
 	var card := PanelContainer.new()
@@ -823,6 +921,18 @@ func _build_top_nav() -> Control:
 	_nav_buttons["play"] = _nav_play
 	_nav_buttons["profile"] = btn_prof
 	_nav_buttons["settings"] = btn_set
+
+	# Klasik üst bar PROFİL sağ üst köşe kehribar bildirim rozeti (210×74 boyutunu ve _sync_nav_strip'i bozmaz)
+	_nav_profile_badge = QUEST_BADGES.make_amber_badge(0)
+	_nav_profile_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_nav_profile_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_nav_profile_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_nav_profile_badge.grow_vertical = Control.GROW_DIRECTION_END
+	_nav_profile_badge.offset_left = -10.0
+	_nav_profile_badge.offset_right = -10.0
+	_nav_profile_badge.offset_top = 10.0
+	_nav_profile_badge.offset_bottom = 10.0
+	btn_prof.add_child(_nav_profile_badge)
 
 	nav.add_child(_nav_play)
 	nav.add_child(_nav_divider())
@@ -1239,7 +1349,8 @@ func _build_create_page() -> Control:
 		seg.add_child(b)
 		_size_buttons.append(b)
 	_players_lbl = UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps)
-	page.add_child(_caption_field("FORMAT", _players_lbl, seg))
+	page.add_child(_caption_field("FORMAT", _players_lbl, seg,
+		"Her takımdaki oyuncu sayısını belirler (2v2v2v2 – 5v5v5v5). Bazı küçük haritalarda üst sınır daha düşük olabilir."))
 
 	# Oyun modu: TAKIMLI / ÖLÜM MAÇI
 	var pm_row := HBoxContainer.new()
@@ -1260,7 +1371,8 @@ func _build_create_page() -> Control:
 				_select_play_mode(pm_id))
 		pm_row.add_child(pb)
 		_play_mode_buttons.append(pb)
-	page.add_child(_caption_field("OYUN MODU", UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps), pm_row))
+	page.add_child(_caption_field("OYUN MODU", UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps), pm_row,
+		"TAKIMLI: 4 takım halinde mücadele edilir.\nÖLÜM MAÇI: Herkes tek başına savaşır, takım arkadaşı yoktur."))
 
 	# Oyun türü: KARTLI / SÜRELİ + süre/kart
 	var mode_row := HBoxContainer.new()
@@ -1298,16 +1410,10 @@ func _build_create_page() -> Control:
 	_cards_spin.control_height = 67.0
 	_cards_spin.value_changed.connect(func(v: int) -> void: _card_count = v)
 	mode_row.add_child(_cards_spin)
-	page.add_child(_caption_field("OYUN TÜRÜ", UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps), mode_row))
+	page.add_child(_caption_field("OYUN TÜRÜ", UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps), mode_row,
+		"KARTLI: Haritadaki kartları toplayıp çıkış kapısını açan kazanır.\nSÜRELİ: Süre dolduğunda en çok öldürmeye sahip taraf kazanır."))
 
-	# Özel güç anahtarı (Lobby ODA AYARLARI ile aynı; oda kurulduktan sonra da ⚙ ile değişir)
-	# Tek satır, iki sütun: SOL silah modu (bölümlü düğme), SAĞ özel güç anahtarı
-	var powers_row := HBoxContainer.new()
-	powers_row.add_theme_constant_override("separation", 27)
-	var weapon_col := VBoxContainer.new()
-	weapon_col.add_theme_constant_override("separation", 7)
-	weapon_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	weapon_col.add_child(UITheme.label("SİLAH", 18, UITheme.TEXT_DIM, UITheme.font_caps))
+	# Silah modu: NORMAL / SADECE BIÇAK
 	var weapon_seg := HBoxContainer.new()
 	weapon_seg.add_theme_constant_override("separation", 10)
 	var weapon_group := ButtonGroup.new()
@@ -1324,18 +1430,32 @@ func _build_create_page() -> Control:
 				_select_weapon("knife" if wi == 1 else "normal"))
 		weapon_seg.add_child(wb)
 		_weapon_buttons.append(wb)
-	weapon_col.add_child(weapon_seg)
-	powers_row.add_child(weapon_col)
-	var powers_col := VBoxContainer.new()
-	powers_col.add_theme_constant_override("separation", 7)
-	powers_col.add_child(UITheme.label("ÖZEL GÜÇ", 18, UITheme.TEXT_DIM, UITheme.font_caps))
-	_powers_toggle = TOGGLE_SWITCH.new()
-	_powers_toggle.custom_minimum_size.y = 67
-	_powers_toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_powers_toggle.toggled.connect(func(on: bool) -> void: _powers_pref = on)
-	powers_col.add_child(_powers_toggle)
-	powers_row.add_child(powers_col)
-	page.add_child(powers_row)
+	page.add_child(_caption_field("SİLAH", UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps), weapon_seg,
+		"NORMAL: Her operatör kendi silahıyla başlar.\nSADECE BIÇAK: Yalnızca yakın dövüş bıçağı kullanılır (Özel Silah gücü kapalıdır)."))
+
+	# Özel güç modu (Lobby ODA AYARLARI ile aynı; oda kurulduktan sonra da ⚙ ile değişir)
+	var powers_seg := HBoxContainer.new()
+	powers_seg.add_theme_constant_override("separation", 10)
+	var powers_group := ButtonGroup.new()
+	var power_labels := ["NORMAL", "SINIRSIZ", "KAPALI"]
+	for pi in NetworkManager.POWER_MODES.size():
+		var pb := Button.new()
+		pb.text = power_labels[pi]
+		pb.toggle_mode = true
+		pb.button_group = powers_group
+		pb.focus_mode = Control.FOCUS_NONE
+		pb.custom_minimum_size.y = 67
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pm_id: String = NetworkManager.POWER_MODES[pi]
+		pb.tooltip_text = tr("B tuşuyla istediğin gücü seç (her gücün kendi bekleme süresi var)") if pm_id == "unlimited" \
+			else (tr("Kapalıyken yerde güç çıkmaz, başlangıç güçleri verilmez") if pm_id == "off" else tr("Haritada rastgele güçler doğar"))
+		pb.toggled.connect(func(on: bool) -> void:
+			if on:
+				_select_power_mode(pm_id))
+		powers_seg.add_child(pb)
+		_power_mode_buttons.append(pb)
+	page.add_child(_caption_field("ÖZEL GÜÇ", UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps), powers_seg,
+		"NORMAL: Haritada rastgele güçler doğar.\nSINIRSIZ: B tuşuyla istediğin gücü seçersin (her gücün kendi bekleme süresi vardır).\nKAPALI: Maçta özel güç kullanılmaz."))
 	_load_room_prefs()
 
 	page.add_child(_spacer(7))
@@ -1522,7 +1642,10 @@ func _build_room_row(code: String, room: Dictionary) -> Control:
 	chips.add_child(_room_chip(tr(map_name).to_upper(), UITheme.TEXT_DIM))
 	if str(room.get("weapon_mode", "normal")) == "knife":
 		chips.add_child(_room_chip("SADECE BIÇAK", UITheme.ACCENT))
-	if not bool(room.get("powers", true)):   # eski host'larda alan yok → açık say
+	var room_pm := str(room.get("power_mode", ""))
+	if room_pm == "unlimited":
+		chips.add_child(_room_chip("SINIRSIZ GÜÇ", UITheme.ACCENT))
+	elif room_pm == "off" or not bool(room.get("powers", true)):   # eski host'larda alan yok → açık say
 		chips.add_child(_room_chip("ÖZEL GÜÇ KAPALI", UITheme.TEXT_DIM))
 	var pm_chip := str(room.get("play_mode", "team"))
 	var wm_chip := str(room.get("win_mode", "cards"))
@@ -1606,19 +1729,117 @@ func _field(caption: String, input: LineEdit, trailing: Control = null) -> Contr
 	return box
 
 
-## Başlık solda, bilgi etiketi sağda; altında kontrol
-func _caption_field(caption: String, info: Label, control: Control) -> Control:
+## Başlık solda (+ isteğe bağlı 'i' bilgi ikonu), bilgi etiketi sağda; altında kontrol
+func _caption_field(caption: String, info: Label, control: Control, help_text: String = "") -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
 	var cap := UITheme.label(caption, 18, UITheme.TEXT_DIM, UITheme.font_caps)
-	cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(cap)
+	if not help_text.is_empty():
+		head.add_child(_make_info_badge(caption, help_text))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(spacer)
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(info)
 	box.add_child(head)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(control)
 	return box
+
+
+## Başlık yanı 'i' bilgi düğmesi (genel buton tipi) — fare ile üzerine gelince Oda Kur tarzı kompakt cam panel açar
+func _make_info_badge(title_text: String, help_text: String) -> Control:
+	var btn := Button.new()
+	btn.text = "i"
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.custom_minimum_size = Vector2(28, 26)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.mouse_default_cursor_shape = Control.CURSOR_HELP
+	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	btn.add_theme_font_override("font", UITheme.font_mono)
+	btn.add_theme_font_size_override("font_size", 14)
+	btn.add_theme_color_override("font_color", UITheme.TEXT_DIM)
+	btn.add_theme_color_override("font_hover_color", UITheme.TEXT)
+	btn.add_theme_stylebox_override("normal", UITheme.style(Color(UITheme.SURFACE, 0.72), UITheme.RADIUS, UITheme.BORDER, 1, 4, 2))
+	btn.add_theme_stylebox_override("hover", UITheme.style(Color(UITheme.SURFACE_3, 0.92), UITheme.RADIUS, Color(1, 1, 1, 0.35), 1, 4, 2))
+	btn.add_theme_stylebox_override("pressed", UITheme.style(Color(UITheme.SURFACE_3, 1.0), UITheme.RADIUS, Color(1, 1, 1, 0.45), 1, 4, 2))
+	btn.mouse_entered.connect(func() -> void: _show_info_popup(btn, title_text, help_text))
+	btn.mouse_exited.connect(_hide_info_popup)
+	btn.hidden.connect(_hide_info_popup)
+	return btn
+
+
+func _ensure_info_popup() -> void:
+	if _info_popup != null:
+		return
+	_info_popup = PanelContainer.new()
+	_info_popup.top_level = true
+	_info_popup.z_index = 200
+	_info_popup.visible = false
+	_info_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := UITheme.style(Color(UITheme.BG, 0.94), 16, UITheme.BORDER, 1, 18, 14)
+	st.shadow_color = Color(0, 0, 0, 0.55)
+	st.shadow_size = 18
+	_info_popup.add_theme_stylebox_override("panel", st)
+	UITheme.add_brackets(_info_popup, UITheme.FRAME, 11)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_info_popup.add_child(vbox)
+
+	_info_popup_title = UITheme.label("", 15, UITheme.ACCENT, UITheme.font_caps)
+	_info_popup_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_info_popup_title)
+
+	var sep := ColorRect.new()
+	sep.color = Color(1, 1, 1, 0.12)
+	sep.custom_minimum_size = Vector2(0, 1)
+	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(sep)
+
+	_info_popup_body = UITheme.label("", 15, UITheme.TEXT)
+	_info_popup_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_popup_body.custom_minimum_size = Vector2(320, 0)
+	_info_popup_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_info_popup_body)
+
+	add_child(_info_popup)
+
+
+func _show_info_popup(anchor: Control, title_text: String, help_text: String) -> void:
+	_ensure_info_popup()
+	_info_popup_title.text = tr(title_text)
+	_info_popup_body.text = tr(help_text)
+	_info_popup.reset_size()
+	_info_popup.visible = true
+	# Boyut hesaplandıktan sonra butonun sağına/üstüne hizala, ekrandan taşmasın
+	var rect := anchor.get_global_rect()
+	var psize := _info_popup.get_combined_minimum_size()
+	var vp := get_viewport_rect().size
+	var pos := Vector2(rect.end.x + 12.0, rect.position.y - 6.0)
+	if pos.x + psize.x > vp.x - 16.0:
+		pos.x = rect.position.x - psize.x - 12.0
+	pos.y = clampf(pos.y, 16.0, vp.y - psize.y - 16.0)
+	_info_popup.global_position = pos
+	if _info_popup_tween:
+		_info_popup_tween.kill()
+	_info_popup.modulate.a = 0.0
+	_info_popup_tween = create_tween()
+	_info_popup_tween.tween_property(_info_popup, "modulate:a", 1.0, 0.1)
+
+
+func _hide_info_popup() -> void:
+	if _info_popup == null:
+		return
+	if _info_popup_tween:
+		_info_popup_tween.kill()
+	_info_popup.visible = false
 
 
 func _select_play_mode(mode: String) -> void:
@@ -1646,15 +1867,19 @@ func _sync_cards_spin() -> void:
 	_cards_spin.set_value_no_signal(1 if locked_dm else _card_count)
 
 
-## Silah modu: "normal" / "knife". Özel güç her iki modda da seçilebilir (bıçakta özel silah doğmaz)
+## Silah modu: "normal" / "knife". Özel güç her iki modda da seçilebilir (bıçakta özel silah doğmaz/seçilmez)
 func _select_weapon(mode: String) -> void:
 	_weapon_mode = "knife" if mode == "knife" else "normal"
 	var idx := 1 if _weapon_mode == "knife" else 0
 	for i in _weapon_buttons.size():
 		_weapon_buttons[i].set_pressed_no_signal(i == idx)
-	_powers_toggle.disabled = false
-	_powers_toggle.set_pressed_no_signal(_powers_pref)
-	_powers_toggle.tooltip_text = tr("Kapalıyken yerde güç çıkmaz, başlangıç güçleri verilmez")
+
+
+func _select_power_mode(mode: String) -> void:
+	_power_mode = mode if NetworkManager.POWER_MODES.has(mode) else "normal"
+	var idx := NetworkManager.POWER_MODES.find(_power_mode)
+	for i in _power_mode_buttons.size():
+		_power_mode_buttons[i].set_pressed_no_signal(i == idx)
 
 
 func _select_size(size: int) -> void:
@@ -1686,7 +1911,10 @@ func _load_room_prefs() -> void:
 			_map_option.select(i)
 	_team_size = clampi(int(cfg.get_value("room", "team_size", NetworkManager.TEAM_SIZE_MAX)),
 		NetworkManager.TEAM_SIZE_MIN, NetworkManager.TEAM_SIZE_MAX)
-	_powers_pref = bool(cfg.get_value("room", "powers", true))
+	var saved_pm := str(cfg.get_value("room", "power_mode", ""))
+	if not NetworkManager.POWER_MODES.has(saved_pm):
+		saved_pm = "normal" if bool(cfg.get_value("room", "powers", true)) else "off"
+	_select_power_mode(saved_pm)
 	_select_weapon(str(cfg.get_value("room", "weapon_mode", "normal")))
 	var pm: String = str(cfg.get_value("room", "play_mode", "team"))
 	var wm: String = str(cfg.get_value("room", "win_mode", "cards"))
@@ -1710,7 +1938,8 @@ func _save_room_prefs(map_id: String, size: int) -> void:
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value("room", "map", map_id)
 	cfg.set_value("room", "team_size", size)
-	cfg.set_value("room", "powers", _powers_pref)
+	cfg.set_value("room", "power_mode", _power_mode)
+	cfg.set_value("room", "powers", _power_mode != "off")
 	cfg.set_value("room", "weapon_mode", _weapon_mode)
 	cfg.set_value("room", "play_mode", _play_mode)
 	cfg.set_value("room", "win_mode", _win_mode)
@@ -1907,8 +2136,12 @@ func _room_matches_filters(room: Dictionary) -> bool:
 	if not f_fmt.is_empty() and not (int(room.get("team_size", NetworkManager.TEAM_SIZE_MAX)) in f_fmt):
 		return false
 	var f_pow: Array = _room_filters.get("power", [])
-	if not f_pow.is_empty() and not (("on" if bool(room.get("powers", true)) else "off") in f_pow):
-		return false
+	if not f_pow.is_empty():
+		var r_pm := str(room.get("power_mode", ""))
+		var r_pow_key := "unlimited" if r_pm == "unlimited" \
+			else ("on" if (r_pm == "normal" or (r_pm.is_empty() and bool(room.get("powers", true)))) else "off")
+		if not (r_pow_key in f_pow):
+			return false
 	var f_pw: Array = _room_filters.get("pw", [])
 	if not f_pw.is_empty() and not (("pw" if bool(room.get("has_password", false)) else "nopw") in f_pw):
 		return false
@@ -1948,6 +2181,7 @@ func _filter_options(key: String) -> Array:
 				out.append([n, tr("%d kart") % n])
 		"power":
 			out.append(["on", tr("ÖZEL GÜÇ AÇIK")])
+			out.append(["unlimited", tr("SINIRSIZ GÜÇ")])
 			out.append(["off", tr("ÖZEL GÜÇ KAPALI")])
 		"pw":
 			out.append(["pw", tr("ŞİFRELİ")])
@@ -2108,7 +2342,8 @@ func _on_host_pressed() -> void:
 	_save_room_prefs(map_id, size)
 	_set_busy(true)
 	_set_status("Sunucu oluşturuluyor...", "busy")
-	NetworkManager.create_server(player_name, r_name, _password_input.text, {"map": map_id, "team_size": size, "powers": _powers_pref, "weapon_mode": _weapon_mode,
+	NetworkManager.create_server(player_name, r_name, _password_input.text, {"map": map_id, "team_size": size,
+		"powers": _power_mode != "off", "power_mode": _power_mode, "weapon_mode": _weapon_mode,
 		"play_mode": _play_mode, "win_mode": _win_mode, "match_minutes": _match_minutes, "card_count": _card_count})
 
 

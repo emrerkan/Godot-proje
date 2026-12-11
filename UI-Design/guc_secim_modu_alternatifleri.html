@@ -1,0 +1,1707 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sınırsız Güç Modu — UI Tasarım Alternatifleri (Sis &amp; Cam)</title>
+<style>
+  :root {
+    --bg: #0b0d0f;
+    --surface: rgba(15, 18, 20, 0.78);
+    --surface-2: rgba(28, 32, 36, 0.74);
+    --surface-3: rgba(43, 48, 54, 0.82);
+    --border: rgba(255, 255, 255, 0.16);
+    --border-strong: rgba(255, 255, 255, 0.34);
+    --frame: rgba(255, 255, 255, 0.85);
+    --text: #f5f7fa;
+    --text-dim: #9aa6b2;
+    --accent: #ffad40;
+    --accent-bg: rgba(255, 173, 64, 0.14);
+    --signal: #73f2ad;
+    --danger: #ff5747;
+    --font-ui: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Code", "Consolas", "JetBrains Mono", monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #050607;
+    color: var(--text);
+    font-family: var(--font-ui);
+  }
+
+  /* ── TOP PROTOTYPE SWITCHER BAR ── */
+  .proto-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 54px;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 18px;
+    background: rgba(10, 12, 15, 0.94);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(14px);
+  }
+
+  .proto-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .proto-brand .dot {
+    width: 8px;
+    height: 8px;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    transform: rotate(45deg);
+  }
+  .proto-brand h1 {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+  .proto-brand span {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.04em;
+  }
+
+  .proto-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .proto-tab {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 7px 13px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  }
+  .proto-tab:hover {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text);
+  }
+  .proto-tab.active {
+    background: var(--accent-bg);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: inset 0 0 12px rgba(255, 173, 64, 0.18);
+  }
+
+  .proto-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ctrl-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 10px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.15s ease;
+  }
+  .ctrl-btn:hover {
+    border-color: var(--border-strong);
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .ctrl-btn.primary {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(255, 173, 64, 0.1);
+  }
+  .ctrl-btn.active-speed {
+    border-color: var(--signal);
+    color: var(--signal);
+    background: rgba(115, 242, 173, 0.1);
+  }
+
+  /* ── GAME VIEWPORT ── */
+  .game-stage {
+    position: fixed;
+    top: 54px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background:
+      radial-gradient(circle at 38% 35%, rgba(255, 145, 50, 0.08), transparent 45%),
+      radial-gradient(circle at 68% 48%, rgba(65, 195, 255, 0.06), transparent 40%),
+      url("18_OyunIci_HUD_Catisma_Gorunumu.png") center center / cover no-repeat,
+      #06080a;
+    overflow: hidden;
+  }
+
+  .game-stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.45) 100%);
+    pointer-events: none;
+  }
+
+  /* Dim backdrop when centered modal/wheel is open */
+  .stage-dim {
+    position: absolute;
+    inset: 0;
+    background: rgba(4, 6, 8, 0.42);
+    backdrop-filter: blur(2px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+    z-index: 10;
+  }
+  .stage-dim.visible {
+    opacity: 1;
+  }
+
+  /* ── DESIGN INFO PILL (TOP RIGHT UNDER BAR) ── */
+  .design-note {
+    position: absolute;
+    top: 16px;
+    right: 20px;
+    z-index: 60;
+    max-width: 340px;
+    background: rgba(11, 14, 17, 0.84);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    backdrop-filter: blur(10px);
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-dim);
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  }
+  .design-note strong {
+    display: block;
+    color: var(--accent);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .design-note .pros {
+    margin-top: 6px;
+    color: var(--signal);
+    font-size: 11px;
+  }
+
+  /* ── TOP CENTER BANNER (EXISTING GAME STYLE) ── */
+  .hud-banner {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    z-index: 70;
+    padding: 9px 22px;
+    background: rgba(11, 14, 17, 0.86);
+    border: 1px solid var(--signal);
+    box-shadow: 0 0 24px rgba(115, 242, 173, 0.2);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    backdrop-filter: blur(10px);
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.22s ease;
+    clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+  }
+  .hud-banner.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* ── PERSISTENT BOTTOM-LEFT HUD (SIMULATED GAME HUD + NEW [B] WIDGET) ── */
+  .hud-bottom-left {
+    position: absolute;
+    left: 22px;
+    bottom: 20px;
+    z-index: 50;
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+  }
+
+  /* Player Card (matches screenshot) */
+  .player-card {
+    position: relative;
+    width: 245px;
+    padding: 12px 15px 10px;
+    background: rgba(11, 13, 16, 0.84);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+  }
+  .brackets::before, .brackets::after,
+  .brackets-inner::before, .brackets-inner::after {
+    content: "";
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-color: var(--frame);
+    border-style: solid;
+    pointer-events: none;
+  }
+  .brackets::before { top: -2px; left: -2px; border-width: 2px 0 0 2px; }
+  .brackets::after  { top: -2px; right: -2px; border-width: 2px 2px 0 0; }
+  .brackets-inner::before { bottom: -2px; left: -2px; border-width: 0 0 2px 2px; }
+  .brackets-inner::after  { bottom: -2px; right: -2px; border-width: 0 2px 2px 0; }
+
+  .pc-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    margin-bottom: 8px;
+  }
+  .pc-role { color: #54a8ff; font-weight: 700; }
+  .pc-team { color: var(--text-dim); }
+  .pc-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .pc-stat-label { font-size: 9px; letter-spacing: 0.16em; color: var(--text-dim); }
+  .pc-stat-val { font-family: var(--font-mono); font-size: 22px; font-weight: 700; }
+  .pc-stat-val small { font-size: 11px; color: var(--text-dim); font-weight: 400; }
+  .pc-bars {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .pc-bar { height: 4px; background: rgba(255,255,255,0.12); overflow: hidden; }
+  .pc-bar.hp div { width: 100%; height: 100%; background: var(--signal); }
+  .pc-bar.ammo div { width: 85%; height: 100%; background: var(--accent); }
+
+  /* Active Power Slot [Q] (Octagonal, matches screenshot) */
+  .power-slot {
+    position: relative;
+    width: 116px;
+    height: 116px;
+    background: rgba(11, 14, 17, 0.86);
+    border: 1.5px solid var(--slot-color, rgba(255, 255, 255, 0.2));
+    box-shadow: 0 0 20px color-mix(in srgb, var(--slot-color, transparent) 28%, transparent);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px), 0 16px);
+  }
+  .power-slot:hover {
+    filter: brightness(1.15);
+  }
+  .power-slot-top {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--text-dim);
+    padding: 0 6px;
+  }
+  .key-cap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.35);
+    background: rgba(255,255,255,0.08);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .power-slot-glyph {
+    font-size: 34px;
+    line-height: 1;
+    color: var(--slot-color, var(--text-dim));
+    text-shadow: 0 0 14px color-mix(in srgb, var(--slot-color, transparent) 55%, transparent);
+  }
+  .power-slot-name {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--slot-color, var(--text-dim));
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  /* NEW MODE PERSISTENT [B] CHIP NEXT TO POWER SLOT */
+  .mode-b-chip {
+    position: relative;
+    min-width: 190px;
+    padding: 10px 14px 12px;
+    background: rgba(11, 14, 17, 0.86);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  }
+  .mode-b-chip:hover {
+    border-color: var(--accent);
+    background: rgba(20, 24, 28, 0.92);
+  }
+  .mode-b-chip.ready {
+    border-color: rgba(115, 242, 173, 0.55);
+    box-shadow: 0 0 18px rgba(115, 242, 173, 0.12);
+  }
+  .mode-b-chip.cooling {
+    border-color: rgba(255, 173, 64, 0.55);
+  }
+  .mode-b-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .mode-b-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .mode-b-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--accent);
+    background: rgba(255, 173, 64, 0.16);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+  }
+  .mode-b-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--text);
+  }
+  .mode-b-sub {
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-top: 2px;
+    font-family: var(--font-mono);
+  }
+  .mode-b-status {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .mode-b-chip.ready .mode-b-status { color: var(--signal); }
+  .mode-b-chip.cooling .mode-b-status { color: var(--accent); }
+  .mode-b-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .mode-b-bar-fill {
+    height: 100%;
+    width: 100%;
+    background: var(--signal);
+    transition: width 0.08s linear;
+  }
+  .mode-b-chip.cooling .mode-b-bar-fill {
+    background: var(--accent);
+  }
+
+  /* ── SHARED MENU CONTAINER VISIBILITY ── */
+  .alt-view {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  .alt-view.open {
+    pointer-events: auto;
+    opacity: 1;
+  }
+
+  /* =====================================================================
+     ALTERNATİF 1: TAKTİK ÇEMBER (RADIAL WHEEL)
+     ===================================================================== */
+  #alt-1 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .wheel-wrap {
+    position: relative;
+    width: 560px;
+    height: 560px;
+    transform: scale(0.92);
+    transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  #alt-1.open .wheel-wrap {
+    transform: scale(1);
+  }
+
+  .wheel-ring-bg {
+    position: absolute;
+    inset: 58px;
+    border-radius: 50%;
+    border: 1px dashed rgba(255, 255, 255, 0.14);
+    background: radial-gradient(circle, rgba(11,14,17,0.72) 32%, rgba(11,14,17,0.45) 68%, transparent 72%);
+    pointer-events: none;
+  }
+
+  .wheel-center {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 210px;
+    height: 210px;
+    border-radius: 50%;
+    background: rgba(11, 14, 17, 0.92);
+    border: 1.5px solid var(--border-strong);
+    backdrop-filter: blur(14px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 18px;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.65);
+  }
+  .wheel-center svg.cd-ring {
+    position: absolute;
+    inset: -4px;
+    width: calc(100% + 8px);
+    height: calc(100% + 8px);
+    transform: rotate(-90deg);
+    pointer-events: none;
+  }
+  .wheel-center .wc-glyph {
+    font-size: 36px;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+  .wheel-center .wc-name {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .wheel-center .wc-desc {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 5px;
+    line-height: 1.35;
+    min-height: 30px;
+  }
+  .wheel-center .wc-cd-pill {
+    margin-top: 8px;
+    padding: 3px 10px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    border: 1px solid rgba(255, 173, 64, 0.45);
+    background: rgba(255, 173, 64, 0.12);
+    color: var(--accent);
+    border-radius: 2px;
+  }
+  .wheel-center .wc-big-timer {
+    font-family: var(--font-mono);
+    font-size: 30px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.04em;
+  }
+
+  .wheel-node {
+    position: absolute;
+    width: 108px;
+    height: 92px;
+    transform: translate(-50%, -50%);
+    background: rgba(15, 18, 22, 0.86);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+  }
+  .wheel-node:hover:not(.locked) {
+    transform: translate(-50%, -50%) scale(1.1);
+    border-color: var(--pcolor);
+    background: rgba(22, 26, 32, 0.96);
+    box-shadow: 0 0 22px color-mix(in srgb, var(--pcolor) 40%, transparent);
+    z-index: 5;
+  }
+  .wheel-node.locked {
+    opacity: 0.42;
+    cursor: not-allowed;
+    filter: grayscale(0.45);
+  }
+  .wheel-node .wn-key {
+    position: absolute;
+    top: 5px;
+    left: 8px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+  .wheel-node .wn-cd {
+    position: absolute;
+    top: 5px;
+    right: 8px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--accent);
+  }
+  .wheel-node .wn-glyph {
+    font-size: 26px;
+    line-height: 1;
+    color: var(--pcolor);
+    margin-top: 6px;
+  }
+  .wheel-node .wn-name {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--text);
+    text-align: center;
+    padding: 0 4px;
+  }
+
+  /* =====================================================================
+     ALTERNATİF 2: ALT TAKTİK ŞERİT (BOTTOM-DOCKED ARSENAL BAR)
+     ===================================================================== */
+  #alt-2 {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 152px;
+  }
+  .dock-container {
+    width: min(1140px, calc(100vw - 40px));
+    transform: translateY(20px);
+    transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  #alt-2.open .dock-container {
+    transform: translateY(0);
+  }
+
+  .dock-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px;
+    margin-bottom: 6px;
+    background: rgba(11, 14, 17, 0.86);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%, 0 8px);
+  }
+  .dock-detail {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+  }
+  .dock-detail .dd-name {
+    font-weight: 700;
+    letter-spacing: 0.14em;
+  }
+  .dock-detail .dd-desc {
+    color: var(--text-dim);
+  }
+  .dock-status {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+
+  .dock-strip {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 7px;
+    padding: 10px;
+    background: rgba(11, 14, 17, 0.84);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+  }
+
+  .dock-card {
+    position: relative;
+    padding: 10px 6px 8px;
+    background: rgba(24, 28, 33, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  }
+  .dock-card:hover:not(.locked) {
+    transform: translateY(-6px);
+    border-color: var(--pcolor);
+    background: rgba(34, 40, 47, 0.95);
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--pcolor) 25%, transparent);
+  }
+  .dock-card.locked {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+  .dock-card .dc-top {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 4px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+  .dock-card .dc-key { color: var(--text-dim); }
+  .dock-card .dc-tier {
+    padding: 1px 4px;
+    font-size: 9px;
+    border-radius: 2px;
+    background: rgba(255, 173, 64, 0.14);
+    color: var(--accent);
+  }
+  .dock-card .dc-glyph {
+    font-size: 28px;
+    line-height: 1;
+    color: var(--pcolor);
+    margin: 4px 0;
+  }
+  .dock-card .dc-name {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .dock-card .dc-cdbar {
+    width: 82%;
+    height: 3px;
+    background: rgba(255,255,255,0.1);
+    margin-top: 2px;
+  }
+  .dock-card .dc-cdbar span {
+    display: block;
+    height: 100%;
+    background: var(--pcolor);
+  }
+
+  .dock-cd-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 10, 13, 0.68);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+  }
+  .dock-cd-overlay.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .dock-cd-overlay .dco-time {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+  }
+  .dock-cd-overlay .dco-sub {
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .dock-cd-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    background: rgba(255,255,255,0.08);
+  }
+  .dock-cd-progress div {
+    height: 100%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+  }
+
+  /* =====================================================================
+     ALTERNATİF 3: TAKTİK İKMAL PANELİ (CENTERED GLASS GRID)
+     ===================================================================== */
+  #alt-3 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .grid-modal {
+    position: relative;
+    width: min(920px, calc(100vw - 48px));
+    padding: 24px 26px 22px;
+    background: rgba(12, 15, 19, 0.88);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(16px);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+    transform: scale(0.96);
+    transition: transform 0.18s ease;
+  }
+  #alt-3.open .grid-modal {
+    transform: scale(1);
+  }
+
+  .gm-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    margin-bottom: 16px;
+  }
+  .gm-kicker {
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .gm-title {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .gm-status-box {
+    text-align: right;
+  }
+  .gm-status-label {
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .gm-status-val {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+
+  .gm-cooldown-strip {
+    height: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    margin: -16px 0 16px;
+    overflow: hidden;
+  }
+  .gm-cooldown-strip div {
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.08s linear;
+  }
+
+  .gm-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+
+  .gm-card {
+    position: relative;
+    padding: 14px 14px 12px;
+    background: rgba(24, 29, 35, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  }
+  .gm-card:hover:not(.locked) {
+    background: rgba(34, 41, 49, 0.92);
+    border-color: var(--pcolor);
+    box-shadow: inset 0 0 18px color-mix(in srgb, var(--pcolor) 16%, transparent);
+    transform: translateY(-2px);
+  }
+  .gm-card.locked {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+  .gm-icon-box {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    color: var(--pcolor);
+    background: rgba(10, 12, 15, 0.7);
+    border: 1px solid color-mix(in srgb, var(--pcolor) 45%, transparent);
+    clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+  }
+  .gm-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .gm-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .gm-name {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--text);
+  }
+  .gm-key {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    border: 1px solid rgba(255,255,255,0.2);
+    padding: 1px 5px;
+  }
+  .gm-desc {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 4px;
+    line-height: 1.35;
+    min-height: 30px;
+  }
+  .gm-cd-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .gm-cd-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .gm-cd-meter {
+    flex: 1;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .gm-cd-meter span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+  }
+  .gm-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .gm-foot kbd {
+    font-family: var(--font-mono);
+    padding: 2px 6px;
+    border: 1px solid rgba(255,255,255,0.25);
+    color: var(--text);
+    background: rgba(255,255,255,0.06);
+  }
+
+  /* =====================================================================
+     ALTERNATİF 4: SOL KENAR KOMUTA ÇEKMECESİ (LEFT TACTICAL DRAWER)
+     ===================================================================== */
+  #alt-4 {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 20px 0 0 22px;
+  }
+  .drawer-panel {
+    position: relative;
+    width: 345px;
+    background: rgba(11, 14, 17, 0.88);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+    padding: 16px;
+    transform: translateX(-30px);
+    transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+    box-shadow: 12px 12px 42px rgba(0, 0, 0, 0.65);
+  }
+  #alt-4.open .drawer-panel {
+    transform: translateX(0);
+  }
+
+  .dr-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    margin-bottom: 10px;
+  }
+  .dr-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+  }
+  .dr-sub {
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+  .dr-timer {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+  }
+
+  .dr-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .dr-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 22px 30px 1fr 54px;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: rgba(24, 29, 35, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    cursor: pointer;
+    transition: all 0.14s ease;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  }
+  .dr-row:hover:not(.locked) {
+    background: rgba(36, 43, 52, 0.94);
+    border-color: var(--pcolor);
+    transform: translateX(4px);
+  }
+  .dr-row.locked {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+  .dr-key {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    text-align: center;
+  }
+  .dr-glyph {
+    font-size: 20px;
+    text-align: center;
+    color: var(--pcolor);
+  }
+  .dr-info {
+    min-width: 0;
+  }
+  .dr-name {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--text);
+  }
+  .dr-desc {
+    font-size: 10px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dr-cd {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .dr-cd-bar {
+    height: 2px;
+    background: rgba(255,255,255,0.12);
+    margin-top: 3px;
+  }
+  .dr-cd-bar span {
+    display: block;
+    height: 100%;
+    background: var(--pcolor);
+    margin-left: auto;
+  }
+
+  /* ── HINT WHEN MENU CLOSED ── */
+  .closed-hint {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 40;
+    padding: 8px 16px;
+    background: rgba(11, 14, 17, 0.78);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-dim);
+    letter-spacing: 0.08em;
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .closed-hint.hidden { opacity: 0; }
+  .closed-hint kbd {
+    font-family: var(--font-mono);
+    color: var(--accent);
+    border: 1px solid rgba(255, 173, 64, 0.5);
+    padding: 1px 6px;
+    margin: 0 3px;
+  }
+</style>
+</head>
+<body>
+
+<!-- TOP PROTOTYPE SWITCHER -->
+<header class="proto-bar">
+  <div class="proto-brand">
+    <div class="dot"></div>
+    <div>
+      <h1>Sınırsız Güç Modu · UI Alternatifleri</h1>
+      <span>"Sis &amp; Cam" HUD Dili · B ile aç, 1–9 veya tıkla seç, Q ile kullan</span>
+    </div>
+  </div>
+
+  <nav class="proto-tabs" id="protoTabs">
+    <button class="proto-tab active" data-alt="1">1 · Taktik Çember</button>
+    <button class="proto-tab" data-alt="2">2 · Alt Taktik Şerit</button>
+    <button class="proto-tab" data-alt="3">3 · Taktik İkmal Paneli</button>
+    <button class="proto-tab" data-alt="4">4 · Sol Komuta Çekmecesi</button>
+  </nav>
+
+  <div class="proto-controls">
+    <button class="ctrl-btn primary" id="btnToggleMenu">[B] Menü Aç/Kapat</button>
+    <button class="ctrl-btn" id="btnSpeed">Hız: 1x</button>
+    <button class="ctrl-btn" id="btnResetCd">Süreyi Sıfırla</button>
+  </div>
+</header>
+
+<!-- GAME STAGE -->
+<main class="game-stage">
+  <div class="stage-dim" id="stageDim"></div>
+
+  <!-- Design Note -->
+  <aside class="design-note" id="designNote"></aside>
+
+  <!-- Top Center Game Banner -->
+  <div class="hud-banner" id="hudBanner"></div>
+
+  <!-- ALTERNATİF 1: TAKTİK ÇEMBER (RADIAL WHEEL) -->
+  <section class="alt-view open" id="alt-1">
+    <div class="wheel-wrap" id="wheelWrap">
+      <div class="wheel-ring-bg"></div>
+      <div class="wheel-center" id="wheelCenter"></div>
+    </div>
+  </section>
+
+  <!-- ALTERNATİF 2: ALT TAKTİK ŞERİT (BOTTOM DOCK) -->
+  <section class="alt-view" id="alt-2">
+    <div class="dock-container">
+      <div class="dock-header">
+        <div class="dock-detail" id="dockDetail">
+          <span class="dd-name" style="color:var(--accent)">GÜÇ SEÇİMİ</span>
+          <span class="dd-desc">Bir gücün üzerine gel veya 1–9 tuşuna bas.</span>
+        </div>
+        <div class="dock-status" id="dockStatus" style="color:var(--signal)">SEÇİME HAZIR</div>
+      </div>
+      <div class="dock-strip brackets" id="dockStrip">
+        <div class="brackets-inner"></div>
+        <div class="dock-cd-overlay" id="dockCdOverlay">
+          <div class="dco-time" id="dockCdTime">0.0 sn</div>
+          <div class="dco-sub" id="dockCdSub">SONRAKİ GÜÇ SEÇİMİ BEKLENİYOR</div>
+          <div class="dock-cd-progress"><div id="dockCdBar" style="width:0%"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ALTERNATİF 3: TAKTİK İKMAL PANELİ (CENTERED GRID) -->
+  <section class="alt-view" id="alt-3">
+    <div class="grid-modal brackets">
+      <div class="brackets-inner"></div>
+      <div class="gm-head">
+        <div>
+          <div class="gm-kicker">SINIRSIZ GÜÇ MODU · İKMAL</div>
+          <div class="gm-title">ÖZEL GÜÇ SEÇ</div>
+        </div>
+        <div class="gm-status-box">
+          <div class="gm-status-label" id="gmStatusLabel">SONRAKİ SEÇİM DURUMU</div>
+          <div class="gm-status-val" id="gmStatusVal" style="color:var(--signal)">HAZIR</div>
+        </div>
+      </div>
+      <div class="gm-cooldown-strip"><div id="gmCdBar" style="width:0%"></div></div>
+      <div class="gm-grid" id="gmGrid"></div>
+      <div class="gm-foot">
+        <span>Her güç, alındıktan sonra kendi bekleme süresi boyunca yeni seçimi kilitler.</span>
+        <span><kbd>1</kbd>–<kbd>9</kbd> Hızlı Seç &nbsp;·&nbsp; <kbd>B</kbd> / <kbd>ESC</kbd> Kapat</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ALTERNATİF 4: SOL KENAR KOMUTA ÇEKMECESİ (LEFT DRAWER) -->
+  <section class="alt-view" id="alt-4">
+    <div class="drawer-panel brackets">
+      <div class="brackets-inner"></div>
+      <div class="dr-head">
+        <div>
+          <div class="dr-title">GÜÇ İKMALİ</div>
+          <div class="dr-sub">Kısa süreden uzun süreye sıralı</div>
+        </div>
+        <div class="dr-timer" id="drTimer" style="color:var(--signal)">HAZIR</div>
+      </div>
+      <div class="dr-list" id="drList"></div>
+    </div>
+  </section>
+
+  <!-- CLOSED HINT -->
+  <div class="closed-hint hidden" id="closedHint">
+    Menüyü açmak için <kbd>B</kbd> tuşuna bas · Aktif gücü kullanmak için <kbd>Q</kbd>
+  </div>
+
+  <!-- PERSISTENT BOTTOM-LEFT HUD -->
+  <div class="hud-bottom-left">
+    <!-- Player Card -->
+    <div class="player-card brackets">
+      <div class="brackets-inner"></div>
+      <div class="pc-top">
+        <span class="pc-role">VISIONER</span>
+        <span class="pc-team">● MAVİ TAKIM</span>
+      </div>
+      <div class="pc-stats">
+        <div>
+          <div class="pc-stat-label">CAN</div>
+          <div class="pc-stat-val">105<small>/105</small></div>
+        </div>
+        <div>
+          <div class="pc-stat-label">MERMİ</div>
+          <div class="pc-stat-val">28<small>/28</small></div>
+        </div>
+      </div>
+      <div class="pc-bars">
+        <div class="pc-bar hp"><div></div></div>
+        <div class="pc-bar ammo"><div></div></div>
+      </div>
+    </div>
+
+    <!-- Active Power Slot [Q] -->
+    <div class="power-slot" id="hudPowerSlot" title="Kullanmak için tıkla veya Q'ya bas">
+      <div class="power-slot-top">
+        <span>GÜÇ</span>
+        <span class="key-cap">Q</span>
+      </div>
+      <div class="power-slot-glyph" id="slotGlyph">—</div>
+      <div class="power-slot-name" id="slotName">BOŞ</div>
+    </div>
+
+    <!-- Persistent [B] Mode Cooldown / Ready Chip -->
+    <div class="mode-b-chip ready" id="modeBChip" title="Güç menüsünü aç/kapat (B)">
+      <div class="mode-b-row">
+        <div class="mode-b-left">
+          <span class="mode-b-key">B</span>
+          <div>
+            <div class="mode-b-title">GÜÇ SEÇ</div>
+            <div class="mode-b-sub" id="modeBSub">Sınırsız Mod</div>
+          </div>
+        </div>
+        <div class="mode-b-status" id="modeBStatus">HAZIR</div>
+      </div>
+      <div class="mode-b-bar"><div class="mode-b-bar-fill" id="modeBBar"></div></div>
+    </div>
+  </div>
+</main>
+
+<script>
+  // Oyunun PowerupManager.gd içindeki GERÇEK 9 aktif gücü + önerilen bekleme süreleri
+  const POWERS = [
+    { id: "TRAP_BREAKER", name: "TUZAK ÇÖZÜCÜ", glyph: "⊘", color: "#cceb5c", cooldown: 12, cat: "SAVUNMA",    desc: "Tuzaktayken kendini 3 sn'de kurtarır" },
+    { id: "SMOKE",        name: "SİS BOMBASI",  glyph: "≋", color: "#b8c7db", cooldown: 15, cat: "TAKTİK",     desc: "Fareye fırlat, görüşü kapatan sis bulutu" },
+    { id: "FLASH",        name: "FLAŞ BOMBASI", glyph: "✦", color: "#d9edff", cooldown: 16, cat: "TAKTİK",     desc: "Fareye fırlat, görenleri kör eder" },
+    { id: "BOMB",         name: "BOMBA",        glyph: "✸", color: "#ff6b38", cooldown: 18, cat: "SALDIRI",    desc: "Fareye fırlat, yüksek alan hasarı" },
+    { id: "TRAP",         name: "TUZAK",        glyph: "▽", color: "#a8987c", cooldown: 20, cat: "TAKTİK",     desc: "Yere bırak, basan düşmanı yakalar" },
+    { id: "HEAL",         name: "SAĞLIK",       glyph: "✚", color: "#59f280", cooldown: 22, cat: "DESTEK",     desc: "+45 can yeniler (Medic takımına da verir)" },
+    { id: "INTEL_SAT",    name: "UYDU",         glyph: "◈", color: "#4dd9ff", cooldown: 30, cat: "İSTİHBARAT", desc: "Tüm oyuncular + kart taşıyıcı haritada" },
+    { id: "INVIS",        name: "GÖRÜNMEZLİK",  glyph: "◐", color: "#b89eff", cooldown: 35, cat: "GİZLİLİK",   desc: "6 sn rakiplerden gizlenir, ateşle bozulur" },
+    { id: "SPECIAL_GUN",  name: "ÖZEL SİLAH",   glyph: "⊕", color: "#ff2e3b", cooldown: 45, cat: "AĞIR",       desc: "Tek atış · duvardan geçer · menzil sınırsız" }
+  ];
+
+  const MAX_CD = 45;
+
+  const ALT_NOTES = {
+    1: {
+      title: "Alternatif 1 · Taktik Çember (Radial Wheel)",
+      body: "B tuşuna basınca nişangah çevresinde dairesel açılır. Fare hareketi minimumdur, karanlık haritanın kenarları açık kalır. Ortadaki halka hem önizleme hem bekleme sayacı görevi görür.",
+      pros: "✓ Çatışma içi en hızlı refleks seçimi  ·  ✓ Sekizgen/pahlı HUD diliyle tam uyum"
+    },
+    2: {
+      title: "Alternatif 2 · Alt Taktik Şerit (Bottom Dock)",
+      body: "Ekranın alt kısmında, mevcut GÜÇ [Q] slotunun hemen üstünde tek satır olarak açılır. Haritanın orta ve üst kısmı tamamen görünür kalır. Bekleme süresinde şerit üzerinde tarama barı akar.",
+      pros: "✓ Harita görüşünü hiç kapatmaz  ·  ✓ B + (1–9) kas hafızası için ideal"
+    },
+    3: {
+      title: "Alternatif 3 · Taktik İkmal Paneli (3×3 Cam Grid)",
+      body: "Mevcut TAB Skor Tablosu ve ESC Menüsü ile birebir aynı 'Sis & Cam' köşe braketli kart dili. Her gücün bekleme süresi orantılı bar ile görselleştirilir; risk/ödül kıyası tek bakışta okunur.",
+      pros: "✓ En yüksek okunabilirlik  ·  ✓ Yeni oyuncular için açıklamalar çok net"
+    },
+    4: {
+      title: "Alternatif 4 · Sol Komuta Çekmecesi (Left Drawer)",
+      body: "Sol kenardan kayarak açılır; merkez ve sağ çatışma alanı açık kalır. Güçler en kısa bekleme süresinden (12 sn) en uzuna (45 sn) sıralıdır.",
+      pros: "✓ Süreye göre hızlı karar (ucuz/hızlı mı, ağır güç mü?)  ·  ✓ Ekranı bloke etmez"
+    }
+  };
+
+  // State
+  let currentAlt = 1;
+  let menuOpen = true;
+  let speedMult = 1;
+  let equippedPower = null;
+  let cooldownRemaining = 0;
+  let cooldownTotal = 0;
+  let lastPickedPower = null;
+  let hoveredPower = null;
+  let bannerTimer = null;
+
+  // DOM refs
+  const stageDim = document.getElementById("stageDim");
+  const designNote = document.getElementById("designNote");
+  const hudBanner = document.getElementById("hudBanner");
+  const closedHint = document.getElementById("closedHint");
+  const hudPowerSlot = document.getElementById("hudPowerSlot");
+  const slotGlyph = document.getElementById("slotGlyph");
+  const slotName = document.getElementById("slotName");
+  const modeBChip = document.getElementById("modeBChip");
+  const modeBSub = document.getElementById("modeBSub");
+  const modeBStatus = document.getElementById("modeBStatus");
+  const modeBBar = document.getElementById("modeBBar");
+
+  // ── BUILD ALL 4 VIEWS ──
+  function buildAlt1() {
+    const wrap = document.getElementById("wheelWrap");
+    const cx = 280, cy = 280, r = 212;
+    POWERS.forEach((p, i) => {
+      const angle = (-Math.PI / 2) + (i * 2 * Math.PI / POWERS.length);
+      const x = cx + Math.cos(angle) * r;
+      const y = cy + Math.sin(angle) * r;
+      const el = document.createElement("div");
+      el.className = "wheel-node";
+      el.dataset.idx = i;
+      el.style.left = x + "px";
+      el.style.top = y + "px";
+      el.style.setProperty("--pcolor", p.color);
+      el.innerHTML = `
+        <span class="wn-key">${i + 1}</span>
+        <span class="wn-cd">${p.cooldown}s</span>
+        <div class="wn-glyph">${p.glyph}</div>
+        <div class="wn-name">${p.name}</div>
+      `;
+      el.addEventListener("mouseenter", () => { hoveredPower = p; renderWheelCenter(); });
+      el.addEventListener("mouseleave", () => { hoveredPower = null; renderWheelCenter(); });
+      el.addEventListener("click", () => tryPickPower(i));
+      wrap.appendChild(el);
+    });
+    renderWheelCenter();
+  }
+
+  function renderWheelCenter() {
+    const c = document.getElementById("wheelCenter");
+    const circ = 2 * Math.PI * 102;
+    if (cooldownRemaining > 0) {
+      const ratio = cooldownRemaining / cooldownTotal;
+      const offset = circ * (1 - ratio);
+      c.innerHTML = `
+        <svg class="cd-ring" viewBox="0 0 218 218">
+          <circle cx="109" cy="109" r="102" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="4" />
+          <circle cx="109" cy="109" r="102" fill="none" stroke="#ffad40" stroke-width="4"
+            stroke-dasharray="${circ}" stroke-dashoffset="${offset}" stroke-linecap="butt" />
+        </svg>
+        <div style="font-size:10px;letter-spacing:0.16em;color:var(--text-dim);margin-bottom:4px;">YENİDEN DOLUM</div>
+        <div class="wc-big-timer">${cooldownRemaining.toFixed(1)}s</div>
+        <div class="wc-desc" style="min-height:auto;margin-top:6px;">
+          Son seçim: <span style="color:${lastPickedPower.color};font-weight:700">${lastPickedPower.name}</span>
+        </div>
+      `;
+    } else if (hoveredPower) {
+      c.innerHTML = `
+        <svg class="cd-ring" viewBox="0 0 218 218">
+          <circle cx="109" cy="109" r="102" fill="none" stroke="${hoveredPower.color}" stroke-opacity="0.65" stroke-width="3" />
+        </svg>
+        <div class="wc-glyph" style="color:${hoveredPower.color}">${hoveredPower.glyph}</div>
+        <div class="wc-name" style="color:${hoveredPower.color}">${hoveredPower.name}</div>
+        <div class="wc-desc">${hoveredPower.desc}</div>
+        <div class="wc-cd-pill">BEKLEME: ${hoveredPower.cooldown} sn</div>
+      `;
+    } else {
+      c.innerHTML = `
+        <svg class="cd-ring" viewBox="0 0 218 218">
+          <circle cx="109" cy="109" r="102" fill="none" stroke="rgba(115,242,173,0.45)" stroke-width="2" />
+        </svg>
+        <div style="font-size:10px;letter-spacing:0.18em;color:var(--signal);margin-bottom:6px;">SEÇİME HAZIR</div>
+        <div class="wc-name">GÜÇ ÇEMBERİ</div>
+        <div class="wc-desc">Bir güce tıkla veya <strong style="color:var(--text)">1–9</strong> tuşuna bas</div>
+        <div class="wc-cd-pill" style="border-color:rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:var(--text-dim)">[B] KAPAT</div>
+      `;
+    }
+  }
+
+  function buildAlt2() {
+    const strip = document.getElementById("dockStrip");
+    const overlay = document.getElementById("dockCdOverlay");
+    POWERS.forEach((p, i) => {
+      const card = document.createElement("div");
+      card.className = "dock-card";
+      card.dataset.idx = i;
+      card.style.setProperty("--pcolor", p.color);
+      card.innerHTML = `
+        <div class="dc-top">
+          <span class="dc-key">[${i + 1}]</span>
+          <span class="dc-tier">${p.cooldown}s</span>
+        </div>
+        <div class="dc-glyph">${p.glyph}</div>
+        <div class="dc-name">${p.name}</div>
+        <div class="dc-cdbar"><span style="width:${(p.cooldown / MAX_CD) * 100}%"></span></div>
+      `;
+      card.addEventListener("mouseenter", () => {
+        document.getElementById("dockDetail").innerHTML = `
+          <span style="color:${p.color};font-size:16px;">${p.glyph}</span>
+          <span class="dd-name" style="color:${p.color}">${p.name}</span>
+          <span class="dd-desc">${p.desc}</span>
+          <span style="font-family:var(--font-mono);color:var(--accent);font-size:11px;">· Bekleme: ${p.cooldown} sn</span>
+        `;
+      });
+      card.addEventListener("click", () => tryPickPower(i));
+      strip.insertBefore(card, overlay);
+    });
+  }
+
+  function buildAlt3() {
+    const grid = document.getElementById("gmGrid");
+    POWERS.forEach((p, i) => {
+      const card = document.createElement("div");
+      card.className = "gm-card";
+      card.dataset.idx = i;
+      card.style.setProperty("--pcolor", p.color);
+      card.innerHTML = `
+        <div class="gm-icon-box">${p.glyph}</div>
+        <div class="gm-body">
+          <div class="gm-card-top">
+            <span class="gm-name" style="color:${p.color}">${p.name}</span>
+            <span class="gm-key">${i + 1}</span>
+          </div>
+          <div class="gm-desc">${p.desc}</div>
+          <div class="gm-cd-row">
+            <span class="gm-cd-tag">⏱ ${p.cooldown} sn</span>
+            <div class="gm-cd-meter"><span style="width:${(p.cooldown / MAX_CD) * 100}%"></span></div>
+          </div>
+        </div>
+      `;
+      card.addEventListener("click", () => tryPickPower(i));
+      grid.appendChild(card);
+    });
+  }
+
+  function buildAlt4() {
+    const list = document.getElementById("drList");
+    POWERS.forEach((p, i) => {
+      const row = document.createElement("div");
+      row.className = "dr-row";
+      row.dataset.idx = i;
+      row.style.setProperty("--pcolor", p.color);
+      row.innerHTML = `
+        <div class="dr-key">${i + 1}</div>
+        <div class="dr-glyph">${p.glyph}</div>
+        <div class="dr-info">
+          <div class="dr-name">${p.name}</div>
+          <div class="dr-desc">${p.desc}</div>
+        </div>
+        <div class="dr-cd">
+          ${p.cooldown} sn
+          <div class="dr-cd-bar"><span style="width:${(p.cooldown / MAX_CD) * 100}%"></span></div>
+        </div>
+      `;
+      row.addEventListener("click", () => tryPickPower(i));
+      list.appendChild(row);
+    });
+  }
+
+  // ── INTERACTION ──
+  function tryPickPower(idx) {
+    const p = POWERS[idx];
+    if (!p) return;
+    if (cooldownRemaining > 0) {
+      showBanner(`YENİ SEÇİM İÇİN ${cooldownRemaining.toFixed(1)} SN BEKLE`, "#ff5747");
+      return;
+    }
+    equippedPower = p;
+    lastPickedPower = p;
+    cooldownTotal = p.cooldown;
+    cooldownRemaining = p.cooldown;
+    updateEquippedSlot();
+    showBanner(`${p.glyph} ${p.name} ALINDI · SONRAKİ SEÇİM ${p.cooldown} SN`, p.color);
+    // Keep menu closed briefly or let user see cooldown? Auto-close feels most authentic to a shooter!
+    setMenuOpen(false);
+    syncCooldownUI();
+  }
+
+  function useEquippedPower() {
+    if (!equippedPower) {
+      showBanner("SLOT BOŞ · [B] İLE GÜÇ SEÇ", "#9aa6b2");
+      return;
+    }
+    const p = equippedPower;
+    equippedPower = null;
+    updateEquippedSlot();
+    showBanner(`${p.glyph} ${p.name} KULLANILDI`, p.color);
+  }
+
+  function updateEquippedSlot() {
+    if (equippedPower) {
+      hudPowerSlot.style.setProperty("--slot-color", equippedPower.color);
+      slotGlyph.textContent = equippedPower.glyph;
+      slotName.textContent = equippedPower.name;
+    } else {
+      hudPowerSlot.style.setProperty("--slot-color", "rgba(255,255,255,0.22)");
+      slotGlyph.textContent = "—";
+      slotName.textContent = "BOŞ";
+    }
+  }
+
+  function showBanner(text, color) {
+    hudBanner.textContent = text;
+    hudBanner.style.borderColor = color;
+    hudBanner.style.color = color;
+    hudBanner.style.boxShadow = `0 0 24px ${color}33`;
+    hudBanner.classList.add("show");
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => hudBanner.classList.remove("show"), 2300);
+  }
+
+  function setAlt(num) {
+    currentAlt = num;
+    document.querySelectorAll(".proto-tab").forEach(btn => {
+      btn.classList.toggle("active", Number(btn.dataset.alt) === num);
+    });
+    const note = ALT_NOTES[num];
+    designNote.innerHTML = `<strong>${note.title}</strong>${note.body}<div class="pros">${note.pros}</div>`;
+    syncMenuVisibility();
+  }
+
+  function setMenuOpen(open) {
+    menuOpen = open;
+    syncMenuVisibility();
+  }
+
+  function syncMenuVisibility() {
+    document.querySelectorAll(".alt-view").forEach(v => v.classList.remove("open"));
+    if (menuOpen) {
+      document.getElementById(`alt-${currentAlt}`).classList.add("open");
+    }
+    // Only dim background strongly for centered alternatives (1 & 3)
+    stageDim.classList.toggle("visible", menuOpen && (currentAlt === 1 || currentAlt === 3));
+    closedHint.classList.toggle("hidden", menuOpen);
+  }
+
+  function syncCooldownUI() {
+    const locked = cooldownRemaining > 0;
+    const ratio = locked ? (cooldownRemaining / cooldownTotal) : 0;
+
+    // Lock states across all 4 menus
+    document.querySelectorAll(".wheel-node, .dock-card, .gm-card, .dr-row").forEach(el => {
+      el.classList.toggle("locked", locked);
+    });
+
+    // Persistent bottom-left [B] chip
+    modeBChip.classList.toggle("ready", !locked);
+    modeBChip.classList.toggle("cooling", locked);
+    if (locked) {
+      modeBStatus.textContent = `${cooldownRemaining.toFixed(1)}s`;
+      modeBSub.textContent = `${lastPickedPower.name}`;
+      modeBBar.style.width = `${(1 - ratio) * 100}%`;
+    } else {
+      modeBStatus.textContent = "HAZIR";
+      modeBSub.textContent = "Sınırsız Mod";
+      modeBBar.style.width = "100%";
+    }
+
+    // Alt 1 center
+    renderWheelCenter();
+
+    // Alt 2 dock
+    const dockStatus = document.getElementById("dockStatus");
+    const dockOverlay = document.getElementById("dockCdOverlay");
+    if (locked) {
+      dockStatus.textContent = `BEKLEME: ${cooldownRemaining.toFixed(1)} sn`;
+      dockStatus.style.color = "var(--accent)";
+      dockOverlay.classList.add("active");
+      document.getElementById("dockCdTime").textContent = `${cooldownRemaining.toFixed(1)} sn`;
+      document.getElementById("dockCdSub").textContent = `${lastPickedPower.name} BEKLEME SÜRESİ`;
+      document.getElementById("dockCdBar").style.width = `${ratio * 100}%`;
+    } else {
+      dockStatus.textContent = "SEÇİME HAZIR";
+      dockStatus.style.color = "var(--signal)";
+      dockOverlay.classList.remove("active");
+    }
+
+    // Alt 3 grid
+    const gmVal = document.getElementById("gmStatusVal");
+    const gmLabel = document.getElementById("gmStatusLabel");
+    const gmBar = document.getElementById("gmCdBar");
+    if (locked) {
+      gmLabel.textContent = `SON SEÇİM: ${lastPickedPower.name}`;
+      gmVal.textContent = `${cooldownRemaining.toFixed(1)} sn`;
+      gmVal.style.color = "var(--accent)";
+      gmBar.style.width = `${ratio * 100}%`;
+    } else {
+      gmLabel.textContent = "SONRAKİ SEÇİM DURUMU";
+      gmVal.textContent = "SEÇİME HAZIR";
+      gmVal.style.color = "var(--signal)";
+      gmBar.style.width = "0%";
+    }
+
+    // Alt 4 drawer
+    const drTimer = document.getElementById("drTimer");
+    if (locked) {
+      drTimer.textContent = `${cooldownRemaining.toFixed(1)}s`;
+      drTimer.style.color = "var(--accent)";
+      drTimer.style.borderColor = "rgba(255,173,64,0.5)";
+    } else {
+      drTimer.textContent = "HAZIR";
+      drTimer.style.color = "var(--signal)";
+      drTimer.style.borderColor = "rgba(115,242,173,0.45)";
+    }
+  }
+
+  // ── TICK LOOP ──
+  let lastTs = performance.now();
+  function tick(ts) {
+    const dt = (ts - lastTs) / 1000;
+    lastTs = ts;
+    if (cooldownRemaining > 0) {
+      cooldownRemaining = Math.max(0, cooldownRemaining - dt * speedMult);
+      if (cooldownRemaining === 0) {
+        showBanner("GÜÇ SEÇİMİ HAZIR · [B] TUŞUNA BAS", "#73f2ad");
+      }
+      syncCooldownUI();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // ── EVENTS ──
+  document.getElementById("protoTabs").addEventListener("click", (e) => {
+    const btn = e.target.closest(".proto-tab");
+    if (!btn) return;
+    setAlt(Number(btn.dataset.alt));
+    setMenuOpen(true);
+  });
+
+  document.getElementById("btnToggleMenu").addEventListener("click", () => setMenuOpen(!menuOpen));
+  modeBChip.addEventListener("click", () => setMenuOpen(!menuOpen));
+  hudPowerSlot.addEventListener("click", useEquippedPower);
+
+  document.getElementById("btnSpeed").addEventListener("click", (e) => {
+    speedMult = speedMult === 1 ? 4 : 1;
+    e.target.textContent = `Hız: ${speedMult}x`;
+    e.target.classList.toggle("active-speed", speedMult > 1);
+  });
+
+  document.getElementById("btnResetCd").addEventListener("click", () => {
+    cooldownRemaining = 0;
+    syncCooldownUI();
+    showBanner("BEKLEME SÜRESİ SIFIRLANDI", "#73f2ad");
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.repeat) return;
+    const key = e.key.toLowerCase();
+    if (key === "b") {
+      setMenuOpen(!menuOpen);
+    } else if (key === "escape" && menuOpen) {
+      setMenuOpen(false);
+    } else if (key === "q") {
+      useEquippedPower();
+    } else if (menuOpen && key >= "1" && key <= "9") {
+      tryPickPower(Number(key) - 1);
+    }
+  });
+
+  // Init
+  buildAlt1();
+  buildAlt2();
+  buildAlt3();
+  buildAlt4();
+  setAlt(1);
+  syncCooldownUI();
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>

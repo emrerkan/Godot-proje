@@ -21,8 +21,8 @@ var _cards_row: Control
 var _weapon_option: OptionButton   # SİLAH: normal / sadece bıçak (taslak)
 var _bot_diff_option: OptionButton # BOTLAR: kolay / orta / zor (taslak)
 const BOT_DIFF_NAMES := {"easy": "KOLAY", "medium": "ORTA", "hard": "ZOR"}
-var _powers_draft := true          # özel güç taslağı (bıçak taslağında anahtar kapalı görünse de korunur)
-var _powers_toggle: Button  # ÖZEL GÜÇ aç/kapa anahtarı (ToggleSwitch, taslak)
+var _power_mode_option: OptionButton  # ÖZEL GÜÇ: normal / sınırsız / kapalı (taslak)
+const POWER_MODE_NAMES := {"normal": "NORMAL", "unlimited": "SINIRSIZ (B)", "off": "KAPALI"}
 var _pw_status: Label
 var _pw_input: LineEdit
 var _pw_row: HBoxContainer
@@ -509,13 +509,13 @@ func _build_settings_panel() -> Control:
 	_bot_diff_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
 	box.add_child(_setting_row("BOTLAR", _bot_diff_option))
 
-	# Özel güç: aç/kapa anahtarı; açıklama tooltip'te (panel kısa kalsın)
-	_powers_toggle = TOGGLE_SWITCH.new()
-	_powers_toggle.tooltip_text = "Kapalıyken yerde güç çıkmaz, başlangıç güçleri verilmez"
-	_powers_toggle.toggled.connect(func(on: bool) -> void:
-		_powers_draft = on
-		_update_draft_ui())
-	box.add_child(_setting_row("ÖZEL GÜÇ", _powers_toggle))
+	# Özel güç: normal / sınırsız (B) / kapalı
+	_power_mode_option = OptionButton.new()
+	for pm: String in NetworkManager.POWER_MODES:
+		_power_mode_option.add_item(tr(POWER_MODE_NAMES[pm]))
+	_power_mode_option.tooltip_text = "Normal: yerde doğar · Sınırsız: B ile seç (bekleme süreli) · Kapalı: güç yok"
+	_power_mode_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
+	box.add_child(_setting_row("ÖZEL GÜÇ", _power_mode_option))
 
 	# Şifre: mevcut durum + (host) yeni şifre yaz VEYA kaldır işaretle
 	_pw_status = UITheme.label("", 22, UITheme.TEXT)
@@ -606,8 +606,7 @@ func _load_draft() -> void:
 	_size_option.select(NetworkManager.get_team_size() - NetworkManager.TEAM_SIZE_MIN)
 	_pw_input.text = ""
 	_pw_remove.set_pressed_no_signal(false)
-	_powers_draft = _current_powers()
-	_powers_toggle.set_pressed_no_signal(_powers_draft)
+	_power_mode_option.select(NetworkManager.POWER_MODES.find(NetworkManager.get_power_mode()))
 	_weapon_option.select(1 if NetworkManager.get_weapon_mode() == "knife" else 0)
 	_bot_diff_option.select(NetworkManager.BOT_DIFFICULTIES.find(NetworkManager.get_bot_difficulty()))
 	var is_host := NetworkManager.is_host()
@@ -615,7 +614,7 @@ func _load_draft() -> void:
 	_bot_diff_option.disabled = not is_host
 	_map_option.disabled = not is_host
 	_size_option.disabled = not is_host
-	_powers_toggle.disabled = not is_host
+	_power_mode_option.disabled = not is_host
 	_play_mode_option.select(1 if NetworkManager.is_deathmatch() else 0)
 	_play_mode_option.disabled = not is_host
 	_mode_option.select(1 if NetworkManager.get_win_mode() == "timed" else 0)
@@ -682,11 +681,11 @@ func _update_draft_ui() -> void:
 	var new_diff: String = NetworkManager.BOT_DIFFICULTIES[_bot_diff_option.selected]
 	if new_diff != NetworkManager.get_bot_difficulty():
 		changes.append(tr("botlar → %s") % tr(BOT_DIFF_NAMES[new_diff]))
-	# Özel güç her silah modunda seçilebilir (bıçakta özel silah doğmaz — PowerupManager)
-	_powers_toggle.set_pressed_no_signal(_powers_draft)
-	_powers_toggle.disabled = not NetworkManager.is_host()
-	if _powers_draft != _current_powers():
-		changes.append(tr("özel güç açık") if _powers_draft else tr("özel güç kapalı"))
+	# Özel güç her silah modunda seçilebilir (bıçakta özel silah doğmaz/seçilmez — PowerupManager)
+	_power_mode_option.disabled = not NetworkManager.is_host()
+	var new_pow: String = NetworkManager.POWER_MODES[_power_mode_option.selected]
+	if new_pow != NetworkManager.get_power_mode():
+		changes.append(tr("özel güç → %s") % tr(POWER_MODE_NAMES[new_pow]))
 	if not _pw_input.text.strip_edges().is_empty():
 		changes.append(tr("şifre değişecek") if has_pw else tr("şifre eklenecek"))
 	elif _pw_remove.button_pressed and has_pw:
@@ -730,8 +729,9 @@ func _on_save_settings() -> void:
 	var new_diff: String = NetworkManager.BOT_DIFFICULTIES[_bot_diff_option.selected]
 	if new_diff != NetworkManager.get_bot_difficulty():
 		NetworkManager.set_bot_difficulty(new_diff)
-	if _powers_draft != _current_powers():
-		NetworkManager.set_powers(_powers_draft)
+	var new_pow: String = NetworkManager.POWER_MODES[_power_mode_option.selected]
+	if new_pow != NetworkManager.get_power_mode():
+		NetworkManager.set_power_mode(new_pow)
 	var pw := _pw_input.text.strip_edges()
 	if not pw.is_empty():
 		NetworkManager.set_room_password(pw)
@@ -753,10 +753,13 @@ func _refresh_settings() -> void:
 	if _settings_summary == null:
 		return
 	var has_pw: bool = NetworkManager.room_settings.get("has_password", false)
+	var pow_mode := NetworkManager.get_power_mode()
+	var pow_tag := ("  ·  " + tr("SINIRSIZ GÜÇ")) if pow_mode == "unlimited" \
+		else (("  ·  " + tr("ÖZEL GÜÇ KAPALI")) if pow_mode == "off" else "")
 	_settings_summary.text = "%s  ·  %s%s%s%s" % [NetworkManager.get_format_text(), tr(String(NetworkManager.get_map_info()["name"])).to_upper(),
 		("  ·  " + tr("🔒 ŞİFRELİ")) if has_pw else "",
 		("  ·  " + tr("SADECE BIÇAK")) if NetworkManager.get_weapon_mode() == "knife" else "",
-		("  ·  " + tr("ÖZEL GÜÇ KAPALI")) if not _current_powers() else ""]
+		pow_tag]
 	var wm_sum := NetworkManager.get_win_mode()
 	if NetworkManager.is_deathmatch():
 		if wm_sum == "timed":

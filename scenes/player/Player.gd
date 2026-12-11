@@ -1325,8 +1325,9 @@ func _handle_local_input(delta: float) -> void:
 		shoot_just = _bot_trigger_pressed(delta)
 		_bot_fire_prev = _bot_fire
 	else:
-		shoot_held = Input.is_action_pressed("shoot")
-		shoot_just = Input.is_action_just_pressed("shoot")
+		var wheel_open: bool = preload("res://scenes/ui/PowerWheel.gd").is_open
+		shoot_held = not wheel_open and Input.is_action_pressed("shoot")
+		shoot_just = not wheel_open and Input.is_action_just_pressed("shoot")
 	var shoot_pressed: bool
 	if current_weapon and current_weapon.is_semi_auto:
 		shoot_pressed = shoot_just
@@ -1483,7 +1484,7 @@ func _handle_stab_input(delta: float) -> void:
 		pressed = _bot_stab_req
 		_bot_stab_req = false
 	else:
-		var typing := ChatBox.is_typing
+		var typing: bool = ChatBox.is_typing or preload("res://scenes/ui/PowerWheel.gd").is_open
 		var down := not typing and (Input.is_physical_key_pressed(STAB_KEY) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
 		pressed = down and not _stab_was_down
 		_stab_was_down = down

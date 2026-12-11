@@ -41,6 +41,19 @@ Sonuç `win/loss/draw/abandoned` (draw ve abandoned maç sayılır, galibiyet de
 (karakter başına en az 5 maç, eğilim için 25 maç). Kayıt: `GameManager._apply_end_game` (win/loss/draw) + `return_to_menu` (maç sürerken ayrılma → abandoned); `match_live` false (ısınma) ise kaydetmez.
 Test: `_set_save_path_for_tests(yol)`. UI: `scenes/ui/StatsPage.gd` (UpgradePage İSTATİSTİK sekmesi; üst şerit toplamlar, karakter başına öldürme/ölüm çubukları + K/D + MAÇ + KAZANMA, sağda ANALİZ).
 
+## Dinamik Görev Sistemi (Aşama 1 — Yerel)
+
+- **Veri & Motor:** `data/quests_default.json` (LiveOps uyumlu ağaçlar + bağımsız görevler: `daily`, `weekly`, `event`, `career`, `bot_training`) → `scenes/profile/QuestManager.gd` (`preload` edilen statik sınıf, autoload YOK; kayıt `user://quests.cfg`).
+  - **ÖNEMLİ:** Dışarıdan her zaman `QuestManager.load_quests()` çağır (`reload()` çağrısı GDScript'te `Script.reload(false)` ile çakışır!).
+  - **Sinyaller (`QuestManager.events()`):** `quests_changed()`, `claim_finished(quest_id, reset_key, ok, rewards, error_code)`.
+  - **Sözleşmeler:** `apply_match_events(events)` yalnız maç başında `active` olan görevleri ilerletir (`locked` aynı maçta ilerlemez, ön koşul dolunca `newly_unlocked` olur); `prereq_mode` `"all"` / `"any"`; UTC sıfırlama + süresi dolan tamamlanmış görevlerde 7 günlük ödül alma penceresi (`EXPIRED_CLAIM_WINDOW_SEC`); `request_claim()` idempotent (çift XP yok); `get_claim_all_eligible()` / `request_claim_all()` süreli boost (`has_timed_reward`) içerenleri dışarıda bırakır. Testlerde `_set_save_path_for_tests(path)` kullanılır.
+- **Maç İçi Toplayıcı:** `scenes/profile/MatchEventCollector.gd` (`preload`, statik): `begin_match(ctx)` → `record_event(type, meta)` (sıfır maç içi ağ/disk yükü) → normal maç sonunda `flush_to_quests()` (`GameManager._finalize_match_quests`), erken çıkışta `abandon()` tamponu siler; `mark_has_bots()` ile bot görüldüğünde `has_bots = true` kilitlenir; host migration için `get_migration_snapshot()` / `restore_migration_snapshot()`. Kancalar: `GameManager.gd` (`kill`, `card_pickup`, `card_extract_win`, `match_mvp`, `match_complete`) ve `PowerupManager.gd` (`powerup_use`, `ally_heal`).
+- **Arayüz:** `scenes/ui/QuestPage.gd` (`UpgradePage.gd` içinde 4. sekme `"GÖREVLER"`), `scenes/ui/QuestTreeCanvas.gd` (soldan sağa elmas DAG tuvali + `VE`/`VEYA` kapı etiketleri + yakınlaştırma/sığdırma; düğümde `"ÖDÜL ALINDI"` kullanılır, `CharacterSelect.gd` `"ALINDI"` çakışmaz), `scenes/ui/QuestRewardBadges.gd` (kural/ödül çipleri + kehribar bildirim rozeti), `scenes/ui/IconSet.gd` (`trophy`, `card`, `clock`, `bot`, `pvp`, `gift`, `star`, `boost`, `diamond` eklendi → `docs/SANAT_KITABI.md` §8.2).
+- **Giriş Noktaları & Maç Sonu:** `MainMenu.gd` / `MenuCards3D.gd` (`PROFİL` kehribar rozeti + kısayol şeridi `_open_quests_directly()`), `MatchEndOverlay.gd` (XP & Görev İlerlemesi yan yana kartları + `newly_unlocked` / `TAMAMLANDI` satır animasyonları).
+- **Otomatik Test:** `Godot.exe --headless --path . --script tools/test_quests.gd` (66 kontrol: bot/PvP izolasyonu, PvP olayları, DAG `locked`/`all`/`any`, `abandoned`, idempotent claim + `TÜMÜNÜ AL` boost koruması, canlı `TR↔EN` çeviri, UI örnekleme ve sinyal sızıntısı).
+
+---
+
 ## Ayarlar — `scenes/settings/GameSettings.gd` (class_name, statik, `preload`) + `scenes/ui/SettingsWindow.gd`
 `user://options.cfg` (oyuncu adı ayrı: user://settings.cfg). `DEFAULTS` / `PRESETS` (Düşük-Orta-Yüksek-Ultra). `apply_once` UITheme.apply'dan
 (ölçeklemeden sonra) → `apply_all`: pencere modu/çözünürlük (**sadece kayıtlı dosya varsa**, debug'da ortalama yok — editörün çok
