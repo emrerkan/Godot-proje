@@ -225,8 +225,11 @@ static func _call_rpc(fn_name: String, params: Dictionary = {}) -> Dictionary:
 static func sync_on_startup(display_name: String = "") -> void:
 	if is_disabled() or _syncing:
 		return
+	var clean_name := display_name.strip_edges()
+	if not clean_name.is_empty():
+		_last_display_name = clean_name
 	_syncing = true
-	var resp: Dictionary = await _call_rpc("rpc_get_player_bundle", {})
+	var resp: Dictionary = await _call_rpc("rpc_get_player_bundle", {"p_display_name": _last_display_name})
 	_syncing = false
 	if not bool(resp.get("ok", false)) or not (resp.get("data", null) is Dictionary):
 		events().synced.emit(false)
