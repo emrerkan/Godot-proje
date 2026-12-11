@@ -10,6 +10,7 @@
 extends VBoxContainer
 
 const QUESTS := preload("res://scenes/profile/QuestManager.gd")
+const BACKEND := preload("res://scenes/profile/BackendClient.gd")
 const BADGES := preload("res://scenes/ui/QuestRewardBadges.gd")
 const TREE_CANVAS := preload("res://scenes/ui/QuestTreeCanvas.gd")
 const ICONS := preload("res://scenes/ui/IconSet.gd")
@@ -1735,7 +1736,7 @@ func _on_claim_all_pressed() -> void:
 
 
 func _on_reconnect_pressed() -> void:
-	QUESTS.load_quests()
+	BACKEND.reconnect()
 	refresh()
 	if not QUESTS.is_online():
 		_deny_offline(_offline_retry_btn)

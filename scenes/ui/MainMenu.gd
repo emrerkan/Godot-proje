@@ -30,6 +30,7 @@ const TOGGLE_SWITCH := preload("res://scenes/ui/ToggleSwitch.gd")
 const ICONS := preload("res://scenes/ui/IconSet.gd")
 const WELCOME_BACK := preload("res://scenes/ui/WelcomeBack.gd")
 const QUESTS := preload("res://scenes/profile/QuestManager.gd")
+const BACKEND := preload("res://scenes/profile/BackendClient.gd")
 const QUEST_BADGES := preload("res://scenes/ui/QuestRewardBadges.gd")
 
 ## OYNA alt menüsü: [anahtar, metin, panel başlığı] — anahtar = _pages anahtarı
@@ -174,6 +175,10 @@ func _ready() -> void:
 	var qev := QUESTS.events()
 	if not qev.quests_changed.is_connected(_refresh_quest_badges):
 		qev.quests_changed.connect(_refresh_quest_badges)
+	var bev := BACKEND.events()
+	if not bev.synced.is_connected(_on_backend_synced):
+		bev.synced.connect(_on_backend_synced)
+	BACKEND.sync_on_startup(_name_input.text)
 	# Maçtan atılarak dönüldüyse (yükleme süresi aşımı) sebebi göster
 	if not GameManager.menu_notice.is_empty():
 		_set_status(tr(GameManager.menu_notice), "error")
@@ -197,6 +202,16 @@ func _exit_tree() -> void:
 	var qev := QUESTS.events()
 	if qev.quests_changed.is_connected(_refresh_quest_badges):
 		qev.quests_changed.disconnect(_refresh_quest_badges)
+	var bev := BACKEND.events()
+	if bev.synced.is_connected(_on_backend_synced):
+		bev.synced.disconnect(_on_backend_synced)
+
+
+func _on_backend_synced(_ok: bool) -> void:
+	_refresh_profile_summary()
+	_refresh_quest_badges()
+	if _profile_page != null and _profile_page.has_method("refresh"):
+		_profile_page.call("refresh")
 
 
 func _process(_delta: float) -> void:

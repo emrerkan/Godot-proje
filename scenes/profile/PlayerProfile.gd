@@ -47,6 +47,7 @@ static var powers := {}            # HESAP GENELİ güç ağaçları: ağaç →
 static var _loaded := false
 
 const POWER_TREES := preload("res://scenes/profile/PowerTrees.gd")
+const BACKEND := preload("res://scenes/profile/BackendClient.gd")
 
 
 # ─────────────────────────────────────────────
@@ -163,6 +164,7 @@ static func buy(character: String, stat: String) -> bool:
 	upgrades[character] = lv
 	xp -= cost
 	save()
+	BACKEND.buy_upgrade(character, stat)
 	return true
 
 
@@ -204,7 +206,63 @@ static func buy_power(tree: String, node_id: String) -> bool:
 	powers = POWER_TREES.sanitize(p)
 	xp -= cost
 	save()
+	BACKEND.buy_power(tree, node_id)
 	return true
+
+
+# ─────────────────────────────────────────────
+#  Supabase Senkronu (BackendClient çağırır)
+# ─────────────────────────────────────────────
+
+static func apply_remote_bundle(profile_raw: Variant, upgrades_raw: Variant, powers_raw: Variant) -> void:
+	_ensure_loaded()
+	if profile_raw is Dictionary and not (profile_raw as Dictionary).is_empty():
+		var p: Dictionary = profile_raw
+		xp = maxi(0, int(p.get("xp", xp)))
+		total_xp = maxi(xp, int(p.get("total_xp", total_xp)))
+
+	var next_upgrades := {}
+	for c in CHARACTERS:
+		next_upgrades[c] = sanitize({})
+	if upgrades_raw is Array:
+		for item: Variant in upgrades_raw:
+			if not (item is Dictionary):
+				continue
+			var d: Dictionary = item
+			var c := String(d.get("character_id", ""))
+			var s := String(d.get("stat_key", ""))
+			if CHARACTERS.has(c) and STATS.has(s):
+				next_upgrades[c][s] = clampi(int(d.get("level", 0)), 0, MAX_LEVEL)
+	upgrades = next_upgrades
+
+	var raw_p := {}
+	if powers_raw is Array:
+		for item: Variant in powers_raw:
+			if not (item is Dictionary):
+				continue
+			var d: Dictionary = item
+			var t := String(d.get("tree_id", ""))
+			var n := String(d.get("node_id", ""))
+			if t.is_empty() or n.is_empty():
+				continue
+			if not raw_p.has(t):
+				raw_p[t] = []
+			(raw_p[t] as Array).append(n)
+	powers = POWER_TREES.sanitize(raw_p)
+	save()
+
+
+static func sync_xp_from_server(server_xp: int, xp_delta: int = 0) -> void:
+	_ensure_loaded()
+	var clamped := maxi(0, server_xp)
+	var diff := clamped - xp
+	xp = clamped
+	if xp_delta > 0:
+		total_xp = maxi(total_xp, total_xp + maxi(0, xp_delta - maxi(0, diff)))
+	elif diff > 0:
+		total_xp += diff
+	total_xp = maxi(total_xp, xp)
+	save()
 
 
 ## Seviyelerden çarpanlar — Player.initialize ve CharacterSelect kullanır

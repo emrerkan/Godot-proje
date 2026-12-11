@@ -110,6 +110,14 @@ static func get_event_count() -> int:
 	return _events.size()
 
 
+static func get_events() -> Array:
+	return _events.duplicate(true)
+
+
+static func get_context() -> Dictionary:
+	return _ctx.duplicate(true)
+
+
 static func get_migration_snapshot() -> Dictionary:
 	return {
 		"match_id": _match_id,

@@ -96,6 +96,7 @@ const MATCH_STATS := preload("res://scenes/profile/MatchStats.gd")
 var _match_stats_recorded := false
 ## Görev olay toplayıcı: maç içi olayları biriktirir, yalnızca normal maç sonunda işler.
 const EVENT_COLLECTOR := preload("res://scenes/profile/MatchEventCollector.gd")
+const BACKEND := preload("res://scenes/profile/BackendClient.gd")
 var last_match_quest_deltas: Array[Dictionary] = []
 
 enum State { MENU, LOBBY, CHARACTER_SELECT, IN_GAME, ENDED }
@@ -1114,7 +1115,30 @@ func _finalize_match_quests(result_str: String, reason: String, is_mvp: bool) ->
 	if is_mvp:
 		EVENT_COLLECTOR.record_event("match_mvp", {})
 	EVENT_COLLECTOR.record_event("match_complete", {"result": result_str})
+	var ev_ctx := EVENT_COLLECTOR.get_context()
+	var ev_batch := EVENT_COLLECTOR.get_events()
+	var mid := EVENT_COLLECTOR.get_match_id()
 	last_match_quest_deltas = EVENT_COLLECTOR.flush_to_quests()
+	var st: Dictionary = player_stats.get(local_id, {})
+	var me: Dictionary = NetworkManager.players.get(local_id, {})
+	var character := String(me.get("character", ev_ctx.get("character", "")))
+	if not character.is_empty() and not mid.is_empty():
+		var extracted := 1 if (result_str == "win" and (reason == "card" or (not is_timed_match() and reason != "time")) and get_cards_held(local_id) > 0) else 0
+		BACKEND.report_match({
+			"match_id": mid,
+			"character_id": character,
+			"map_id": String(ev_ctx.get("map", "unknown")),
+			"mode": String(ev_ctx.get("mode", "cards")),
+			"result": result_str,
+			"kills": int(st.get("kills", 0)),
+			"deaths": int(st.get("deaths", 0)),
+			"is_mvp": is_mvp,
+			"has_bots": bool(ev_ctx.get("has_bots", false)),
+			"cards_extracted": extracted,
+			"duration_sec": maxi(0, int(NetworkManager.get_match_minutes() * 60 - maxf(0.0, match_time_left))) if is_timed_match() else 300,
+			"match_xp": match_xp,
+			"events": ev_batch,
+		})
 
 
 ## Yerel oyuncunun bu maçını MatchStats'a yazar (maç başına bir kez). Gerçek maç başlamadıysa (yükleme/ısınma),
@@ -1990,6 +2014,29 @@ func return_to_menu() -> void:
 	# Maç sürerken menüye dönen = terk (player_stats temizlenmeden önce kaydet; yüklemede atılan match_live false → kaydedilmez)
 	if state == State.IN_GAME:
 		_record_match_stats("abandoned")
+		if match_live and not is_benchmark and EVENT_COLLECTOR.is_active():
+			var ab_ctx := EVENT_COLLECTOR.get_context()
+			var ab_mid := EVENT_COLLECTOR.get_match_id()
+			var local_id := NetworkManager.get_local_id()
+			var st: Dictionary = player_stats.get(local_id, {})
+			var me: Dictionary = NetworkManager.players.get(local_id, {})
+			var character := String(me.get("character", ab_ctx.get("character", "")))
+			if not character.is_empty() and not ab_mid.is_empty():
+				BACKEND.report_match({
+					"match_id": ab_mid,
+					"character_id": character,
+					"map_id": String(ab_ctx.get("map", "unknown")),
+					"mode": String(ab_ctx.get("mode", "cards")),
+					"result": "abandoned",
+					"kills": int(st.get("kills", 0)),
+					"deaths": int(st.get("deaths", 0)),
+					"is_mvp": false,
+					"has_bots": bool(ab_ctx.get("has_bots", false)),
+					"cards_extracted": 0,
+					"duration_sec": 0,
+					"match_xp": 0,
+					"events": [],
+				})
 	EVENT_COLLECTOR.abandon()
 	last_match_quest_deltas.clear()
 	active_players.clear()

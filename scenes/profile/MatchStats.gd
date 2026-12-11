@@ -179,6 +179,42 @@ static func record_match(character: String, kills: int, deaths: int, result: Str
 	save()
 
 
+## Supabase `rpc_get_player_bundle` yanıtından istatistikleri ve son maçları günceller.
+static func apply_remote_bundle(stats_raw: Variant, recent_raw: Variant) -> void:
+	_ensure_loaded()
+	_reset()
+	if stats_raw is Array:
+		for item: Variant in stats_raw:
+			if not (item is Dictionary):
+				continue
+			var d: Dictionary = item
+			var c := String(d.get("character_id", ""))
+			if PROFILE.CHARACTERS.has(c):
+				_by_char[c] = _sanitize_counts(d)
+	if recent_raw is Array:
+		for item: Variant in recent_raw:
+			if not (item is Dictionary):
+				continue
+			var d: Dictionary = item
+			var mapped := {
+				"character": String(d.get("character_id", "")),
+				"kills": int(d.get("kills", 0)),
+				"deaths": int(d.get("deaths", 0)),
+				"result": String(d.get("result", "")),
+				"ts": Time.get_unix_time_from_datetime_string(String(d.get("played_at", ""))) if not String(d.get("played_at", "")).is_empty() else 0.0,
+			}
+			var m := _sanitize_match(mapped)
+			if not m.is_empty():
+				_recent.append(m)
+				var k := int(m["kills"])
+				var dt := int(m["deaths"])
+				if _best.is_empty() or k > int(_best["kills"]) or (k == int(_best["kills"]) and dt < int(_best["deaths"])):
+					_best = {"character": m["character"], "kills": k, "deaths": dt}
+			if _recent.size() >= RECENT_MAX:
+				break
+	save()
+
+
 # ─────────────────────────────────────────────
 #  Okuma
 # ─────────────────────────────────────────────

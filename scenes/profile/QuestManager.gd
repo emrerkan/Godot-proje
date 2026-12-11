@@ -9,6 +9,7 @@ extends RefCounted
 
 const PROFILE := preload("res://scenes/profile/PlayerProfile.gd")
 const LANG := preload("res://scenes/settings/Lang.gd")
+const BACKEND := preload("res://scenes/profile/BackendClient.gd")
 
 const DEFAULT_DATA_PATH := "res://data/quests_default.json"
 const DEFAULT_SAVE_PATH := "user://quests.cfg"
@@ -58,6 +59,13 @@ static func _set_now_for_tests(unix_sec: int) -> void:
 
 static func set_online_for_tests(v: bool) -> void:
 	_online = v
+
+
+static func set_online_state(v: bool) -> void:
+	if _online == v:
+		return
+	_online = v
+	events().quests_changed.emit()
 
 
 static func is_online() -> bool:
@@ -967,6 +975,7 @@ static func request_claim(quest_id: String, reset_key: String = "") -> bool:
 	var xp_reward := _xp_from_rewards(rewards)
 	if xp_reward > 0:
 		PROFILE.add_xp(xp_reward)
+	BACKEND.claim_quest(quest_id, rkey)
 	events().claim_finished.emit(quest_id, rkey, true, rewards, "")
 	events().quests_changed.emit()
 	return true
@@ -1001,6 +1010,74 @@ static func request_claim_all() -> Dictionary:
 	save()
 	if total_xp > 0:
 		PROFILE.add_xp(total_xp)
+	BACKEND.claim_all_quests()
 	events().claim_finished.emit("__all__", "", true, [{"type": "xp", "amount": total_xp}], "")
 	events().quests_changed.emit()
 	return {"claimed_count": claimed_count, "total_xp": total_xp}
+
+
+# ─────────────────────────────────────────────
+#  Supabase LiveOps Senkronu (BackendClient çağırır)
+# ─────────────────────────────────────────────
+
+static func apply_remote_bundle(raw_trees: Variant, raw_defs: Variant, raw_progress: Variant) -> void:
+	_ensure_loaded()
+	if raw_trees is Array and not (raw_trees as Array).is_empty():
+		_trees.clear()
+		_tree_order.clear()
+		var t_list: Array[Dictionary] = []
+		for item: Variant in (raw_trees as Array):
+			if item is Dictionary:
+				var td := _normalize_tree(item as Dictionary)
+				if not String(td["id"]).is_empty():
+					t_list.append(td)
+		t_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var sa := int(a["sort_order"])
+			var sb := int(b["sort_order"])
+			return sa < sb if sa != sb else String(a["id"]) < String(b["id"])
+		)
+		for td: Dictionary in t_list:
+			var tid := String(td["id"])
+			_trees[tid] = td
+			_tree_order.append(tid)
+
+	if raw_defs is Array and not (raw_defs as Array).is_empty():
+		_quests.clear()
+		_quest_order.clear()
+		var q_list: Array[Dictionary] = []
+		for item: Variant in (raw_defs as Array):
+			if item is Dictionary:
+				var qd := _normalize_quest(item as Dictionary)
+				if not String(qd["id"]).is_empty():
+					q_list.append(qd)
+		q_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var sa := int(a["sort_order"])
+			var sb := int(b["sort_order"])
+			return sa < sb if sa != sb else String(a["id"]) < String(b["id"])
+		)
+		for qd: Dictionary in q_list:
+			var qid := String(qd["id"])
+			_quests[qid] = qd
+			_quest_order.append(qid)
+
+	if raw_progress is Array:
+		_progress.clear()
+		for item: Variant in (raw_progress as Array):
+			if not (item is Dictionary):
+				continue
+			var d: Dictionary = item
+			var qid := String(d.get("quest_id", ""))
+			var rkey := String(d.get("reset_key", ""))
+			if qid.is_empty() or rkey.is_empty():
+				continue
+			_progress[_pkey(qid, rkey)] = {
+				"quest_id": qid,
+				"reset_key": rkey,
+				"current_value": maxi(0, int(d.get("current_value", 0))),
+				"status": String(d.get("status", "active")),
+				"completed_at": _parse_time_bound(d.get("completed_at", 0)),
+				"claimed_at": _parse_time_bound(d.get("claimed_at", 0)),
+			}
+
+	save()
+	events().quests_changed.emit()
