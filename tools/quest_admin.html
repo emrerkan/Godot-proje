@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TacticalDark — LiveOps Görev & Ağaç Editörü</title>
+<style>
+  :root {
+    --bg: #0b0e12;
+    --panel: #12171e;
+    --panel-2: #181f29;
+    --border: rgba(255, 255, 255, 0.12);
+    --border-hi: rgba(255, 255, 255, 0.28);
+    --text: #eef2f7;
+    --dim: #9aa7b8;
+    --accent: #ffad40;
+    --ok: #5cd685;
+    --danger: #ff5c4d;
+    --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Mono", "Consolas", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 14px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  button, input, select, textarea { font-family: inherit; font-size: 13.5px; color: var(--text); }
+  button { cursor: pointer; }
+
+  /* Topbar */
+  .topbar {
+    background: #0d1117;
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .dot { width: 10px; height: 10px; background: var(--accent); transform: rotate(45deg); }
+  .brand h1 { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; }
+  .brand span { color: var(--dim); font-size: 12px; font-family: var(--mono); }
+
+  .tabs { display: flex; gap: 8px; }
+  .tab-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    padding: 7px 14px;
+    border-radius: 4px;
+    color: var(--dim);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    font-size: 12px;
+  }
+  .tab-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(255, 173, 64, 0.1); }
+
+  .conn-bar { display: flex; align-items: center; gap: 8px; }
+  .status-pill {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--dim);
+  }
+  .status-pill.ok { border-color: var(--ok); color: var(--ok); background: rgba(92, 214, 133, 0.1); }
+  .status-pill.err { border-color: var(--danger); color: var(--danger); background: rgba(255, 92, 77, 0.1); }
+
+  .btn {
+    background: var(--panel-2);
+    border: 1px solid var(--border-hi);
+    padding: 7px 13px;
+    border-radius: 4px;
+    font-weight: 600;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .btn:hover { background: #222b38; border-color: #fff; }
+  .btn.primary { border-color: var(--accent); color: var(--accent); background: rgba(255, 173, 64, 0.12); }
+  .btn.primary:hover { background: rgba(255, 173, 64, 0.24); }
+  .btn.danger { border-color: rgba(255, 92, 77, 0.6); color: var(--danger); background: rgba(255, 92, 77, 0.08); }
+  .btn.danger:hover { background: rgba(255, 92, 77, 0.2); border-color: var(--danger); }
+  .btn.sm { padding: 4px 9px; font-size: 12px; }
+
+  /* Key Setup Banner */
+  .auth-panel {
+    background: rgba(255, 173, 64, 0.07);
+    border-bottom: 1px solid rgba(255, 173, 64, 0.35);
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .auth-panel.hidden { display: none; }
+  .auth-panel p { color: var(--text); font-size: 13px; max-width: 720px; line-height: 1.45; }
+  .auth-panel code { font-family: var(--mono); color: var(--accent); font-size: 12px; }
+  .auth-inputs { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .auth-inputs input {
+    width: 340px;
+    background: var(--bg);
+    border: 1px solid var(--border-hi);
+    padding: 7px 10px;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  /* Main Layout */
+  .main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    min-height: 0;
+  }
+  .sidebar {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 60px);
+  }
+  .side-head {
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .side-row { display: flex; gap: 6px; }
+  .input, select, textarea {
+    width: 100%;
+    background: #0b0e12;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 7px 10px;
+    outline: none;
+  }
+  .input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  .cat-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    color: var(--dim);
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .chip.active { border-color: var(--accent); color: var(--accent); background: rgba(255, 173, 64, 0.12); }
+
+  .item-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .list-item {
+    background: rgba(255,255,255,0.025);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 9px 11px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .list-item:hover { background: rgba(255,255,255,0.05); border-color: var(--border-hi); }
+  .list-item.selected { border-color: var(--accent); background: rgba(255, 173, 64, 0.09); }
+  .list-item.inactive { opacity: 0.52; }
+  .list-item .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .list-item .title { font-weight: 600; font-size: 13.5px; }
+  .list-item .meta { font-size: 11.5px; color: var(--dim); font-family: var(--mono); display: flex; gap: 8px; flex-wrap: wrap; }
+  .tag {
+    font-size: 10.5px;
+    font-family: var(--mono);
+    padding: 1px 6px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+  .tag.ok { border-color: rgba(92,214,133,0.45); color: var(--ok); }
+  .tag.off { border-color: rgba(255,92,77,0.45); color: var(--danger); }
+  .tag.amber { border-color: rgba(255,173,64,0.45); color: var(--accent); }
+
+  /* Editor Canvas */
+  .editor {
+    padding: 20px 26px 40px;
+    overflow-y: auto;
+    height: calc(100vh - 60px);
+  }
+  .editor-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .editor-head h2 { font-size: 18px; letter-spacing: 0.04em; }
+  .editor-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .card h3 {
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; color: var(--dim); font-weight: 600; }
+  .check-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+  .check-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #0b0e12;
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12.5px;
+  }
+  .check-pill input { width: auto; accent-color: var(--accent); }
+
+  .prereq-box {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 10px;
+    background: #0b0e12;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    min-height: 44px;
+  }
+
+  /* Rewards list */
+  .extra-reward-row {
+    display: grid;
+    grid-template-columns: 130px 1fr 110px 1fr 1fr 36px;
+    gap: 8px;
+    align-items: center;
+    margin-top: 8px;
+  }
+
+  /* DAG Preview */
+  .dag-wrap {
+    position: relative;
+    background: #080b0e;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    overflow: auto;
+    padding: 18px;
+    min-height: 220px;
+  }
+  .dag-stage { position: relative; min-height: 200px; }
+  .dag-svg { position: absolute; inset: 0; pointer-events: none; }
+  .dag-node {
+    position: absolute;
+    width: 175px;
+    padding: 8px 10px;
+    background: var(--panel-2);
+    border: 1px solid var(--border-hi);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: border-color 0.12s, transform 0.12s;
+  }
+  .dag-node:hover { border-color: #fff; transform: translateY(-1px); }
+  .dag-node.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .dag-node .dn-title { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dag-node .dn-meta { font-size: 11px; font-family: var(--mono); color: var(--dim); margin-top: 3px; }
+
+  pre.json-preview {
+    background: #07090c;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: #b8c7d9;
+    overflow-x: auto;
+    max-height: 220px;
+  }
+
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: #17202b;
+    border: 1px solid var(--accent);
+    color: var(--text);
+    padding: 10px 16px;
+    border-radius: 5px;
+    font-weight: 600;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    z-index: 999;
+  }
+  .toast.show { opacity: 1; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="dot"></div>
+    <h1>TacticalDark LiveOps</h1>
+    <span>qimqyeirrgxoalaodiht.supabase.co</span>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn active" id="tabQuests" onclick="switchTab('quests')">Görevler</button>
+    <button class="tab-btn" id="tabTrees" onclick="switchTab('trees')">Operasyon Ağaçları</button>
+  </div>
+  <div class="conn-bar">
+    <span class="status-pill" id="connStatus">BAĞLI DEĞİL</span>
+    <button class="btn sm" onclick="reloadAll()">Yenile</button>
+    <button class="btn sm" onclick="toggleAuthPanel()">API Anahtarı</button>
+  </div>
+</div>
+
+<div class="auth-panel" id="authPanel">
+  <p>
+    Supabase'e doğrudan görev/ağaç yazabilmek için <strong>Secret / service_role</strong> anahtarını bir kez girmen yeterli.
+    Anahtar yalnızca <strong>bu tarayıcının yerel hafızasında</strong> (<code>localStorage</code>) saklanır, hiçbir dosyaya yazılmaz.<br />
+    <em>Nerede bulurum?</em> Supabase Dashboard → <code>Project Settings</code> → <code>API Keys</code> → <code>Secret keys</code> (veya <code>service_role</code>).
+  </p>
+  <div class="auth-inputs">
+    <input type="password" id="serviceKeyInput" placeholder="sb_secret_... veya eyJ... (service_role)" />
+    <button class="btn primary" onclick="saveKeyAndConnect()">Bağlan</button>
+    <button class="btn danger sm" onclick="clearSavedKey()">Anahtarı Sil</button>
+  </div>
+</div>
+
+<!-- ═══════════════ TAB 1: QUESTS ═══════════════ -->
+<div class="main" id="viewQuests">
+  <aside class="sidebar">
+    <div class="side-head">
+      <div class="side-row">
+        <input class="input" id="questSearch" placeholder="Görev ara (başlık / id)..." oninput="renderQuestList()" />
+        <button class="btn primary" onclick="newQuest()">+ Yeni</button>
+      </div>
+      <div class="cat-chips" id="catFilters">
+        <button class="chip active" onclick="setCatFilter('all')">Tümü</button>
+        <button class="chip" onclick="setCatFilter('daily')">Günlük</button>
+        <button class="chip" onclick="setCatFilter('weekly')">Haftalık</button>
+        <button class="chip" onclick="setCatFilter('career')">Kariyer</button>
+        <button class="chip" onclick="setCatFilter('event')">Etkinlik</button>
+        <button class="chip" onclick="setCatFilter('bot_training')">Bot</button>
+      </div>
+    </div>
+    <div class="item-list" id="questList"></div>
+  </aside>
+
+  <section class="editor" id="questEditor">
+    <div class="editor-head">
+      <h2 id="qFormHeading">Görev Düzenle</h2>
+      <div class="editor-actions">
+        <button class="btn" onclick="duplicateQuest()">Kopyala</button>
+        <button class="btn danger" id="qDeleteBtn" onclick="deleteQuest()">Sil</button>
+        <button class="btn primary" onclick="saveQuest()">Supabase'e Kaydet</button>
+      </div>
+    </div>
+
+    <!-- 1. Temel Bilgiler -->
+    <div class="card">
+      <h3>1. Kimlik, Kategori ve Görünüm</h3>
+      <div class="grid-4">
+        <div class="field">
+          <label>Görev ID (benzersiz, boşluksuz)</label>
+          <input class="input" id="q_id" placeholder="orn: daily_knife_10" oninput="updateJsonPreview()" />
+        </div>
+        <div class="field">
+          <label>Kategori</label>
+          <select id="q_category" onchange="updateJsonPreview()">
+            <option value="daily">Günlük (daily)</option>
+            <option value="weekly">Haftalık (weekly)</option>
+            <option value="career">Kariyer (career)</option>
+            <option value="event">Etkinlik (event)</option>
+            <option value="bot_training">Bot Eğitimi (bot_training)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>İkon (IconSet.gd)</label>
+          <select id="q_icon" onchange="updateJsonPreview()">
+            <option value="damage">damage (Nişangah)</option>
+            <option value="knife">knife (Bıçak)</option>
+            <option value="weapon">weapon (Tüfek)</option>
+            <option value="card">card (Erişim Kartı)</option>
+            <option value="trophy">trophy (Kupa / MVP)</option>
+            <option value="bot">bot (Bot)</option>
+            <option value="heal">heal (Sağlık)</option>
+            <option value="sat">sat (Uydu)</option>
+            <option value="bomb">bomb (Bomba)</option>
+            <option value="star">star (Yıldız / Etkinlik)</option>
+            <option value="pvp">pvp (Çapraz Kılıç)</option>
+            <option value="boost">boost (Artırıcı)</option>
+            <option value="gift">gift (Ödül)</option>
+            <option value="clock">clock (Saat)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Sıralama (sort_order)</label>
+          <input class="input" type="number" id="q_sort" value="100" oninput="updateJsonPreview()" />
+        </div>
+      </div>
+      <div class="grid-3" style="margin-top:12px;">
+        <div class="field">
+          <label>Başlangıç Tarihi (opsiyonel, boş = hemen)</label>
+          <input class="input" type="datetime-local" id="q_starts" onchange="updateJsonPreview()" />
+        </div>
+        <div class="field">
+          <label>Bitiş Tarihi (opsiyonel, boş = süresiz)</label>
+          <input class="input" type="datetime-local" id="q_ends" onchange="updateJsonPreview()" />
+        </div>
+        <div class="field" style="justify-content:flex-end;">
+          <label class="check-pill">
+            <input type="checkbox" id="q_active" checked onchange="updateJsonPreview()" />
+            Aktif (Oyunculara Görünsün)
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Metinler TR / EN -->
+    <div class="card">
+      <h3>2. Başlık ve Açıklama (Türkçe / İngilizce)</h3>
+      <div class="grid-2">
+        <div class="field">
+          <label>Türkçe Başlık</label>
+          <input class="input" id="q_tr_title" placeholder="Örn: Sessiz Bıçak" oninput="updateJsonPreview()" />
+        </div>
+        <div class="field">
+          <label>İngilizce Başlık</label>
+          <input class="input" id="q_en_title" placeholder="Örn: Silent Blade" oninput="updateJsonPreview()" />
+        </div>
+        <div class="field">
+          <label>Türkçe Açıklama</label>
+          <input class="input" id="q_tr_desc" placeholder="Gerçek oyunculara karşı 50 bıçak öldürmesi yap" oninput="updateJsonPreview()" />
+        </div>
+        <div class="field">
+          <label>İngilizce Açıklama</label>
+          <input class="input" id="q_en_desc" placeholder="Get 50 knife eliminations against players" oninput="updateJsonPreview()" />
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Olay & Filtre Kuralları -->
+    <div class="card">
+      <h3>3. Görev Kuralı (Olay & Filtreler — JSON Otomatik Üretilir)</h3>
+      <div class="grid-4">
+        <div class="field">
+          <label>Olay Tipi (event_type)</label>
+          <select id="q_event" onchange="onEventTypeChange()">
+            <option value="kill">kill — Oyuncu Öldürme</option>
+            <option value="card_pickup">card_pickup — Erişim Kartı Alma</option>
+            <option value="card_extract_win">card_extract_win — Kartı Çıkışa Götürüp Kazan</option>
+            <option value="match_complete">match_complete — Maç Tamamlama / Kazanma</option>
+            <option value="match_mvp">match_mvp — Maç MVP Olma</option>
+            <option value="powerup_use">powerup_use — Özel Güç Kullanma</option>
+            <option value="ally_heal">ally_heal — Takım Arkadaşı İyileştirme</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Hedef Sayı (target_value)</label>
+          <input class="input" type="number" min="1" id="q_target" value="10" oninput="updateJsonPreview()" />
+        </div>
+        <div class="field">
+          <label>Oda / Bot Kuralı</label>
+          <select id="f_room_mode" onchange="onEventTypeChange()">
+            <option value="pvp">Sadece PvP (Botsuz Oda)</option>
+            <option value="bot">Bot Eğitimi (Botlu Oda)</option>
+            <option value="any">Farketmez</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Karakter Filtresi</label>
+          <select id="f_character" onchange="updateJsonPreview()">
+            <option value="">Herhangi Karakter</option>
+            <option value="Tank">Tank</option>
+            <option value="Visioner">Visioner</option>
+            <option value="Runner">Runner</option>
+            <option value="Sniper">Sniper</option>
+            <option value="Medic">Medic</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-4" style="margin-top:12px;">
+        <div class="field" id="wrap_weapon">
+          <label>Silah Türü</label>
+          <select id="f_weapon" onchange="updateJsonPreview()">
+            <option value="">Herhangi Silah</option>
+            <option value="knife">Bıçak (knife)</option>
+            <option value="gun">Ateşli Silah (gun)</option>
+            <option value="bomb">Bomba (bomb)</option>
+            <option value="trap">Tuzak (trap)</option>
+            <option value="special_gun">Özel Silah (special_gun)</option>
+          </select>
+        </div>
+        <div class="field" id="wrap_result">
+          <label>Maç Sonucu</label>
+          <select id="f_result" onchange="updateJsonPreview()">
+            <option value="">Herhangi (Bitir)</option>
+            <option value="win">Zafer (win)</option>
+            <option value="loss">Mağlubiyet (loss)</option>
+          </select>
+        </div>
+        <div class="field" id="wrap_bot_diff">
+          <label>Bot Zorluğu</label>
+          <select id="f_bot_diff" onchange="updateJsonPreview()">
+            <option value="">Herhangi Zorluk</option>
+            <option value="easy">Kolay (easy)</option>
+            <option value="medium">Orta (medium)</option>
+            <option value="hard">Zor (hard)</option>
+            <option value="med_hard">Orta veya Zor</option>
+          </select>
+        </div>
+        <div class="field" id="wrap_power">
+          <label>Özel Güç Türü</label>
+          <select id="f_power" onchange="updateJsonPreview()">
+            <option value="">Herhangi Güç</option>
+            <option value="bomb">Bomba (bomb)</option>
+            <option value="heal">Sağlık (heal)</option>
+            <option value="sat">Uydu (sat)</option>
+            <option value="flash">Flaş (flash)</option>
+            <option value="smoke">Sis (smoke)</option>
+            <option value="trap">Tuzak (trap)</option>
+            <option value="invis">Görünmezlik (invis)</option>
+            <option value="special_gun">Özel Silah (special_gun)</option>
+            <option value="trap_breaker">Tuzak Çözücü (trap_breaker)</option>
+          </select>
+        </div>
+        <div class="field" id="wrap_min_humans">
+          <label>Min. İnsan Oyuncu (0 = sınır yok)</label>
+          <input class="input" type="number" min="0" max="20" id="f_min_humans" value="0" oninput="updateJsonPreview()" />
+        </div>
+        <div class="field" id="wrap_card_count">
+          <label>Kart Sayısı Modu</label>
+          <select id="f_card_count" onchange="updateJsonPreview()">
+            <option value="">Herhangi (1-3)</option>
+            <option value="1">1 Kart</option>
+            <option value="2">2 Kart</option>
+            <option value="3">3 Kart</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="check-row" style="margin-top:10px;">
+        <label class="check-pill" id="wrap_was_carrier">
+          <input type="checkbox" id="f_was_carrier" onchange="updateJsonPreview()" />
+          Kartı bizzat taşıyarak (was_carrier)
+        </label>
+        <label class="check-pill" id="wrap_victim_card">
+          <input type="checkbox" id="f_victim_card" onchange="updateJsonPreview()" />
+          Kart taşıyan rakibi öldür (victim_had_card)
+        </label>
+        <label class="check-pill" id="wrap_backstab">
+          <input type="checkbox" id="f_backstab" onchange="updateJsonPreview()" />
+          Arkadan bıçaklama (is_backstab)
+        </label>
+      </div>
+    </div>
+
+    <!-- 4. Ağaç & Bağımlılık -->
+    <div class="card">
+      <h3>4. Bağımsız mı, Operasyon Ağacında mı?</h3>
+      <div class="grid-4">
+        <div class="field">
+          <label>Bağlı Ağaç (tree_id)</label>
+          <select id="q_tree" onchange="onTreeSelectionChange()"></select>
+        </div>
+        <div class="field" id="wrap_col">
+          <label>Sütun (ui_col: 0, 1, 2...)</label>
+          <input class="input" type="number" min="0" id="q_col" value="0" oninput="renderMiniTreePreview(); updateJsonPreview();" />
+        </div>
+        <div class="field" id="wrap_row">
+          <label>Satır (ui_row: 0, 1, 2...)</label>
+          <input class="input" type="number" min="0" id="q_row" value="1" oninput="renderMiniTreePreview(); updateJsonPreview();" />
+        </div>
+        <div class="field" id="wrap_pmode">
+          <label>Ön Koşul Mantığı</label>
+          <select id="q_pmode" onchange="updateJsonPreview()">
+            <option value="all">Tümü Tamamlanmalı (VE / AND)</option>
+            <option value="any">En Az Biri Yeterli (VEYA / OR)</option>
+          </select>
+        </div>
+      </div>
+      <div id="wrap_prereqs" style="margin-top:12px;">
+        <label style="font-size:12px; color:var(--dim); font-weight:600;">Ön Koşul Görevleri (boş bırakılırsa kök görev olur)</label>
+        <div class="prereq-box" id="prereqBox"></div>
+        <div class="dag-wrap" style="margin-top:12px;" id="miniDagWrap">
+          <div class="dag-stage" id="miniDagStage"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. Ödüller -->
+    <div class="card">
+      <h3>5. Ödüller</h3>
+      <div class="grid-3">
+        <div class="field">
+          <label>XP Ödülü</label>
+          <input class="input" type="number" min="0" step="50" id="r_xp" value="500" oninput="updateJsonPreview()" />
+        </div>
+        <div class="field" style="justify-content:flex-end;">
+          <button class="btn sm" type="button" onclick="addExtraReward()">+ Ek Ödül Ekle (Boost / Slot / Unvan)</button>
+        </div>
+      </div>
+      <div id="extraRewardsList"></div>
+    </div>
+
+    <!-- 6. JSON Önizleme -->
+    <details class="card">
+      <summary style="cursor:pointer; font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:var(--dim);">
+        Üretilen Veritabanı Kaydı (JSON Önizleme)
+      </summary>
+      <pre class="json-preview" id="jsonPreview" style="margin-top:10px;"></pre>
+    </details>
+  </section>
+</div>
+
+<!-- ═══════════════ TAB 2: TREES ═══════════════ -->
+<div class="main hidden" id="viewTrees">
+  <aside class="sidebar">
+    <div class="side-head">
+      <div class="side-row">
+        <strong style="flex:1; align-self:center; font-size:13px;">Operasyon Ağaçları</strong>
+        <button class="btn primary" onclick="newTree()">+ Yeni Ağaç</button>
+      </div>
+    </div>
+    <div class="item-list" id="treeList"></div>
+  </aside>
+
+  <section class="editor">
+    <div class="editor-head">
+      <h2 id="tFormHeading">Ağaç Düzenle</h2>
+      <div class="editor-actions">
+        <button class="btn danger" id="tDeleteBtn" onclick="deleteTree()">Sil</button>
+        <button class="btn primary" onclick="saveTree()">Supabase'e Kaydet</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Ağaç Bilgileri</h3>
+      <div class="grid-4">
+        <div class="field">
+          <label>Ağaç ID (benzersiz)</label>
+          <input class="input" id="t_id" placeholder="orn: sniper_mastery" />
+        </div>
+        <div class="field">
+          <label>Kategori</label>
+          <select id="t_category">
+            <option value="career">Kariyer (career)</option>
+            <option value="bot_training">Bot Eğitimi (bot_training)</option>
+            <option value="event">Etkinlik (event)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>İkon</label>
+          <select id="t_icon">
+            <option value="damage">damage</option>
+            <option value="card">card</option>
+            <option value="bot">bot</option>
+            <option value="star">star</option>
+            <option value="weapon">weapon</option>
+            <option value="knife">knife</option>
+            <option value="trophy">trophy</option>
+            <option value="sat">sat</option>
+            <option value="bomb">bomb</option>
+            <option value="heal">heal</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Kısa Etiket (sub_tag, opsiyonel)</label>
+          <input class="input" id="t_subtag" placeholder="Örn: PvP, SEZON, BOT" />
+        </div>
+      </div>
+      <div class="grid-2" style="margin-top:12px;">
+        <div class="field">
+          <label>Türkçe Ağaç Adı</label>
+          <input class="input" id="t_tr_name" placeholder="Örn: ÇATIŞMA" />
+        </div>
+        <div class="field">
+          <label>İngilizce Ağaç Adı</label>
+          <input class="input" id="t_en_name" placeholder="Örn: COMBAT OPS" />
+        </div>
+        <div class="field">
+          <label>Türkçe Açıklama</label>
+          <input class="input" id="t_tr_desc" />
+        </div>
+        <div class="field">
+          <label>İngilizce Açıklama</label>
+          <input class="input" id="t_en_desc" />
+        </div>
+      </div>
+      <div class="grid-3" style="margin-top:12px;">
+        <div class="field">
+          <label>Sıralama (sort_order)</label>
+          <input class="input" type="number" id="t_sort" value="100" />
+        </div>
+        <div class="field" style="justify-content:flex-end;">
+          <label class="check-pill">
+            <input type="checkbox" id="t_active" checked />
+            Aktif (Oyunda Görünsün)
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Ağaç Önizlemesi (Düğüme Tıklayarak Görevi Aç)</h3>
+      <div class="dag-wrap">
+        <div class="dag-stage" id="fullDagStage"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = "https://qimqyeirrgxoalaodiht.supabase.co";
+const LS_KEY = "td_liveops_service_key_v1";
+
+let serviceKey = localStorage.getItem(LS_KEY) || "";
+let trees = [];
+let quests = [];
+let catFilter = "all";
+let selectedQuestId = null;
+let selectedTreeId = null;
+let extraRewards = [];
+
+function toast(msg, isErr = false) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.borderColor = isErr ? "var(--danger)" : "var(--accent)";
+  el.classList.add("show");
+  clearTimeout(window._toastT);
+  window._toastT = setTimeout(() => el.classList.remove("show"), 2800);
+}
+
+function setStatus(text, cls) {
+  const el = document.getElementById("connStatus");
+  el.textContent = text;
+  el.className = "status-pill " + (cls || "");
+}
+
+function toggleAuthPanel() {
+  document.getElementById("authPanel").classList.toggle("hidden");
+}
+
+function saveKeyAndConnect() {
+  const val = document.getElementById("serviceKeyInput").value.trim();
+  if (!val) return toast("Lütfen Supabase Secret / service_role anahtarını gir.", true);
+  serviceKey = val;
+  localStorage.setItem(LS_KEY, val);
+  document.getElementById("authPanel").classList.add("hidden");
+  reloadAll();
+}
+
+function clearSavedKey() {
+  serviceKey = "";
+  localStorage.removeItem(LS_KEY);
+  document.getElementById("serviceKeyInput").value = "";
+  setStatus("BAĞLI DEĞİL", "");
+  toast("Kayıtlı anahtar silindi.");
+}
+
+async function sbFetch(path, opts = {}) {
+  if (!serviceKey) throw new Error("API anahtarı girilmedi.");
+  const headers = {
+    "apikey": serviceKey,
+    ...(serviceKey.startsWith("eyJ") ? { "Authorization": `Bearer ${serviceKey}` } : {}),
+    "Content-Type": "application/json",
+    ...(opts.headers || {}),
+  };
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { ...opts, headers });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) {
+    throw new Error((data && (data.message || data.hint || data.details)) || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+async function reloadAll() {
+  if (!serviceKey) {
+    document.getElementById("authPanel").classList.remove("hidden");
+    setStatus("ANAHTAR GEREKLİ", "err");
+    return;
+  }
+  setStatus("YÜKLENİYOR...", "");
+  try {
+    const [tData, qData] = await Promise.all([
+      sbFetch("quest_trees?select=*&order=sort_order.asc,id.asc"),
+      sbFetch("quest_definitions?select=*&order=sort_order.asc,id.asc"),
+    ]);
+    trees = Array.isArray(tData) ? tData : [];
+    quests = Array.isArray(qData) ? qData : [];
+    setStatus(`BAĞLI · ${trees.length} AĞAÇ · ${quests.length} GÖREV`, "ok");
+    populateTreeSelect();
+    renderQuestList();
+    renderTreeList();
+    if (selectedQuestId && quests.some(q => q.id === selectedQuestId)) {
+      selectQuest(selectedQuestId);
+    } else if (quests.length > 0) {
+      selectQuest(quests[0].id);
+    } else {
+      newQuest();
+    }
+    if (selectedTreeId && trees.some(t => t.id === selectedTreeId)) {
+      selectTree(selectedTreeId);
+    } else if (trees.length > 0) {
+      selectTree(trees[0].id);
+    } else {
+      newTree();
+    }
+  } catch (err) {
+    setStatus("BAĞLANTI HATASI", "err");
+    document.getElementById("authPanel").classList.remove("hidden");
+    toast("Hata: " + err.message, true);
+  }
+}
+
+function switchTab(tab) {
+  document.getElementById("tabQuests").classList.toggle("active", tab === "quests");
+  document.getElementById("tabTrees").classList.toggle("active", tab === "trees");
+  document.getElementById("viewQuests").classList.toggle("hidden", tab !== "quests");
+  document.getElementById("viewTrees").classList.toggle("hidden", tab !== "trees");
+  if (tab === "trees" && selectedTreeId) renderFullTreePreview(selectedTreeId);
+}
+
+// ── QUEST LIST ──
+function setCatFilter(cat) {
+  catFilter = cat;
+  document.querySelectorAll("#catFilters .chip").forEach(btn => {
+    btn.classList.toggle("active", btn.getAttribute("onclick").includes(`'${cat}'`));
+  });
+  renderQuestList();
+}
+
+function renderQuestList() {
+  const qSearch = document.getElementById("questSearch").value.trim().toLowerCase();
+  const list = document.getElementById("questList");
+  const filtered = quests.filter(q => {
+    if (catFilter !== "all" && q.category !== catFilter) return false;
+    if (qSearch) {
+      const hay = `${q.id} ${q.i18n?.tr?.title || ""} ${q.i18n?.en?.title || ""} ${q.tree_id || ""}`.toLowerCase();
+      if (!hay.includes(qSearch)) return false;
+    }
+    return true;
+  });
+
+  list.innerHTML = filtered.map(q => {
+    const title = q.i18n?.tr?.title || q.id;
+    const xp = (q.rewards || []).filter(r => r.type === "xp").reduce((s, r) => s + Number(r.amount || 0), 0);
+    return `
+      <div class="list-item ${q.id === selectedQuestId ? "selected" : ""} ${q.is_active ? "" : "inactive"}"
+           onclick="selectQuest('${q.id}')">
+        <div class="top">
+          <span class="title">${esc(title)}</span>
+          <span class="tag ${q.is_active ? "ok" : "off"}">${q.is_active ? "AKTİF" : "PASİF"}</span>
+        </div>
+        <div class="meta">
+          <span>${esc(q.id)}</span>
+          <span>${esc(q.category)}</span>
+          ${q.tree_id ? `<span class="tag amber">${esc(q.tree_id)} (${q.ui_col ?? 0},${q.ui_row ?? 0})</span>` : ""}
+          <span>+${xp} XP</span>
+        </div>
+      </div>`;
+  }).join("") || `<div style="padding:14px;color:var(--dim);">Görev bulunamadı.</div>`;
+}
+
+function populateTreeSelect() {
+  const sel = document.getElementById("q_tree");
+  sel.innerHTML = `<option value="">— Bağımsız Görev (Liste) —</option>` +
+    trees.map(t => `<option value="${esc(t.id)}">${esc(t.i18n?.tr?.name || t.id)} (${esc(t.id)})</option>`).join("");
+}
+
+function toLocalInput(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const pad = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fromLocalInput(val) {
+  if (!val) return null;
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function selectQuest(id) {
+  const q = quests.find(x => x.id === id);
+  if (!q) return;
+  selectedQuestId = id;
+  document.getElementById("qFormHeading").textContent = `Görev Düzenle: ${q.i18n?.tr?.title || q.id}`;
+  document.getElementById("q_id").value = q.id;
+  document.getElementById("q_id").disabled = true;
+  document.getElementById("qDeleteBtn").disabled = false;
+  document.getElementById("q_category").value = q.category || "daily";
+  document.getElementById("q_icon").value = q.icon_id || "star";
+  document.getElementById("q_sort").value = q.sort_order ?? 100;
+  document.getElementById("q_active").checked = q.is_active !== false;
+  document.getElementById("q_starts").value = toLocalInput(q.starts_at);
+  document.getElementById("q_ends").value = toLocalInput(q.ends_at);
+
+  document.getElementById("q_tr_title").value = q.i18n?.tr?.title || "";
+  document.getElementById("q_tr_desc").value = q.i18n?.tr?.desc || "";
+  document.getElementById("q_en_title").value = q.i18n?.en?.title || "";
+  document.getElementById("q_en_desc").value = q.i18n?.en?.desc || "";
+
+  document.getElementById("q_event").value = q.event_type || "kill";
+  document.getElementById("q_target").value = q.target_value || 1;
+
+  // Hydrate filters
+  const f = q.filters || {};
+  document.getElementById("f_room_mode").value = f.has_bots === false ? "pvp" : (f.has_bots === true ? "bot" : "any");
+  document.getElementById("f_character").value = typeof f.character === "string" ? f.character : "";
+  document.getElementById("f_weapon").value = typeof f.weapon === "string" ? f.weapon : "";
+  document.getElementById("f_result").value = typeof f.result === "string" ? f.result : "";
+  if (Array.isArray(f.bot_difficulty)) {
+    document.getElementById("f_bot_diff").value = "med_hard";
+  } else {
+    document.getElementById("f_bot_diff").value = typeof f.bot_difficulty === "string" ? f.bot_difficulty : "";
+  }
+  document.getElementById("f_power").value = typeof f.power_type === "string" ? f.power_type : "";
+  document.getElementById("f_min_humans").value = f.human_count?.gte ? Number(f.human_count.gte) : 0;
+  document.getElementById("f_card_count").value = f.card_count ? String(f.card_count) : "";
+  document.getElementById("f_was_carrier").checked = f.was_carrier === true;
+  document.getElementById("f_victim_card").checked = f.victim_had_card === true;
+  document.getElementById("f_backstab").checked = f.is_backstab === true;
+
+  // Tree & prereqs
+  document.getElementById("q_tree").value = q.tree_id || "";
+  document.getElementById("q_col").value = q.ui_col ?? 0;
+  document.getElementById("q_row").value = q.ui_row ?? 1;
+  document.getElementById("q_pmode").value = q.prereq_mode || "all";
+
+  // Rewards
+  const rews = Array.isArray(q.rewards) ? q.rewards : [];
+  const xpObj = rews.find(r => r.type === "xp");
+  document.getElementById("r_xp").value = xpObj ? Number(xpObj.amount || 0) : 0;
+  extraRewards = rews.filter(r => r.type !== "xp").map(r => ({ ...r }));
+  renderExtraRewards();
+
+  onEventTypeChange();
+  onTreeSelectionChange(q.prereq_quest_ids || []);
+  renderQuestList();
+}
+
+function newQuest() {
+  selectedQuestId = null;
+  document.getElementById("qFormHeading").textContent = "Yeni Görev Oluştur";
+  document.getElementById("q_id").value = "quest_" + Math.random().toString(36).slice(2, 7);
+  document.getElementById("q_id").disabled = false;
+  document.getElementById("qDeleteBtn").disabled = true;
+  document.getElementById("q_category").value = "daily";
+  document.getElementById("q_icon").value = "damage";
+  document.getElementById("q_sort").value = 100;
+  document.getElementById("q_active").checked = true;
+  document.getElementById("q_starts").value = "";
+  document.getElementById("q_ends").value = "";
+  document.getElementById("q_tr_title").value = "";
+  document.getElementById("q_tr_desc").value = "";
+  document.getElementById("q_en_title").value = "";
+  document.getElementById("q_en_desc").value = "";
+  document.getElementById("q_event").value = "kill";
+  document.getElementById("q_target").value = 10;
+  document.getElementById("f_room_mode").value = "pvp";
+  document.getElementById("f_character").value = "";
+  document.getElementById("f_weapon").value = "";
+  document.getElementById("f_result").value = "";
+  document.getElementById("f_bot_diff").value = "";
+  document.getElementById("f_power").value = "";
+  document.getElementById("f_min_humans").value = 0;
+  document.getElementById("f_card_count").value = "";
+  document.getElementById("f_was_carrier").checked = false;
+  document.getElementById("f_victim_card").checked = false;
+  document.getElementById("f_backstab").checked = false;
+  document.getElementById("q_tree").value = "";
+  document.getElementById("q_col").value = 0;
+  document.getElementById("q_row").value = 1;
+  document.getElementById("q_pmode").value = "all";
+  document.getElementById("r_xp").value = 500;
+  extraRewards = [];
+  renderExtraRewards();
+  onEventTypeChange();
+  onTreeSelectionChange([]);
+  renderQuestList();
+}
+
+function duplicateQuest() {
+  const payload = buildQuestPayload();
+  selectedQuestId = null;
+  document.getElementById("qFormHeading").textContent = "Kopyalanan Yeni Görev";
+  document.getElementById("q_id").value = payload.id + "_copy";
+  document.getElementById("q_id").disabled = false;
+  document.getElementById("qDeleteBtn").disabled = true;
+  updateJsonPreview();
+  toast("Kopyalandı — yeni ID verip kaydedebilirsin.");
+}
+
+function onEventTypeChange() {
+  const ev = document.getElementById("q_event").value;
+  const room = document.getElementById("f_room_mode").value;
+  document.getElementById("wrap_weapon").classList.toggle("hidden", ev !== "kill");
+  document.getElementById("wrap_victim_card").classList.toggle("hidden", ev !== "kill");
+  document.getElementById("wrap_backstab").classList.toggle("hidden", ev !== "kill");
+  document.getElementById("wrap_result").classList.toggle("hidden", ev !== "match_complete");
+  document.getElementById("wrap_bot_diff").classList.toggle("hidden", room !== "bot");
+  document.getElementById("wrap_power").classList.toggle("hidden", ev !== "powerup_use");
+  document.getElementById("wrap_was_carrier").classList.toggle("hidden", ev !== "card_extract_win");
+  document.getElementById("wrap_card_count").classList.toggle("hidden", ev !== "card_extract_win");
+  updateJsonPreview();
+}
+
+function onTreeSelectionChange(checkedIds = null) {
+  const tid = document.getElementById("q_tree").value;
+  const inTree = !!tid;
+  ["wrap_col", "wrap_row", "wrap_pmode", "wrap_prereqs"].forEach(id => {
+    document.getElementById(id).classList.toggle("hidden", !inTree);
+  });
+  if (inTree) {
+    const curId = document.getElementById("q_id").value.trim();
+    const existing = checkedIds !== null ? checkedIds : getCheckedPrereqs();
+    const siblings = quests.filter(q => q.tree_id === tid && q.id !== curId);
+    const box = document.getElementById("prereqBox");
+    box.innerHTML = siblings.map(s => `
+      <label class="check-pill">
+        <input type="checkbox" value="${esc(s.id)}" ${existing.includes(s.id) ? "checked" : ""}
+               onchange="renderMiniTreePreview(); updateJsonPreview();" />
+        ${esc(s.i18n?.tr?.title || s.id)} <span style="color:var(--dim);font-family:var(--mono);font-size:11px;">(${esc(s.id)})</span>
+      </label>
+    `).join("") || `<span style="color:var(--dim);font-size:12px;">Bu ağaçta başka görev yok — bu ilk (kök) görev olacak.</span>`;
+    renderMiniTreePreview();
+  }
+  updateJsonPreview();
+}
+
+function getCheckedPrereqs() {
+  return Array.from(document.querySelectorAll("#prereqBox input[type=checkbox]:checked")).map(el => el.value);
+}
+
+// ── EXTRA REWARDS ──
+function addExtraReward() {
+  extraRewards.push({ type: "boost", key: "xp_boost_25", duration_hours: 24, timed: true, label_tr: "24S +%25 XP", label_en: "24H +25% XP" });
+  renderExtraRewards();
+  updateJsonPreview();
+}
+
+function renderExtraRewards() {
+  const wrap = document.getElementById("extraRewardsList");
+  wrap.innerHTML = extraRewards.map((r, i) => `
+    <div class="extra-reward-row">
+      <select onchange="extraRewards[${i}].type=this.value; updateJsonPreview();">
+        <option value="boost" ${r.type==="boost"?"selected":""}>XP Boost</option>
+        <option value="slot" ${r.type==="slot"?"selected":""}>Ek Slot</option>
+        <option value="cosmetic" ${r.type==="cosmetic"?"selected":""}>Kozmetik/Unvan</option>
+      </select>
+      <input class="input" placeholder="Anahtar (orn: extra_power_slot)" value="${esc(r.key || r.item_id || "")}"
+             oninput="extraRewards[${i}].key=this.value; updateJsonPreview();" />
+      <input class="input" type="number" min="0" placeholder="Saat (0=kalıcı)" value="${Number(r.duration_hours || 0)}"
+             oninput="extraRewards[${i}].duration_hours=Number(this.value)||0; extraRewards[${i}].timed=extraRewards[${i}].duration_hours>0; updateJsonPreview();" />
+      <input class="input" placeholder="TR Etiket" value="${esc(r.label_tr || "")}"
+             oninput="extraRewards[${i}].label_tr=this.value; updateJsonPreview();" />
+      <input class="input" placeholder="EN Etiket" value="${esc(r.label_en || "")}"
+             oninput="extraRewards[${i}].label_en=this.value; updateJsonPreview();" />
+      <button class="btn danger sm" type="button" onclick="extraRewards.splice(${i},1); renderExtraRewards(); updateJsonPreview();">✕</button>
+    </div>
+  `).join("");
+}
+
+function buildQuestPayload() {
+  const ev = document.getElementById("q_event").value;
+  const room = document.getElementById("f_room_mode").value;
+  const filters = {};
+  if (room === "pvp") {
+    filters.has_bots = false;
+    if (ev === "kill") filters.vs_bot = false;
+  } else if (room === "bot") {
+    filters.has_bots = true;
+    const bd = document.getElementById("f_bot_diff").value;
+    if (bd === "med_hard") filters.bot_difficulty = ["medium", "hard"];
+    else if (bd) filters.bot_difficulty = bd;
+  }
+  const ch = document.getElementById("f_character").value;
+  if (ch) filters.character = ch;
+  if (ev === "kill") {
+    const wp = document.getElementById("f_weapon").value;
+    if (wp) filters.weapon = wp;
+    if (document.getElementById("f_victim_card").checked) filters.victim_had_card = true;
+    if (document.getElementById("f_backstab").checked) filters.is_backstab = true;
+  }
+  if (ev === "match_complete") {
+    const res = document.getElementById("f_result").value;
+    if (res) filters.result = res;
+  }
+  if (ev === "powerup_use") {
+    const pw = document.getElementById("f_power").value;
+    if (pw) filters.power_type = pw;
+  }
+  if (ev === "card_extract_win") {
+    if (document.getElementById("f_was_carrier").checked) filters.was_carrier = true;
+    const cc = Number(document.getElementById("f_card_count").value);
+    if (cc > 0) filters.card_count = cc;
+  }
+  const minH = Number(document.getElementById("f_min_humans").value);
+  if (minH > 0) filters.human_count = { gte: minH };
+
+  const rewards = [];
+  const xp = Number(document.getElementById("r_xp").value) || 0;
+  if (xp > 0) rewards.push({ type: "xp", amount: xp });
+  for (const r of extraRewards) {
+    const clean = { type: r.type, key: r.key || r.type, label_tr: r.label_tr || "", label_en: r.label_en || "" };
+    if (Number(r.duration_hours) > 0) {
+      clean.duration_hours = Number(r.duration_hours);
+      clean.timed = true;
+    }
+    rewards.push(clean);
+  }
+
+  const treeId = document.getElementById("q_tree").value || null;
+  return {
+    id: document.getElementById("q_id").value.trim(),
+    tree_id: treeId,
+    category: document.getElementById("q_category").value,
+    event_type: ev,
+    filters,
+    target_value: Math.max(1, Number(document.getElementById("q_target").value) || 1),
+    rewards,
+    i18n: {
+      tr: { title: document.getElementById("q_tr_title").value.trim(), desc: document.getElementById("q_tr_desc").value.trim() },
+      en: { title: document.getElementById("q_en_title").value.trim(), desc: document.getElementById("q_en_desc").value.trim() },
+    },
+    prereq_quest_ids: treeId ? getCheckedPrereqs() : [],
+    prereq_mode: treeId ? document.getElementById("q_pmode").value : "all",
+    ui_col: treeId ? Math.max(0, Number(document.getElementById("q_col").value) || 0) : null,
+    ui_row: treeId ? Math.max(0, Number(document.getElementById("q_row").value) || 0) : null,
+    icon_id: document.getElementById("q_icon").value,
+    is_active: document.getElementById("q_active").checked,
+    starts_at: fromLocalInput(document.getElementById("q_starts").value),
+    ends_at: fromLocalInput(document.getElementById("q_ends").value),
+    sort_order: Number(document.getElementById("q_sort").value) || 100,
+  };
+}
+
+function updateJsonPreview() {
+  document.getElementById("jsonPreview").textContent = JSON.stringify(buildQuestPayload(), null, 2);
+}
+
+async function saveQuest() {
+  const payload = buildQuestPayload();
+  if (!payload.id || /\s/.test(payload.id)) return toast("Geçerli, boşluksuz bir Görev ID gir.", true);
+  if (!payload.i18n.tr.title) return toast("Türkçe başlık boş bırakılamaz.", true);
+  if (!payload.i18n.en.title) payload.i18n.en.title = payload.i18n.tr.title;
+  if (!payload.i18n.en.desc) payload.i18n.en.desc = payload.i18n.tr.desc;
+
+  try {
+    await sbFetch("quest_definitions", {
+      method: "POST",
+      headers: { "Prefer": "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify(payload),
+    });
+    selectedQuestId = payload.id;
+    toast(`Kaydedildi: ${payload.i18n.tr.title} — oyunda anında aktif!`);
+    await reloadAll();
+  } catch (err) {
+    toast("Kayıt hatası: " + err.message, true);
+  }
+}
+
+async function deleteQuest() {
+  if (!selectedQuestId) return;
+  if (!confirm(`"${selectedQuestId}" görevini silmek istediğine emin misin?`)) return;
+  try {
+    await sbFetch(`quest_definitions?id=eq.${encodeURIComponent(selectedQuestId)}`, { method: "DELETE" });
+    toast(`Silindi: ${selectedQuestId}`);
+    selectedQuestId = null;
+    await reloadAll();
+  } catch (err) {
+    toast("Silme hatası: " + err.message, true);
+  }
+}
+
+// ── DAG PREVIEW ──
+function renderDagInto(stageEl, treeId, highlightId = null) {
+  const nodes = quests.filter(q => q.tree_id === treeId).map(q => ({ ...q }));
+  if (highlightId) {
+    const draft = buildQuestPayload();
+    if (draft.tree_id === treeId) {
+      const idx = nodes.findIndex(n => n.id === draft.id);
+      if (idx >= 0) nodes[idx] = draft;
+      else nodes.push(draft);
+    }
+  }
+  const COL_W = 220, ROW_H = 88, NODE_W = 175, NODE_H = 58;
+  const maxCol = nodes.reduce((m, n) => Math.max(m, n.ui_col || 0), 2);
+  const maxRow = nodes.reduce((m, n) => Math.max(m, n.ui_row || 0), 2);
+  const w = (maxCol + 1) * COL_W + 40;
+  const h = (maxRow + 1) * ROW_H + 30;
+  stageEl.style.width = w + "px";
+  stageEl.style.height = h + "px";
+
+  const posMap = {};
+  for (const n of nodes) {
+    posMap[n.id] = { x: 16 + (n.ui_col || 0) * COL_W, y: 12 + (n.ui_row || 0) * ROW_H };
+  }
+
+  let lines = "";
+  for (const n of nodes) {
+    const to = posMap[n.id];
+    for (const pid of (n.prereq_quest_ids || [])) {
+      const from = posMap[pid];
+      if (!from || !to) continue;
+      const x1 = from.x + NODE_W, y1 = from.y + NODE_H / 2;
+      const x2 = to.x, y2 = to.y + NODE_H / 2;
+      const mx = (x1 + x2) / 2;
+      lines += `<path d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" fill="none" stroke="rgba(255,173,64,0.55)" stroke-width="2" />`;
+    }
+  }
+
+  stageEl.innerHTML = `<svg class="dag-svg" width="${w}" height="${h}">${lines}</svg>` +
+    nodes.map(n => {
+      const p = posMap[n.id];
+      const title = n.i18n?.tr?.title || n.id;
+      return `<div class="dag-node ${n.id === highlightId ? "current" : ""}" style="left:${p.x}px;top:${p.y}px;"
+                   onclick="switchTab('quests'); selectQuest('${esc(n.id)}');">
+        <div class="dn-title">${esc(title)}</div>
+        <div class="dn-meta">${esc(n.event_type)} ×${n.target_value} · (${n.ui_col ?? 0},${n.ui_row ?? 0})</div>
+      </div>`;
+    }).join("");
+}
+
+function renderMiniTreePreview() {
+  const tid = document.getElementById("q_tree").value;
+  if (!tid) return;
+  renderDagInto(document.getElementById("miniDagStage"), tid, document.getElementById("q_id").value.trim());
+}
+
+function renderFullTreePreview(tid) {
+  renderDagInto(document.getElementById("fullDagStage"), tid, null);
+}
+
+// ── TREES TAB ──
+function renderTreeList() {
+  const el = document.getElementById("treeList");
+  el.innerHTML = trees.map(t => `
+    <div class="list-item ${t.id === selectedTreeId ? "selected" : ""} ${t.is_active ? "" : "inactive"}"
+         onclick="selectTree('${t.id}')">
+      <div class="top">
+        <span class="title">${esc(t.i18n?.tr?.name || t.id)}</span>
+        <span class="tag ${t.is_active ? "ok" : "off"}">${t.is_active ? "AKTİF" : "PASİF"}</span>
+      </div>
+      <div class="meta">
+        <span>${esc(t.id)}</span>
+        <span>${quests.filter(q => q.tree_id === t.id).length} görev</span>
+      </div>
+    </div>
+  `).join("") || `<div style="padding:14px;color:var(--dim);">Ağaç yok.</div>`;
+}
+
+function selectTree(id) {
+  const t = trees.find(x => x.id === id);
+  if (!t) return;
+  selectedTreeId = id;
+  document.getElementById("tFormHeading").textContent = `Ağaç Düzenle: ${t.i18n?.tr?.name || t.id}`;
+  document.getElementById("t_id").value = t.id;
+  document.getElementById("t_id").disabled = true;
+  document.getElementById("tDeleteBtn").disabled = false;
+  document.getElementById("t_category").value = t.category || "career";
+  document.getElementById("t_icon").value = t.icon_id || "star";
+  document.getElementById("t_subtag").value = t.sub_tag || "";
+  document.getElementById("t_tr_name").value = t.i18n?.tr?.name || "";
+  document.getElementById("t_tr_desc").value = t.i18n?.tr?.desc || "";
+  document.getElementById("t_en_name").value = t.i18n?.en?.name || "";
+  document.getElementById("t_en_desc").value = t.i18n?.en?.desc || "";
+  document.getElementById("t_sort").value = t.sort_order ?? 100;
+  document.getElementById("t_active").checked = t.is_active !== false;
+  renderTreeList();
+  renderFullTreePreview(id);
+}
+
+function newTree() {
+  selectedTreeId = null;
+  document.getElementById("tFormHeading").textContent = "Yeni Operasyon Ağacı";
+  document.getElementById("t_id").value = "tree_" + Math.random().toString(36).slice(2, 6);
+  document.getElementById("t_id").disabled = false;
+  document.getElementById("tDeleteBtn").disabled = true;
+  document.getElementById("t_category").value = "career";
+  document.getElementById("t_icon").value = "star";
+  document.getElementById("t_subtag").value = "";
+  document.getElementById("t_tr_name").value = "";
+  document.getElementById("t_tr_desc").value = "";
+  document.getElementById("t_en_name").value = "";
+  document.getElementById("t_en_desc").value = "";
+  document.getElementById("t_sort").value = 100;
+  document.getElementById("t_active").checked = true;
+  document.getElementById("fullDagStage").innerHTML = `<div style="color:var(--dim);padding:16px;">Ağacı kaydettikten sonra Görevler sekmesinden bu ağaca düğüm ekleyebilirsin.</div>`;
+  renderTreeList();
+}
+
+async function saveTree() {
+  const id = document.getElementById("t_id").value.trim();
+  const trName = document.getElementById("t_tr_name").value.trim();
+  if (!id || /\s/.test(id)) return toast("Geçerli, boşluksuz bir Ağaç ID gir.", true);
+  if (!trName) return toast("Türkçe ağaç adı boş bırakılamaz.", true);
+  const payload = {
+    id,
+    category: document.getElementById("t_category").value,
+    icon_id: document.getElementById("t_icon").value,
+    sub_tag: document.getElementById("t_subtag").value.trim() || null,
+    i18n: {
+      tr: { name: trName, desc: document.getElementById("t_tr_desc").value.trim() },
+      en: { name: document.getElementById("t_en_name").value.trim() || trName, desc: document.getElementById("t_en_desc").value.trim() },
+    },
+    sort_order: Number(document.getElementById("t_sort").value) || 100,
+    is_active: document.getElementById("t_active").checked,
+  };
+  try {
+    await sbFetch("quest_trees", {
+      method: "POST",
+      headers: { "Prefer": "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify(payload),
+    });
+    selectedTreeId = id;
+    toast(`Ağaç kaydedildi: ${trName}`);
+    await reloadAll();
+  } catch (err) {
+    toast("Ağaç kayıt hatası: " + err.message, true);
+  }
+}
+
+async function deleteTree() {
+  if (!selectedTreeId) return;
+  if (!confirm(`"${selectedTreeId}" ağacını silmek istediğine emin misin? (İçindeki görevler bağımsız kalır.)`)) return;
+  try {
+    await sbFetch(`quest_trees?id=eq.${encodeURIComponent(selectedTreeId)}`, { method: "DELETE" });
+    toast(`Ağaç silindi: ${selectedTreeId}`);
+    selectedTreeId = null;
+    await reloadAll();
+  } catch (err) {
+    toast("Silme hatası: " + err.message, true);
+  }
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+// Init
+if (serviceKey) {
+  document.getElementById("serviceKeyInput").value = serviceKey;
+  document.getElementById("authPanel").classList.add("hidden");
+  reloadAll();
+} else {
+  setStatus("ANAHTAR GEREKLİ", "err");
+}
+</script>
+</body>
+</html>
