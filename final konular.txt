@@ -1,0 +1,13 @@
+yüksekliğe göre nişangah baya sapıyor yüksek bir yere zıplayınca hasar alınmıyor bi genel nişangah ateş kontrolü
+
+ayarlar kısmında ki ses görüntü butonları falan bizim oyunun temasında güncellenecek
+
+oyun içi sesler düzenlenecek (zafer, yenilgi cart curt)
+
+can alınca yeşil renk olması  
+
+kayma skillinin gelmesi (çift ctrl)
+
+
+
+
