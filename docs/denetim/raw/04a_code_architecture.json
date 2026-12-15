@@ -1,0 +1,215 @@
+{
+  "section_id": "code_arch",
+  "agent_title": "4A. Uzman Yazılımcı — Oyun Mimarisi, GDScript 2.0, Motor & Shader Denetimi",
+  "agent_role": "godot-gdscript-specialist (Mimari + GDScript Kalitesi + Render/Shader Performansı)",
+  "score": 6.8,
+  "executive_summary": "TacticalDark kod tabanı (84 GDScript betiği ve 16 shader dosyasında ~36.722 boş olmayan satır); Godot 4.7 Forward+ ve Jolt Physics üzerinde 20 oyunculu karanlık taktik nişancı hedefleri doğrultusunda oldukça pragmatik motor optimizasyonlarına sahiptir. Yükleme perdesi arkasında tüm malzeme/ışık/parçacık varyantlarını derleyen ön-ısıtma hattı (ImportedMap._prewarm_render), 20 oyuncunun el feneri gölgelerini histerezisli tek statik sıralamayla sınırlandıran ışık LOD sistemi, AnimationTree maliyeti olmadan çalışan SkeletonModifier3D üst gövde katmanı ve instance uniform tabanlı paylaşımlı GPU parçacıkları projenin sahada doğrulanmış güçlü mühendislik çözümleridir.\n\nBuna karşın hızlı özellik geliştirme süreci, mimari modülerlik ve çalışma zamanı güvenliğinde ciddi teknik borçlar biriktirmiştir: 1.000+ SLOC sınırını aşan 11 monolitik 'God Class' (başta 2.110 toplam satırlık Player.gd, HUD.gd, MainMenu.gd, GameManager.gd ve PowerupManager.gd), oynanış katmanından UI betiklerine doğrudan kare başı bağımlılıklar, mermi (Bullet) nesne havuzlamasının bulunmaması ve Area3D + çoklu raycast çift fizik yükü öne çıkmaktadır. Ayrıca SmokeCloud.gd statik hacimsel sis sayacındaki yarış durumu ve 70+ dinamik ışığın froxel sis saçılımına girmesi, BlurBackdrop.gdshader'ın her kare tam ekran mipmap kopyası üretmesi, Sfx.gd WorkerThreadPool görevindeki önbellek/RNG yarışı ve project.godot'ta kapalı bırakılan GDScript 2.0 statik tip uyarıları iGPU kare süresi kararlılığı ile uzun süreli oturum sağlamlığı için öncelikle giderilmelidir.",
+  "metrics": [
+    {
+      "label": "İncelenen Kod & Shader Hacmi (scenes/ + autoload/)",
+      "value": "84 .gd + 16 .gdshader = 100 dosya (36.722 boş olmayan kod satırı)"
+    },
+    {
+      "label": "1.000+ SLOC Üzeri Monolitik ('God Class') Betikler",
+      "value": "11 dosya (MainMenu: 2.122, HUD: 2.046, Player: 1.863 [2.110 toplam], GameManager: 1.844, PowerupManager: 1.061)"
+    },
+    {
+      "label": "20 Oyunculu Maçta Aktif Dinamik Işık Bütçesi",
+      "value": "4 gölgeli Spot + 1 gölgeli Omni + 35 gölgesiz oyuncu ışığı + <=40 duvar lambası (<=80 ışık)"
+    },
+    {
+      "label": "Kare Başı Fizik Sorgu Yükü (20 Oyuncu + Çatışma)",
+      "value": "20 move_and_slide + <=80 kapsül test_move + mermi başına 8-12 raycast + 30 Hz görüş engeli taraması"
+    },
+    {
+      "label": "Nesne Havuzlama (Object Pooling) Kapsamı",
+      "value": "ShellCasing (60 RigidBody3D) ve DustEmitter (4xGPUParticles3D) VAR; Bullet, BloodFx, ImpactFx YOK"
+    },
+    {
+      "label": "Shader Adlandırma Standardı (shader-code.md) Uyumu",
+      "value": "7 / 16 .gdshader uyumlu (%43,8) + GDScript içinde 2 gömülü shader dizgisi"
+    },
+    {
+      "label": "Derleyici Statik Tipleme Koruması (project.godot)",
+      "value": "0 / 5 GDScript unsafe_* uyarısı aktif (varsayılan kapalı)"
+    }
+  ],
+  "strengths": [
+    "Kapsamlı Shader & Pipeline Ön-Isıtma (scenes/world/ImportedMap.gd:192-251, scenes/world/Map.gd:33-56): Yükleme ekranı açıkken her benzersiz (malzeme RID, yüzey formatı) çiftinin opak ve yarı saydam kopyalarını, gölgeli Spot/Omni ışıklarını, SmokeCloud froxel hattını ve tüm FX yayıcılarını 6 kare kamera önünde çizerek maç içi ilk kare derleme takılmalarını ortadan kaldırıyor.",
+    "Histerezisli Statik El Feneri Gölge LOD Sistemi (scenes/player/Player.gd:44-55, 482-535): 20 oyunculu karanlık sahnede gölge atlası taşmasını önlemek için uzak oyuncu halelerini gölgesiz + distance_fade ile kuruyor ve ~4.5 Hz'de tek statik sıralamayla yalnızca kameraya en yakın 3 uzak fenere 3.0 m histerezis payıyla gölge açıyor.",
+    "Hafif SkeletonModifier3D Üst Gövde & İki El Silah Hizalama Zinciri (scenes/player/UpperBodyLayer.gd:93-153, scenes/player/SpineTwistModifier.gd:27-37, scenes/player/HandRifle.gd:70-129): İkinci bir AnimationPlayer veya ağır AnimationTree grafiği kurmadan doğrudan iz önbellekli rotation_track_interpolate ve kapalı-form vektör cebiriyle bacak yönünden bağımsız nişan/ateş/şarjör animasyonlarını yürütüyor.",
+    "Paylaşımlı Materyal & Instance Uniform GPU Parçacık Mimarisi (scenes/fx/DustEmitter.gd:23-41, 137-143, scenes/fx/MapEnvFx.gd:521-565): Tüm oyuncular ve harita yayıcıları arasında tek ParticleProcessMaterial, QuadMesh ve ShaderMaterial örneğini statik olarak paylaşıp boyut/tohum/parlaklık farklarını set_instance_shader_parameter ile malzeme kopyalamadan çözüyor.",
+    "İş Parçacıklı GLB Yükleme ve Dilimlenmiş Fizik Yükseklik Taraması (scenes/world/ImportedMap.gd:96-103, 524-560): Harita modellerini ResourceLoader.load_threaded_request ile arka planda yükleyip binlerce hücrelik cast_motion taramasını SCAN_ROWS_PER_FRAME = 6 satırda bir fizik karesine bölerek arayüz donmasını engelliyor.",
+    "Faz Dağıtımlı Bot Algısı ve O(n) Yol Düzleştirme (scenes/bots/BotBrain.gd:245-248, scenes/bots/BotNav.gd:161-184): 19 botun algı ve yol yenileme sayaçlarını rastgele fazlarla karelere yayarak ani CPU sıçramalarını engelliyor; AStarGrid2D çıktısını O(n) açgözlü görüş taramasıyla düzleştiriyor.",
+    "Sahne Duyarlı Kovan Havuzu ve Token Korumalı Korutin (scenes/fx/ShellCasing.gd:105-131, scenes/player/Player.gd:2002-2008): Boş kovanlar için 60 kapasiteli dairesel RigidBody3D havuzu kullanılıyor ve ceset gizleme korutininde await sonrası is_instance_valid(self) + _death_token nesil kontrolü doğru uygulanıyor."
+  ],
+  "findings": [
+    {
+      "id": "CODE-01",
+      "severity": "kritik",
+      "category": "Mimari",
+      "title": "Monolitik 'God Class' büyümesi (Player.gd 2.110 satır ve 1.000+ SLOC üzeri 11 dev sınıf)",
+      "location": "scenes/player/Player.gd:1-2110",
+      "observation": "Player.gd tek dosyada 2.110 toplam satıra (1.863 boş olmayan satır) ulaşarak 14 farklı sorumluluğu üstlenmiştir: CharacterBody3D fiziği ve basamak tırmanma (satır 1451), yerel klavye/fare girdisi (satır 1244), bot girdi çoklayıcısı (satır 1377), koşu/çömelme/fener dayanıklılık makineleri (satır 1641-1718), takla ve bıçak mekaniği (satır 1478-1635), 20 Hz ağ senkronu ve uzak interpolasyon (satır 1359, 1823), sunucu yetkili hasar doğrulaması (satır 1858), görünmezlik shader overlay yedekleme (satır 1084), özel silah lazer hizalama (satır 1200), doğma koruması yanıp sönme (satır 1751), statik ışık LOD yöneticisi (satır 505), 3B ses/adım/şarjör tween yönetimi (satır 678, 917) ve kafa üstü 3B göstergeler (satır 436, 2097). Projede benzer şekilde 1.000 dolu satırı aşan toplam 11 dev dosya (MainMenu.gd: 2.122, HUD.gd: 2.046, GameManager.gd: 1.844, QuestPage.gd: 1.680, PowerupManager.gd: 1.061 vb.) bulunmaktadır; bu yapı Godot'nun bileşen (composition) mimarisini zayıflatmakta ve değişikliklerde regresyon riskini büyütmektedir.",
+      "recommendation": "Player.gd mantıksal çocuk düğümlere ve yardımcı bileşenlere (PlayerInputComponent, PlayerStaminaComponent, PlayerMeleeFlipController, PlayerStealthVisuals, PlayerAudioController, HealthComponent ve ayrı bir LightLodService) ayrıştırılmalı; aynı şekilde PowerupManager.gd (envanter/spawn vs. aktif güç efektleri) ve ImportedMap.gd (yükseklik tarayıcı vs. kamera görüş engeli saydamlaştırıcı) modüler alt sınıflara bölünmelidir.",
+      "effort": "Yüksek"
+    },
+    {
+      "id": "CODE-02",
+      "severity": "yüksek",
+      "category": "Mimari",
+      "title": "3B oynanış sınıflarından UI betiklerine doğrudan bağımlılık ve fizik karesinde preload() kullanımı",
+      "location": "scenes/player/Player.gd:1251, 1328, 1487, 1691",
+      "observation": "Oynanış katmanındaki Player.gd her fizik karesinde (60 Hz) doğrudan UI katmanındaki ChatBox.is_typing statik alanını okumakta ve satır içi preload(\"res://scenes/ui/PowerWheel.gd\").is_open çağrısı yapmaktadır (aynı desen PowerupManager.gd:288-290 içinde de mevcuttur). Bu ters yönlü sıkı bağımlılık (Gameplay -> UI), ui-code.md katman ayrımı kuralını ihlal etmekte, UI yeniden yapılandırmalarını oynanış koduna kilitlemekte ve headless sunucu/bot testlerinde bile tüm UI betik zincirinin belleğe yüklenmesine neden olmaktadır.",
+      "recommendation": "UI katmanının oyuncu girdisini kilitlemesi gerektiğinde başvuracağı referans sayaçlı hafif bir girdi durumu servisi (ör. InputLock.push(&\"chat\") / InputLock.pop(&\"power_wheel\") -> InputLock.is_gameplay_blocked()) tanımlanmalı; Player.gd ve PowerupManager.gd içindeki tüm ChatBox ve PowerWheel referansları kaldırılmalıdır.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "CODE-03",
+      "severity": "kritik",
+      "category": "Yaşam Döngüsü & Bellek",
+      "title": "SmokeCloud.gd statik hacimsel sis sayacı yarışı ve _last_env Environment kaynak sızıntısı",
+      "location": "scenes/world/SmokeCloud.gd:24-27, 92-98, 127-165",
+      "observation": "SmokeCloud._enable_volumetric_fog() içinde static var _active_count += 1 artışı, _env == null kontrolünden ÖNCE yapılmaktadır (satır 128-131). İlk duman bulutu WorldEnvironment henüz hazır değilken veya headless/sahne geçişi sınırında örneklenirse _active_count = 1 olmakta ancak _env_prev boş kalmaktadır; bu bulut yaşarken doğan ikinci gerçek bulut _active_count > 1 koşuluna takılarak hacimsel sisi hiç açamamaktadır. Ayrıca _restore_volumetric_fog() (satır 145-155) sahneden çıkarken static var _last_env referansını null yapmadığı için son oynanan haritanın Environment kaynağını menüye dönüldükten sonra da bellekte tutmakta; oyun içinde Ayarlar değişip SceneLighting.apply_tree() çalıştığında ise _env_prev bayat ayarları geri yükleyebilmektedir.",
+      "recommendation": "Global tekil _active_count ve _last_env yerine World3D veya Environment RID anahtarlı bir sözlükte aktif FogVolume örnek kümesi (Array/Dictionary) tutulmalı; _env == null olduğunda sayaç artırılmamalı, son bulut çıktığında ilgili Environment kaydı sözlükten tamamen silinerek referans serbest bırakılmalıdır.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "CODE-04",
+      "severity": "yüksek",
+      "category": "Fizik & Performans",
+      "title": "Mermilerde (Bullet) nesne havuzlamasının olmaması ve Area3D + çoklu raycast çift fizik yükü",
+      "location": "scenes/weapons/Weapon.gd:169-190, 210-230; scenes/weapons/Bullet.gd:4, 78, 130-202",
+      "observation": "Boş kovanlar (ShellCasing.gd) için 60 elemanlı nesne havuzu kurulmuşken, 20 oyunculu tam otomatik çatışmada saniyede 200-330 kez üretilebilen Bullet.tscn için hiçbir havuzlama yapılmamıştır: her atışta tüm istemcilerde instantiate() + add_child() + queue_free() ve doğuş anında özyinelemeli _disable_shadows() ağaç gezintisi (Bullet.gd:78, 130) çalışmaktadır. Daha önemlisi Bullet sınıfı Area3D'den türeyerek Jolt Physics geniş/dar faz alan takibine girmekte, aynı anda _physics_process (satır 147-156) içinde mermi başına karede 8 ila 12 adet intersect_ray sorgusu çalıştırmaktadır.",
+      "recommendation": "Mermi çarpışması zaten ışın taramasıyla (raycast) çözüldüğünden Bullet taban sınıfı Area3D yerine hafif Node3D yapılmalı (Jolt Area3D çakışma yükü sıfırlanır); Bullet.tscn içinde gölge ayarı önceden kaydedilerek çalışma anındaki _disable_shadows() kaldırılmalı ve harita başına sabit 128 elemanlı bir BulletPool devreye alınmalıdır.",
+      "effort": "Orta"
+    },
+    {
+      "id": "CODE-05",
+      "severity": "yüksek",
+      "category": "GDScript & Tip Güvenliği",
+      "title": "project.godot'ta GDScript 2.0 unsafe_* uyarılarının kapalı olması ve sıcak döngülerde Variant erişimi",
+      "location": "project.godot:1-71; scenes/bots/BotBrain.gd:124-125, 135, 391-402, 778, 985",
+      "observation": "project.godot içinde [debug] gdscript/warnings/untyped_declaration ve unsafe_* derleyici kontrolleri etkinleştirilmemiştir. Birçok çekirdek sınıfta class_name kullanılmaması nedeniyle düğüm ve silah referansları Variant veya ham Node olarak tutulmaktadır: örneğin host üzerinde 19 bot için her fizik karesinde (60 Hz) çalışan BotBrain.gd içinde var _pl = null, var _nav = null, var _target = null, var w = _pl.current_weapon gibi tiplemesiz değişkenler ve dinamik özellik erişimleri yoğun biçimde yer almaktadır (benzer şekilde PowerupManager.gd:231, 238, 250). Bu durum GDScript 2.0 statik tip bytecode optimizasyonlarını devre dışı bırakmakta ve tip uyuşmazlıklarını çalışma zamanına gizlemektedir.",
+      "recommendation": "Player, Weapon, BotNav ve Trap sınıflarına açık class_name (veya güçlü tipli arayüz sarmalayıcıları) tanımlanarak BotBrain.gd ve PowerupManager.gd içindeki tüm Variant alanlara kesin tip anotasyonları eklenmeli; project.godot içinde untyped_declaration, unsafe_property_access ve unsafe_method_access uyarıları etkinleştirilmelidir.",
+      "effort": "Orta"
+    },
+    {
+      "id": "CODE-06",
+      "severity": "yüksek",
+      "category": "Yaşam Döngüsü & Bellek",
+      "title": "Sfx.gd WorkerThreadPool görev ömrü takipsizliği ve stream() içinde önbellek/RNG iş parçacığı yarışı",
+      "location": "scenes/audio/Sfx.gd:61-78, 95-111",
+      "observation": "Sfx.setup() (satır 74-78), tüm ses dosyalarını ve sentez WAV akışlarını yüklemek üzere WorkerThreadPool.add_task() başlatmakta ancak dönen task_id değerini kaydetmemekte ve kapanışta wait_for_task_completion() çağırmamaktadır. Ayrıca Sfx.stream() (satır 95-111) içinde _mutex kilidi satır 98'de bırakıldıktan sonra önbellek boşsa ses yüklenip satır 108'de tekrar kilit alınarak _cache[sound] = list yazılmaktadır (double-checked locking eksik); arka plan işçisi çalışırken ana iş parçacığında çalınan bir UI sesi aynı kaynağı paralel yükleyip ezebilmektedir. Ek olarak satır 110'daki list.pick_random() çağrısı işçi iş parçacığından Godot'nun global RNG'sine kilitsiz erişmektedir.",
+      "recommendation": "WorkerThreadPool görev kimliği saklanıp uygulama çıkışında tamamlanması beklenmeli; arka plan işçisi pick_random() çağırmayan ayrı bir _preload_sound(sound) fonksiyonunu koşturmalı ve _cache yazımında ikinci kilit içinde if not _cache.has(sound) kontrolü uygulanmalıdır.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "CODE-07",
+      "severity": "yüksek",
+      "category": "Shader & Render",
+      "title": "BlurBackdrop.gdshader tam ekran mipmap geri-tampon kopyasının (filter_linear_mipmap) iGPU maliyeti",
+      "location": "scenes/ui/BlurBackdrop.gdshader:6-20",
+      "observation": "Ana menü panelleri, Profil/UpgradePage, Lobi Oda Ayarları ve SettingsWindow modallarında kullanılan BlurBackdrop.gdshader, hint_screen_texture üzerinde filter_linear_mipmap tanımlayarak tek geçişte 5 adet textureLod okuması yapmaktadır. Godot 4'te bu kombinasyon, modal açık kaldığı sürece arka plan tamamen durağan olsa bile HER KAREDE 1920x1080 çerçeve tamponunun kopyalanmasını ve tam mipmap zincirinin GPU üzerinde yeniden üretilmesini zorunlu kılar; ayrıca shader-code.md iki geçişli (yatay/dikey) blur standardına uymamaktadır.",
+      "recommendation": "Modal açıldığı anda arka plan görüntüsü tek seferlik (veya düşük çözünürlüklü iki geçişli SubViewport üzerinden) yakalanıp dondurulmalı ya da GameSettings Düşük/Orta grafik profillerinde hint_screen_texture mipmap okuması yerine doğrudan yarı saydam koyu cam (ColorRect) katmanı kullanılmalıdır.",
+      "effort": "Orta"
+    },
+    {
+      "id": "CODE-08",
+      "severity": "yüksek",
+      "category": "Shader & Render",
+      "title": "SmokeCloud aktifken 70+ dinamik sahne ışığının hacimsel sis froxel saçılımına girmesi",
+      "location": "scenes/world/SmokeCloud.gd:138-143; scenes/world/WallLamps.gd:92-99; scenes/player/Player.gd:449-492",
+      "observation": "SmokeCloud doğduğunda Environment.volumetric_fog_enabled açılmakta ve volumetric_fog_length = 72.0 ile tüm görüş frustumunda 3B froxel tamponu hesaplanmaktadır (tek bulutta %15 FPS kaybı ölçülmüştür). Ancak sahnedeki <=40 duvar lambası (WallLamps.gd:92), 20 oyuncunun Halo OmniLight'ları (Player.gd:469), yerel body_light ve hasar/kalkan _fx_light (Player.gd:449) ışıklarının tümünde varsayılan light_volumetric_fog_energy = 1.0 bırakılmıştır; bu nedenle sis varken 70'ten fazla dinamik ışık her karede froxel hacimsel sis entegrasyonuna dahil edilmektedir.",
+      "recommendation": "Hacimsel sis içinde gerçek ışık huzmesi oluşturması gereken oyuncu el fenerleri (Player.flashlight) dışındaki tüm yardımcı OmniLight3D düğümlerinde (Halo, WallLamps, body_light, _fx_light, DeathFlash) light_volumetric_fog_energy = 0.0 yapılarak iGPU froxel ışık yükü büyük ölçüde düşürülmelidir.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "CODE-09",
+      "severity": "orta",
+      "category": "Fizik & Performans",
+      "title": "Player._try_step_up içinde 20 karakter için kare başına 80'e varan kapsül test_move süpürmesi",
+      "location": "scenes/player/Player.gd:1310, 1451-1475",
+      "observation": "Player._try_step_up() fonksiyonu yerel oyuncu ve host üzerindeki 19 bot için her fizik karesinde move_and_slide() öncesinde çalışmaktadır. Karakter bir duvar veya engelle karşılaştığında tek karede 4 ayrı tam kapsül test_move() sorgusu (ileri engel, tavan, üst-ileri duvar, aşağı zemin yüksekliği) koşturulmakta; 20 oyunculu maçta host üzerinde kare başına 80 kapsül süpürmesine kadar çıkabilmektedir.",
+      "recommendation": "_try_step_up() her kare koşulsuz ilk test_move'u yapmak yerine, yalnızca karakterin yatay hızı varken ve bir önceki karede duvar teması (is_on_wall()) algılandığında veya ayak hizasındaki ucuz tek bir kısa ışın engel bildirdiğinde tetiklenmelidir.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "CODE-10",
+      "severity": "orta",
+      "category": "Shader & Render",
+      "title": "canvas_ui_hud_gauges.gdshader içinde yoğun dinamik dallanma ve piksel başına çift koroner SDF hesabı",
+      "location": "scenes/ui/canvas_ui_hud_gauges.gdshader:71-85, 169-281",
+      "observation": "Maç boyunca sürekli çizilen HUD siluet göstergesi shader'ı, shader-code.md kurallarına aykırı olarak fragment() içinde çok seviyeli dinamik if/else dallanmaları (icon_type == 0/1/2/3, glow_str, fill_ratio kontrolleri) barındırmakta ve group_uniforms kullanmamaktadır. Özellikle icon_type == 0 (kalp) dalında 11 smin işleminin yanı sıra 11 adet sd_segment içeren coronary_dist() fonksiyonu piksel başına iki kez (satır 197 ve 200) çağrılarak tek pikselde 35+ SDF uzaklık hesabı yapılmaktadır.",
+      "recommendation": "Ortak SDF fonksiyonları bir .gdshaderinc dosyasına alınıp 4 gösterge tipi ayrı küçük shader'lara bölünerek (veya statik siluet SDF alanları küçük bir MSDF dokusuna fırınlanarak) fragment içi dinamik dallanmalar ve tekrarlı SDF ALU maliyeti kaldırılmalıdır.",
+      "effort": "Orta"
+    },
+    {
+      "id": "CODE-11",
+      "severity": "orta",
+      "category": "Shader & Render",
+      "title": "Saydam ışıklı parçacık shader'larında (spatial_fx_dust / explosion) derinlik okuması ve overdraw baskısı",
+      "location": "scenes/fx/spatial_fx_dust.gdshader:11-15, 51-86; scenes/fx/spatial_fx_explosion.gdshader:7-11, 49-89",
+      "observation": "Harita genelinde sürekli çalışan 13-16 adet MapEnvFx yayıcısı (2.35-2.6 m duman/kum quad'ları) ve bomba başına 70 parçacık doğuran ExplosionFx, blend_mix + hint_depth_texture (SCREEN_UV derinlik okuması ve matris ters dönüşümü) + tam light() işlemcisini bir arada kullanmaktadır. Kare quad'ların tamamen şeffaf köşe piksellerinde dahi derinlik dokusu okunup tüm küme ışıkları için light() döngüsü koşturulmakta; üstelik spatial_fx_explosion.gdshader'da is_fire = 1.0 alev modunda DIFFUSE_LIGHT sıfırla çarpılmasına rağmen (satır 88) ışık döngüsü boşuna yürütülmektedir.",
+      "recommendation": "ExplosionFx alev topu için light() fonksiyonu olmayan unshaded/blend_add ayrı bir alev shader'ı kullanılmalı; duman/toz parçacıklarında QuadMesh yerine köşeleri kırpılmış 8 köşeli (octagon) düzlem kullanılarak saydam overdraw ~%22 azaltılmalı ve Düşük grafik ayarında yumuşak parçacık derinlik okuması devre dışı bırakılmalıdır.",
+      "effort": "Orta"
+    },
+    {
+      "id": "CODE-12",
+      "severity": "orta",
+      "category": "Shader & Render",
+      "title": "shader-code.md adlandırma standardı uyumsuzluğu ve GDScript içine gömülü shader kaynak dizgileri",
+      "location": "scenes/player/OverheadCards3D.gd:17-37; scenes/fx/MapEnvFx.gd:21-70",
+      "observation": "Proje kural dosyası shader-code.md tüm Godot shader'larında [type]_[category]_[name].gdshader (spatial_, canvas_, particles_, post_) önekini ve karmaşıklık bütçesi başlığını zorunlu tutarken, 16 .gdshader dosyasının 9'u (MenuOverlay, BlurBackdrop, MenuFloor, MenuFloorLogo, LightShaft, InvisibilityShimmer, SelfVisibility, special_laser, special_tracer) bu standarda uymamaktadır. Ayrıca OverheadCards3D.gd (GLASS_SHADER_CODE) ve MapEnvFx.gd (MOTE_SHADER_CODE) shader kodlarını GDScript içinde düz metin (String) olarak tutup çalışma zamanında derlemekte; bu da editör statik doğrulamasını ve dışa aktarma shader önbelleklemesini devre dışı bırakmaktadır.",
+      "recommendation": "GDScript içindeki gömülü GLASS_SHADER_CODE ve MOTE_SHADER_CODE metinleri ayrı .gdshader dosyalarına (spatial_ui_overhead_card.gdshader, spatial_fx_mote.gdshader) çıkarılarak preload() ile yüklenmeli; standart dışı 9 shader dosyası .uid eşlikçileri korunarak editörden yeniden adlandırılmalıdır.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "CODE-13",
+      "severity": "orta",
+      "category": "Fizik & Performans",
+      "title": "Yüksek frekanslı döngülerde gereksiz Dictionary.keys(), Array.duplicate() ve Array.filter() tahsisleri",
+      "location": "scenes/world/PowerupManager.gd:230, 237, 267, 1032; scenes/bots/BotBrain.gd:394, 492; scenes/world/ImportedMap.gd:876, 945",
+      "observation": "Her kare veya 5-30 Hz aralığında çalışan sıcak yollarda geçici dizi tahsisleri yapılmaktadır: PowerupManager._update_traps() her kare _traps.keys() ve GameManager.active_players.keys() dizileri oluşturmakta; hidden_from_satellite() (satır 1032) her uydu minimap sorgusunda _radar_smokes.filter(...) ile yeni dizi ve closure üretmekte; ImportedMap._physics_process (satır 876) 30 Hz'de kare başına 3 kez players_rids.duplicate() kopyalamakta ve _process (satır 945) saydam görüş engeli varken her kare _faded.keys() tahsis etmektedir.",
+      "recommendation": "Salt-okunur sözlük gezintilerinde .keys() kaldırılarak doğrudan sözlük üzerinde iterasyon yapılmalı; eleman silinen dizi/sözlüklerde geriye doğru indeks döngüsü veya sınıf üyesi olarak yeniden kullanılan temizlenebilir tampon diziler (_scratch_erase.clear()) tercih edilmelidir.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "CODE-14",
+      "severity": "orta",
+      "category": "Mimari",
+      "title": "Operatör, silah ve güç verilerinin tipli Resource yerine 8 dosyaya dağılmış Dictionary sabitlerinde tutulması",
+      "location": "scenes/player/Player.gd:56-70; scenes/player/HandRifle.gd:172-194; scenes/world/PowerupManager.gd:34-49, 81-96",
+      "observation": "Karakter istatistikleri (CHARACTER_STATS), silah balistik ayarları (WEAPON_CONFIGS), 3B model hizalama verileri (WEAPON_MODELS), kıyafet yolları (SurvivalistModel.CUSTOM_MODELS), kovan boyutları (ShellCasing.SIZES), silah ses eşlemeleri (Sfx.shot_for) ve başlangıç güçleri (PowerupManager.STARTING_ITEMS) tipli Resource sınıfları yerine string anahtarlı ayrı Dictionary sabitlerine bölünmüştür. Yeni bir karakter veya silah eklemek en az 8 farklı GDScript dosyasında senkron sözlük düzenlemesi gerektirmekte ve anahtar yazım hatalarına açık kapı bırakmaktadır.",
+      "recommendation": "OperatorData ve WeaponData adında özel Resource alt sınıfları (@export alanlarıyla) oluşturularak her karakterin istatistik, silah balistiği, model/namlu ofseti, ses ve başlangıç gücü tek bir .tres kaynağında birleştirilmelidir.",
+      "effort": "Orta"
+    },
+    {
+      "id": "CODE-15",
+      "severity": "orta",
+      "category": "Yaşam Döngüsü & Bellek",
+      "title": "Player doğma yanıp sönmesi mesh önbelleği bayatlaması ve temizlenmeyen statik 3B model/materyal önbellekleri",
+      "location": "scenes/player/Player.gd:1751-1773; scenes/player/HandRifle.gd:195, 237; scenes/player/SurvivalistModel.gd:63, 103",
+      "observation": "Player._update_spawn_blink() ilk doğuşta _char_mesh altındaki tüm GeometryInstance3D referanslarını _spawn_meshes dizisine bir kez kaydetmekte, ancak sonradan özel karakter gövdesi veya ekipman yenilendiğinde bu listeyi sıfırlamamaktadır. Ayrıca HandRifle (_model_cache, _extra_mat_cache), SurvivalistModel (_custom_cache, _material_cache), MapEnvFx ve ExplosionFx statik önbellekleri oturum boyunca büyüyüp hiçbir zaman temizlenmemekte; farklı harita ve modlar arasında geçiş yapıldıkça kullanılmayan 3B kaynaklar RAM/VRAM'de kalmaktadır.",
+      "recommendation": "Karakter modeli/ekipmanı değiştiğinde _spawn_meshes.clear() çağrılmalı; yüksek bellek tüketen statik 3B model ve doku önbelleklerine ana menüye dönüşte veya düşük bellek durumunda tetiklenebilecek clear_caches() statik temizlik metotları eklenmelidir.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "CODE-16",
+      "severity": "düşük",
+      "category": "GDScript & Tip Güvenliği",
+      "title": "PowerupManager asenkron korutinlerinde (await create_timer) yaşam/maç nesli doğrulaması eksikliği",
+      "location": "scenes/world/PowerupManager.gd:498-501, 877-884, 956-961",
+      "observation": "Player._hide_corpse_later() korutininde _death_token ile yaşam nesli doğrulaması yapılırken, PowerupManager._heal_over_time() (satır 877-884) 4 saniyelik await döngüsünde hedef oyuncu ölüp aynı Player düğümü üzerinde yeniden doğduğunda (respawn aynı düğüm örneğini korur) önceki hayatın şifa tick'lerini yeni hayata uygulamaya devam edebilmektedir. Benzer biçimde _detonate_later() (satır 956-961) ısınma (warmup) aşamasından gerçek maça (_match_go_rpc) geçişte eski turdan kalan zamanlayıcıyı iptal edecek bir maç nesli (match_epoch) kontrolü içermemektedir.",
+      "recommendation": "_heal_over_time() başlangıcında hedefin mevcut ölüm sayacı (death_token) yakalanıp her await sonrasında karşılaştırılmalı; GameManager üzerinde her maç başlangıcında artan bir match_epoch sayacı tutularak _detonate_later ve _expire_later korutinlerinde doğrulanmalıdır.",
+      "effort": "Düşük"
+    }
+  ],
+  "top_priorities": [
+    "1. SmokeCloud.gd statik hacimsel sis referans sayacı yarışını ve _last_env sızıntısını düzeltmek; fener dışındaki 70+ yardımcı OmniLight üzerinde light_volumetric_fog_energy = 0.0 ayarlamak (CODE-03, CODE-08).",
+    "2. Bullet sınıfını Area3D'den hafif Node3D'ye geçirip 128 kapasiteli bir BulletPool kurarak 20 oyunculu çatışmada kare başı sahne örnekleme ve çift fizik yükünü kaldırmak (CODE-04).",
+    "3. BlurBackdrop.gdshader'ın her kare tam ekran mipmap kopyası üretmesini tek seferlik yakalama veya Düşük/Orta profil cam fallback'i ile kesmek ve patlama alev shader'ından gereksiz light() geçişini ayırmak (CODE-07, CODE-11).",
+    "4. Sfx.gd WorkerThreadPool görev kimliğini takip altına alıp stream() içindeki double-checked locking ve global RNG iş parçacığı yarışını gidermek (CODE-06).",
+    "5. Player.gd (2.110 satır) ve PowerupManager.gd sınıflarındaki UI bağımlılıklarını (ChatBox/PowerWheel) merkezi InputLock servisiyle koparmak, çekirdek sınıfları modüler bileşenlere ayırmak ve project.godot'ta GDScript 2.0 unsafe_* tip uyarılarını açmak (CODE-01, CODE-02, CODE-05)."
+  ]
+}

@@ -1,0 +1,215 @@
+{
+  "section_id": "level",
+  "agent_title": "2. Level Designer — Harita Dengesi, Obje Yerleşimi & Görsel Atmosfer",
+  "agent_role": "level-designer + design-review (11 Harita glTF Analizi & Rota Simülasyonu)",
+  "score": 6.8,
+  "executive_summary": "TacticalDark'ın 11 adet v3/v3.1 glTF haritası ve yedek klasik Labirent (Map.tscn) sahnesi; ikili (.bin) geometri ayrıştırması, 1 m gezinme/görüş ızgarası (BFS & 360° LOS raycast) ve GameManager.gd kurallarını birebir koşturan harita başına 5.000 maçlık (toplam 60.000 maç) Monte Carlo simülasyonuyla denetlenmiştir. Mimari açıdan haritaların tam kapasitede 500–588 m²/oyuncu alan yoğunluğuna oturması, yeni v3 revizyonlarında 0.85–0.94 m'lik zıplama engellerinin ≤0.20 m rampalarla tek katlı yatay atış/BotNav düzlemine çekilmesi ve dış dünya kuşağı (outer_world) ile bütünleşik karanlık atmosfer güçlü bir temel sunmaktadır.\n\nBuna karşın seviye tasarımı ve oyun kuralları kesişiminde rekabetçi dengeyi doğrudan bozan iki kritik yapısal sorun tespit edilmiştir: (1) GameManager._spawn_card_and_door yalnızca adayların en yakın tekil spawn'a uzaklığını (15 m / 25 m) kontrol edip 4 takım arası rota varyansını dengelemediği için, 5.000 maçlık uzun vadede takımlar adil görünse bile TEK BİR MAÇTA en şanslı takımla en şanssız takım arasındaki yürünebilir Spawn→Kart→Kapı rotası ortalama 41.3–60.3 m, p90 diliminde ise 53.3–93.6 m (9.4–17.0 sn hareket avantajı) açılmaktadır. (2) Door.gd'deki DOOR_CARRIER_ONLY = true kuralı ve minimap gizliliği yüzünden savunmacı 3 takım çıkış kapısının yerini önceden bilememekte; kilit açılmaya başladığında çıkan 'KAPIYI AÇIYOR' uyarısı ise 5.0 sn'lik kilit süresinde (maks. 25–45 m koşu menzili) 100–124 m'lik haritalarda karşı-oyun (counterplay) üretmeye yetmemektedir. Ayrıca iç mekan haritalarındaki 0.45–0.48 m duvarların %60–%83 oranında Sniper duvar delme eşiğinin (≤1.2 m) altında kalması, 8 haritada spawn'lardan 65–115 m'lik kesintisiz görüş hatlarının çıkması, port_v3'te Z-simetrisinin %34.9'a düşmesi ve kapı çekişme (contested) kontrolünün duvar arkası LOS doğrulaması yapmaması öncelikli seviye tasarımı revizyonları gerektirmektedir.",
+  "metrics": [
+    {
+      "label": "İncelenen Harita & Simülasyon Kapsamı",
+      "value": "11 adet v3/v3.1 glTF harita + 1 klasik Map.tscn · Harita başı 5.000 maç (60.000 Monte Carlo maçı)"
+    },
+    {
+      "label": "Map0 — Labirent v3 (maze_v3)",
+      "value": "124×92 m (11.408 m²) · max_team=5 (570.4 m²/oy; 2v2: 1.426 m²/oy) · 18 Kart / 16 Kapı · 180° Grid Sim: %98.8 · Uzun Vadeli Sapma: 1.07 m · Tek Maç BFS Farkı: Ort. 54.4 m / p90 80.0 m"
+    },
+    {
+      "label": "Map1 — Elçilik Kompleksi (embassy_v3)",
+      "value": "108×80 m (8.640 m²) · max_team=4 (540.0 m²/oy; 2v2: 1.080 m²/oy) · 18 Kart / 16 Kapı · 180° Grid Sim: %95.5 · Uzun Vadeli Sapma: 0.66 m · Tek Maç BFS Farkı: Ort. 49.7 m / p90 75.3 m"
+    },
+    {
+      "label": "Map2 — Yeraltı Kuantum Labirenti (quantum_v3)",
+      "value": "120×90 m (10.800 m²) · max_team=5 (540.0 m²/oy; 2v2: 1.350 m²/oy) · 18 Kart / 16 Kapı · 180° Grid Sim: %95.0 · Uzun Vadeli Sapma: 0.93 m · Tek Maç BFS Farkı: Ort. 45.7 m / p90 71.5 m"
+    },
+    {
+      "label": "Map3 — Çöl Kargo Uçağı Enkazı (desert_v3)",
+      "value": "124×92 m (11.408 m²) · max_team=5 (570.4 m²/oy; 375.2K üçgen) · 12 Kart / 12 Kapı · 180° Grid Sim: %96.5 · Uzun Vadeli Sapma: 1.41 m · Tek Maç BFS Farkı: Ort. 55.8 m / p90 84.6 m"
+    },
+    {
+      "label": "Map3.1 — Çöl İleri Karakolu (desert_v3_1)",
+      "value": "100×100 m (10.000 m²) · max_team=5 (500.0 m²/oy; 130.7K üçgen) · 18 Kart / 16 Kapı (8'i <25m eleniyor!) · 180° Obje Sim: %96.9 · Öklid Sapma: 0.64 m · Tek Maç Öklid Farkı: Ort. 52.6 m / p90 73.4 m"
+    },
+    {
+      "label": "Map4 — Gece Orman Radar Üssü (forest_v3)",
+      "value": "112×84 m (9.408 m²) · max_team=4 (588.0 m²/oy; 374.4K üçgen) · 12 Kart / 12 Kapı · 180° Grid Sim: %97.4 · Uzun Vadeli Sapma: 0.29 m · Tek Maç BFS Farkı: Ort. 44.3 m / p90 63.6 m"
+    },
+    {
+      "label": "Map4.1 — Orman Kereste Kampı (forest_v3_1)",
+      "value": "100.9×100.7 m (10.159 m²) · max_team=5 (507.9 m²/oy; 922 mesh / 160 canopy) · 18 Kart / 16 Kapı · 180° Grid Sim: %77.2 · Uzun Vadeli Sapma: 5.60 m (En Yüksek!) · Tek Maç BFS Farkı: Ort. 51.3 m / p90 79.8 m"
+    },
+    {
+      "label": "Map5 — Karantina Hastanesi (hospital_v3)",
+      "value": "96×72 m (6.912 m²) · max_team=3 (576.0 m²/oy; 2v2: 864 m²/oy) · 18 Kart / 16 Kapı · 180° Grid Sim: %96.3 · Uzun Vadeli Sapma: 0.61 m · Tek Maç BFS Farkı: Ort. 41.3 m / p90 53.3 m"
+    },
+    {
+      "label": "Map6 — Yeraltı Metro İstasyonu (subway_v3)",
+      "value": "112×72 m (8.064 m²) · max_team=4 (504.0 m²/oy; 2v2: 1.008 m²/oy) · 18 Kart / 16 Kapı · 180° Grid Sim: %98.2 · Uzun Vadeli Sapma: 2.79 m · Tek Maç BFS Farkı: Ort. 49.6 m / p90 71.1 m"
+    },
+    {
+      "label": "Map7 — Lojistik Depo Labirenti (warehouse_v3)",
+      "value": "112×80 m (8.960 m²) · max_team=4 (560.0 m²/oy; 2v2: 1.120 m²/oy) · 18 Kart / 16 Kapı · 180° Grid Sim: %99.3 · Uzun Vadeli Sapma: 0.77 m · Tek Maç BFS Farkı: Ort. 48.0 m / p90 64.8 m"
+    },
+    {
+      "label": "Map8 — Gece Konteyner Limanı (port_v3)",
+      "value": "124×92 m (11.408 m²) · max_team=5 (570.4 m²/oy; 99.9K üçgen) · 18 Kart / 16 Kapı · X-Sim: %100 / Z-Sim: %34.9 · Uzun Vadeli Sapma: 2.89 m · Tek Maç BFS Farkı: Ort. 60.3 m / p90 93.6 m (En Yüksek!)"
+    },
+    {
+      "label": "Aday Filtreleme Etkinliği (CARD 15m / DOOR 25m)",
+      "value": "11 v3 haritanın 10'unda %0 aday eliyor · Yalnızca desert_v3_1'de 8/16 kapı (min 20.99 m) ve klasik Map.tscn'de 4/4 kapı (10.82 m) eleniyor"
+    },
+    {
+      "label": "Sniper Duvar Delme (≤1.2m Kalınlık) Oranı",
+      "value": "subway_v3 %82.7 · embassy_v3 %78.0 · quantum_v3 %72.9 · forest_v3 %65.1 · warehouse_v3 %62.7 · hospital_v3 %60.3 · maze_v3 %13.0"
+    },
+    {
+      "label": "Spawn Merkezinden Maks. Kesintisiz Görüş Hattı",
+      "value": "desert_v3 115.5 m · port_v3 (Kuzey) 113.5 m / (Güney) 29.5 m · warehouse_v3 101.5 m · embassy_v3 98.5 m · forest_v3 (T1) 87.5 m · maze_v3 20.5 m"
+    }
+  ],
+  "strengths": [
+    "Tam Kapasite Alan Ölçeklenmesi Tutarlılığı (NetworkManager.gd:33-78): Haritaların alan büyüklükleri (6.912 m² – 11.408 m²) ile max_team (3, 4 ve 5) tavanları mükemmel eşleştirilmiş; kendi maksimum oyuncu sayısında 11 haritanın tamamı 500.0 – 588.0 m²/oyuncu gibi dar ve dengeli bir yoğunluk bandında kalıyor.",
+    "Tek Katlı Yürünebilirlik ve BotNav Düzeltmeleri (build_subway_v3.js:9-10, build_port_v3.js:10-14): Eski sürümlerde botları kilitleyen ve yatay mermi isabetini bozan 0.85 m Metro ray çukuru (-0.18 m'ye indirildi) ile 0.94 m Liman rıhtım basamağı (+0.16 m gemi güvertesi + 6 adet 4.5 m genişliğinde eğimli rampa ile birleştirildi) Player.STEP_HEIGHT = 0.42 m altına çekilerek akıcı gezinme sağlanmış.",
+    "Hibrit Çarpışma ve Su Kenarı Güvenliği (ImportedMap.gd:21-38, 297-314, 581-644): Kaya, kütük, sandık ve araçlara dolu convex çarpışma verilip Quonset gibi içbükey kabukların trimesh bırakılması kapsül sıkışmalarını çözmüş; Liman'da VOID_WALL_LAYER (katman 16) sayesinde oyuncular suya düşmezken mermi ve bombaların su üzerinden geçebilmesi taktiksel açıdan çok doğru kurgulanmış.",
+    "Sahne Ön-Isıtma ve Görsel Çevre Bütünlüğü (ImportedMap.gd:191-250, 340-425, MapEnvFx.gd:94-129): Yükleme perdesi arkasında opak+saydam materyal varyantlarının, gölgeli ışıkların ve hacimsel sisin derlenmesi (prewarm) maç içi takılmaları önlüyor; harita sınırları dışına prosedürel kaya/zemin kuşağı (outer_world) ve haritaya özgü düşük maliyetli GPU partikülleri atmosferi güçlendiriyor.",
+    "180° Dönel Geometri Simetrisi ve Karanlık Disiplini: warehouse_v3 (%99.3), maze_v3 (%98.8), subway_v3 (%98.2), forest_v3 (%97.4), desert_v3 (%96.5) ve hospital_v3 (%96.3) haritalarında siper ızgarası yüksek dönel simetriye sahip; yeni üretilen 6 v3/v3.1 haritada tüm materyallerde emissiveFactor tamamen sıfırlanarak el feneri odaklı gerilim korunmuş."
+  ],
+  "findings": [
+    {
+      "id": "LVL-01",
+      "severity": "kritik",
+      "category": "Maç Adaleti",
+      "title": "Kart/Kapı Seçim Algoritması Tek Maçta 41–60 m Ortalama (p90: 53–94 m) Takım Rota Farkı Yaratıyor",
+      "location": "autoload/GameManager.gd:651-737",
+      "observation": "_spawn_card_and_door() içindeki _fair_points() fonksiyonu yalnızca adayların herhangi bir spawn noktasına 15.0 m (kart) ve 25.0 m (kapı) mesafeden yakın olmamasını denetlemekte, seçilen kart-kapı çiftinin 4 takım arasındaki mesafe farkını (spread) hiç kontrol etmemektedir. 11 v3 haritanın 10'unda tüm adaylar zaten ≥18.6 m (kart) ve ≥26.3 m (kapı) uzakta olduğu için bu filtreler %0 aday elemektedir. 5.000 maçlık BFS gezinme simülasyonunda, kart bir çeyrekte doğduğunda o köşedeki takım karta ~20–26 m yürürken çapraz köşedeki takım 95–115 m yürümektedir. Tek bir maçta en yakın takımla en uzak takım arasındaki Spawn→Kart→Kapı rota farkı ortalaması (ve p90 değeri): port_v3'te 60.28 m (p90: 93.64 m), desert_v3'te 55.81 m (p90: 84.57 m), maze_v3'te 54.41 m (p90: 79.98 m), forest_v3_1'de 51.28 m (p90: 79.84 m), embassy_v3'te 49.71 m (p90: 75.25 m), subway_v3'te 49.61 m (p90: 71.05 m) ve en küçük hospital_v3'te bile 41.28 m'dir (p90: 53.25 m). Bu fark Runner yürüyüş hızında (5.5 m/s) tek maçta 9.7 ila 17.0 saniye bedava ilk temas avantajı demektir.",
+      "recommendation": "Tek kartlı modda (card_count == 1) kart adaylarını haritanın merkez kuşağından (4 takımın BFS veya Öklid Spawn→Kart mesafeleri arasındaki max-min farkı ≤ 22 m olan adaylardan) seçin veya seçilen Kart için Kapıyı, kart yakınındaki takımın avantajını dengeleyecek karşı/ters çeyrekteki DoorPoints arasından ağırlıklı seçin: her (card, door) çifti için 4 takımın `dist(Spawn_t, Card)` veya ortak olmayan rota bileşeninin standart sapmasını minimize eden en iyi %25'lik adil çift havuzundan rastgele seçim yapın.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "LVL-02",
+      "severity": "kritik",
+      "category": "Karşı-Oyun",
+      "title": "DOOR_CARRIER_ONLY = true, Minimap Gizliliği ve 5 sn Kilit Süresi Savunmacı Karşı-Oyununu İmkânsız Kılıyor",
+      "location": "scenes/world/Door.gd:60-62, scenes/world/ProximityReveal.gd:47-56, autoload/GameManager.gd:22",
+      "observation": "Door.gd'de DOOR_CARRIER_ONLY = true ve REVEAL_FAR = 10.0 m olarak ayarlanmıştır; Minimap.gd ise (Uydu gücü aktifken bile, satır 192) kapı konumunu asla göstermez. Sonuç olarak kartı taşımayan 3 rakip takım, haritadaki 16 kapı adayından hangisinin aktif çıkış olduğunu yanından geçseler dahi göremezler. Taşıyıcı kapı çemberine (3.0 m) girdiğinde HUD.gd:1933 tüm rakiplere 'X TAKIM KAPIYI AÇIYOR' uyarısı ve konumsuz bip sesi verir, ProximityReveal.gd:54 ise kapıyı yalnızca 18.0 m yakındaki rakiplere açar. Ancak DOOR_UNLOCK_TIME = 5.0 sn'dir (Deathmatch'te 3.5 sn). En hızlı sınıf Runner 4 sn tam sprint + 1 sn yürüyüşle 5 saniyede en fazla 45.5 m, Tank ise yalnızca 25.0 m yol alabilir. 108×80 m – 124×92 m'lik haritalarda kapının yerini bilmeyen savunmacıların 5 saniyede doğru köşeyi tahmin edip 3 m'lik çembere yetişmesi istatistiksel olarak olanaksızdır.",
+      "recommendation": "1) DOOR_CARRIER_ONLY = false yaparak tüm oyuncuların keşif aşamasında 10 m yaklaştıklarında aktif tahliye noktasını görüp pusu/savunma kurabilmesini sağlayın (GDD §2 ve §7 ile tam uyumlu). 2) Kapı kilidi açılmaya başladığında (door_unlock > 0.0) Minimap üzerinde kart alımındaki 3 sn'lik uyarı halkasına benzer şekilde kapı yönünü/bölgesini nabızlı bir ikonla işaretleyin ve 4 takımlı büyük haritalarda (>9.000 m²) DOOR_UNLOCK_TIME süresini 5.0 sn'den 7.5–8.0 sn'ye çıkarın.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "LVL-03",
+      "severity": "yüksek",
+      "category": "Karşı-Oyun",
+      "title": "Kapı Kilit Çemberi Çekişme (Contested) Kontrolü Duvar Arkası Görüş Hattı (LOS) Doğrulaması Yapmıyor ve desert_v3_1'de 16/16 Kapı Duvarla Kesişiyor",
+      "location": "autoload/GameManager.gd:1256-1268, Map3_Col_Ileri_Karakolu_5v5v5v5_v3_1.gltf",
+      "observation": "GameManager._update_door_unlock() içinde kapı kilidini durduran `contested` kontrolü yalnızca `Vector2(op.x - dp.x, op.z - dp.z).length() <= DOOR_UNLOCK_RADIUS (3.0 m)` 2B mesafesine bakmakta, taşıyıcı veya kapı merkezi ile rakip arasında duvar olup olmadığını (PhysicsRayQueryParameters3D) kontrol etmemektedir. İç mekan haritalarında duvar kalınlığı 0.45–0.48 m olduğundan, kapının bitişiğindeki duvarın arka odasında duran bir rakip hiç görünmeden ve ateş hattına girmeden kilidi sonsuza dek dondurabilmektedir. Ayrıca glTF çakışma analizimizde desert_v3_1 haritasındaki 16 kapı adayının tamamının (16/16) dış çevre surlarının hemen dibine yerleştirildiği ve 3.0 m'lik kilit çemberinin katı duvar geometrisiyle kesiştiği, üstelik 16 kapının 8'inin spawn'lara 20.99–24.8 m mesafede kaldığı için DOOR_MIN_FROM_SPAWN (25 m) tarafından kalıcı olarak elendiği saptanmıştır.",
+      "recommendation": "GameManager.gd:1265'teki `contested` koşuluna kapı merkezinden `(dp + Vector3(0, 1.0, 0))` rakip gövdesine `(op + Vector3(0, 1.0, 0))` maske 1 ile `intersect_ray` görüş kontrolü ekleyin (arada duvar varsa kilidi durduramasın). desert_v3_1 üretim betiğinde DoorPoints noktalarını dış surlardan en az 3.6 m içeriye ve köşe spawn'lardan ≥26.5 m uzağa taşıyarak elenen 8 kapı adayını aktif havuza geri kazandırın.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "LVL-04",
+      "severity": "yüksek",
+      "category": "Maç Adaleti",
+      "title": "Kart/Kapı Adaylarının Güneydoğu (SE) Çeyreğine Yığılması ve forest_v3_1'de 5.60 m Kalıcı Takım Yanlılığı",
+      "location": "tools/build_forest_v3_1.js, tools/build_subway_v3.js, tools/build_port_v3.js",
+      "observation": "glTF marker dağılım analizinde 11 haritanın 9'unda CardPoints ve DoorPoints adaylarının çeyreklere (NW, NE, SW, SE) eşit dağılmadığı, sistematik olarak SE (Takım 3 - Sarı) çeyreğine yığıldığı ölçülmüştür: CardPoints dağılımı maze_v3, quantum_v3 ve port_v3'te {NW:2, NE:4, SW:5, SE:7}; hospital_v3, subway_v3 ve warehouse_v3'te {NW:3, NE:4, SW:4, SE:7} şeklindedir. Kapı da SE'de daha sık seçilip _filter_away_from_door (22 m) SE kartlarını elediğinde asimetrik bir geri tepme oluşmakta; 5.000 maç sonunda 'maça en kısa rotayla başlama payı' (%25 olması gerekirken) quantum_v3'te Takım 0 için %37.9'a çıkıp Takım 2 için %17.1'e, hospital_v3'te Takım 0 %37.2 iken Takım 1 %16.2'ye, subway_v3'te Takım 0 %37.4 iken Takım 2 %16.1'e düşmektedir. Ayrıca forest_v3_1'de kereste fabrikası/kışla asimetrisi nedeniyle Kuzey takımları (ort. 117.8–118.7 m) Güney takımlarına (122.6–123.4 m) kıyasla her maç kalıcı 5.60 m; port_v3'te 2.89 m (Öklid 3.16 m); subway_v3'te 2.79 m rota avantajına sahiptir.",
+      "recommendation": "18 kart ve 16 kapı adayını tüm harita üretim betiklerinde tam 180°/90° çeyrek simetrisiyle (ör. her çeyrekte tam 4 kapı ve 4 kart + merkez eksende simetrik 2 kart = {NW:4, NE:4, SW:4, SE:4} + 2 merkez) yeniden konumlandırın. forest_v3_1'de güney spawn'ların (-41/+41, +41) doğu/batı bina giriş kapılarını kuzey cephesiyle eşdeğer açıklığa getirin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "LVL-05",
+      "severity": "yüksek",
+      "category": "Harita Simetrisi",
+      "title": "Gece Konteyner Limanı'nda (port_v3) Kuzey-Güney Simetri Çöküşü (%34.9) ve 113.5 m Kuzey Spawn Görüş Hattı",
+      "location": "asset model/haritalar/Map8_Liman_v3/Map8_Gece_Konteyner_Limani_5v5v5v5_v3.gltf",
+      "observation": "port_v3 X ekseninde %100.0 ayna simetrisine sahipken, Z ekseni ve 180° dönel obje simetrisi %34.9'a (grid bazında Z: %49.8, Rot180: %57.3) düşmektedir. Kuzey yarıda yoğun konteyner labirenti (NW:38, NE:45 katı siper) yer alırken, güney yarıda su havuzu ve kargo gemisi (SW:54, SE:58) bulunmaktadır. Daha kritik olarak, Kuzey takımlarının (Takım 0: (-52, -38) ve Takım 1: (52, -38)) spawn merkezlerinden doğu-batı ekseni boyunca çıkan kesintisiz görüş hattı 113.0–113.5 m'ye ulaşırken, Güney takımlarının (Takım 2 ve 3) maksimum spawn görüş hattı 29.5 m ile sınırlıdır. Bu asimetri hem Takım 1'in en yakın rota payını %16.8'e düşürmekte (Takım 2: %32.4) hem de kuzey koridorunda doğan oyuncuları karşı kuzey takımının Sniper ateşine açık bırakmaktadır.",
+      "recommendation": "port_v3'te kuzey spawn bölgelerinin (-52/+52, -38) hemen önüne doğu-batı çevre koridorunu bölen açılı konteyner/gümrük kulübesi siperleri (L-şekilli spawn çıkış perdesi) ekleyerek 113.5 m'lik görüş hattını ≤30 m'ye kırın; gemi güvertesi üzerindeki kart/kapı geçiş maliyetini kuzey konteyner labirenti rotalarıyla eşitleyin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "LVL-06",
+      "severity": "yüksek",
+      "category": "Obje & Siper",
+      "title": "8 Haritada Spawn'lardan 65–115 m Açık Görüş Koridorları ve İç Duvarların %60–%83'ünün Sniper Tarafından Delinebilmesi",
+      "location": "scenes/player/Player.gd:68, scenes/weapons/Bullet.gd:25,174-185, tools/build_*_v3.js",
+      "observation": "GDD §5.2 Madde 3 'Hiçbir uzun koridor bir spawn'ı doğrudan görmemeli' ve §5.3 'Duvar kalınlığı en az 1 m' kurallarını koymaktadır. Ancak 360° ızgara raycast ölçümümüzde yalnızca maze_v3 (18.0–20.5 m ve 1.2 m kalınlığında duvarlar) bu iki kuralı sağlamaktadır. Spawn merkezinden çıkan kesintisiz görüş hattı desert_v3'te 115.5 m (121 adet >45 m koridor), port_v3 kuzeyde 113.5 m, warehouse_v3'te 101.5 m (109 koridor), embassy_v3'te 98.5 m, forest_v3'te yalnızca Takım 1 (NE) için asimetrik 87.5 m (diğer takımlar 54–61.5 m), forest_v3_1'de yine Takım 1 için 86.5 m (Takım 0: 59 m), quantum_v3'te 80.5 m, subway_v3'te 67.0 m ve hospital_v3'te 65.5 m'dir. Eşzamanlı olarak Sniper mermisi `max_wall_pierces = 1` ve `WALL_THICKNESS_GRACE = 1.2 m` ile 1.2 m'den ince tüm engelleri delmektedir (%50 hasar: ≤18 m'de 60 hasar). İç mekan duvarları 0.45–0.48 m üretildiği için subway_v3'te siperlerin %82.7'si, embassy_v3'te %78.0'i, quantum_v3'te %72.9'u, warehouse_v3'te %62.7'si ve hospital_v3'te %60.3'ü Sniper mermisini durduramamaktadır.",
+      "recommendation": "1) Tüm v3 haritalarda 4 takımın spawn ceplerinin çıkışına doğrudan dış çevre koridorunu kesen 'dog-leg' (Z-kıvrımlı) tam boy siper/duvar yerleştirerek spawn LOS mesafesini ≤28 m ile sınırlayın ve forest_v3/v3_1'deki NE spawn açık koridor asimetrisini kapatın. 2) Bullet.gd'de `WALL_THICKNESS_GRACE` değerini 1.2 m'den 0.40 m'ye çekin veya ana mimari taşıyıcı duvarları (`Wall_*`) ince prop siperlerinden (`Barrier_*`, `Crate_*`, `Sandbag_*`) ayırarak Sniper'ın yalnızca ince prop siperlerini delmesini, 0.45 m'lik ana oda duvarlarını delmemesini sağlayın.",
+      "effort": "Orta"
+    },
+    {
+      "id": "LVL-07",
+      "severity": "orta",
+      "category": "Ölçeklenme",
+      "title": "2v2v2v2 (8 Oyuncu) Formatında Büyük Haritalarda 1.350–1.426 m²/Oyuncu Boşluğu ve Düşük Çatışma Temposu",
+      "location": "autoload/NetworkManager.gd:19-20,33-78,1066-1077",
+      "observation": "NetworkManager.MAPS harita başına yalnızca üst takım sınırını (`max_team`) kısıtlamakta, alt sınır olan 2v2v2v2 (8 oyuncu) formatında ise hiçbir harita kısıtı veya oyun alanı daraltması uygulamamaktadır. 11.408 m²'lik maze_v3, desert_v3 ve port_v3 ile 10.800 m²'lik quantum_v3 haritaları 2v2v2v2 oynandığında oyuncu başına düşen brüt alan 540–570 m²'den 1.350–1.426 m²/oyuncu'ya (2.5 katına) fırlamaktadır. Varsayılan yürüyüş hızının 3.0–5.5 m/s ve kart/fener fark edilme menzilinin 8–26 m olduğu karanlık atmosferde bu seyrelme, ilk temas süresini uzatmakta ve taşıyıcı öldüğünde yeniden doğan 2 kişilik takımın harita genelinde toparlanmasını zorlaştırmaktadır.",
+      "recommendation": "NetworkManager.MAPS sözlüğüne `min_team` önerisi/uyarısı ekleyin veya 2v2v2v2 / ≤10 oyunculu odalarda büyük (≥10.000 m²) haritalar seçildiğinde iç çemberdeki spawn ve kapı noktalarını aktif eden 'Kompakt Sektör' (`Bounds` yarı düzlemlerini %75'e daraltan iç halka spawn seti) desteğini devreye alın.",
+      "effort": "Orta"
+    },
+    {
+      "id": "LVL-08",
+      "severity": "orta",
+      "category": "Aydınlatma & Görsellik",
+      "title": "Gölgesiz Otomatik Duvar Lambalarının (6.5 m) 0.45 m İç Duvarlardan Işık Sızdırması ve Açık Harita Dağılım Dengesizliği",
+      "location": "scenes/world/WallLamps.gd:20-21,91-99, scenes/world/ImportedMap.gd:761-815",
+      "observation": "11 glTF haritanın tamamında `WallLamps` ve `PowerupPoints` düğümleri boş (0 marker) olduğundan tüm lambalar ImportedMap._place_lamps() ile yüksekliği ≥2.4 m olan duvarlara otomatik asılmaktadır (hospital_v3: 28, subway_v3: 33, embassy_v3: 36, warehouse_v3: 37, diğerleri: 39–40 lamba). WallLamps.gd:98'de performans için `shadow_enabled = false` ve `RANGE = 6.5 m` kullanılmıştır. Ancak hospital_v3, subway_v3, embassy_v3 ve quantum_v3'te duvar kalınlığı yalnızca 0.45–0.48 m olduğundan, koridora asılan her lamba duvarın arka tarafındaki karanlık odayı da ~6 m boyunca aydınlatarak 'karanlık odada saklanma' taktiğini yanıltmaktadır. Ayrıca forest_v3, forest_v3_1 ve desert_v3 gibi açık arazi haritalarında ≥2.4 m dikey duvarlar ağırlıkla dış sınır kayalıklarında bulunduğu için lambalar harita çeperine toplanmakta, merkez vadiler ışıksız kalmaktadır.",
+      "recommendation": "1) WallLamps.gd'de OmniLight3D yerine duvar normali yönünde 150° açılı gölgesiz `SpotLight3D` kullanarak ışığın 0.45 m'lik duvarın arkasına sızmasını sıfır gölge maliyetiyle engelleyin. 2) Harita üretim betiklerinde (`build_*_v3.js`) kritik kavşaklara, direklere ve kart kaidelerinin yakınındaki taktik tuzak noktalarına el yapımı `WallLamps` Marker3D düğümleri gömün; `_place_lamps` yalnızca glTF'de marker yoksa devreye girsin.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "LVL-09",
+      "severity": "orta",
+      "category": "Aydınlatma & Görsellik",
+      "title": "5 Haritada Kalan Gömülü Emissive Yüzeyler ve NetworkManager.MAPS'te Unutulmuş Aydınlatma Çarpanları",
+      "location": "autoload/NetworkManager.gd:33-78, scenes/world/ImportedMap.gd:115-117,765",
+      "observation": "ImportedMap.gd satır 115–117 ve 765, harita sözlüğünden `emission_scale`, `water_emission`, `lamp_scale` ve `lamp_energy` parametrelerini okuyacak şekilde tasarlanmıştır. Ancak NetworkManager.MAPS dizisinde 11 haritanın hiçbirinde bu parametreler tanımlı değildir (varsayılan 1.0 çalışmaktadır). Yeni revize edilen 6 haritada materyal emisyonu 0 iken; glTF taramamızda desert_v3 (8 mesh), forest_v3 (8 mesh), subway_v3 (8 mesh), hospital_v3 (7 mesh, 2 materyal) ve embassy_v3 (4 mesh) haritalarında hâlâ `emissiveFactor > 0` olan parlak yüzeyler bulunduğu ve SceneLighting.gd'de Yüksek/Ultra kalitede `glow_hdr_threshold = 1.0` ile birleştiğinde Düşük/Orta kalite oyuncularına göre farklı karanlık okunabilirliği ürettiği tespit edilmiştir.",
+      "recommendation": "Kalan 5 haritadaki (`embassy_v3`, `desert_v3`, `forest_v3`, `hospital_v3`, `subway_v3`) dekoratif mesh emisyonlarını GDD §6 ('Yeni hiçbir asset karanlığı bozacak kadar parlak olmamalı') uyarınca kontrol edip NetworkManager.MAPS içinde gerekli olanlara açıkça `emission_scale` ve `lamp_energy` değerlerini tanımlayın.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "LVL-10",
+      "severity": "orta",
+      "category": "Aydınlatma & Görsellik",
+      "title": "Görüş Engeli Saydamlaştırmasında 25–100 m'lik Tekil Büyük Mesh'ler ve Klasik Labirent'te Saydamlaştırma Eksikliği",
+      "location": "scenes/world/ImportedMap.gd:833-897,939-953, scenes/world/Map.gd:65-73",
+      "observation": "CameraController FOV 40° ve -50° açıyla oyuncuya ~39 m uzaktan bakarken ImportedMap.gd kamera-oyuncu arasına giren çarpışmalı mesh'leri `OCCLUDE_ALPHA = 0.72` ile şeffaflaştırmaktadır. Ancak glTF analizimizde port_v3'te 12 adet, forest_v3_1'de 4 adet ve desert_v3_1'de 3 adet (100 m'lik dış çevre surları dahil) yatay boyutu 25 metreyi aşan tek parça yüksek mesh tespit edilmiştir; kamera ışını bu parçalardan birine değdiğinde 25–100 m'lik cephenin tamamı tek seferde şeffaflaşmaktadır. Ayrıca forest_v3_1'de 160 adet ağaç tepesi (`Canopy`) bulunmasına rağmen `MAX_CANOPY_FADE = 6` sınırı yoğun korulukta bazı ağaç tepelerini opak bırakabilmekte; yedek `Map.tscn` (`Map.gd`) sahnesinde ise tüm labirent tek bir `MazeMesh` olduğu için görüş engeli saydamlaştırma hiç çalışmamaktadır.",
+      "recommendation": "port_v3 (gemi üst yapısı/bordası), forest_v3_1 ve desert_v3_1'deki >25 m'lik tekil duvar/gövde mesh'lerini üretim betiklerinde en fazla 8–10 m'lik modüler segmentlere bölün. forest_v3_1 gibi 160 canopy içeren haritalarda yakın ağaç tepelerini 2×2'lik küme mesh'leri halinde birleştirerek hem mesh sayısını düşürün hem de `MAX_CANOPY_FADE` kapsamını genişletin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "LVL-11",
+      "severity": "orta",
+      "category": "Obje & Siper",
+      "title": "Zıplanabilir Alçak Siperlerde (0.42–1.14 m) İnsan-Bot Gezinme Ayrışması ve Zemin Kotu Farkları",
+      "location": "scenes/player/Player.gd:134-137,1432, scenes/world/ImportedMap.gd:70-73",
+      "observation": "Oyuncular `STEP_HEIGHT = 0.42 m`'ye kadar basamakları otomatik çıkmakta ve `JUMP_VELOCITY = 7.4` / `AIR_GRAVITY = 24.0` ile 1.14 m yüksekliğe zıplayabilmektedir; botlar ise `NAV_STEP_MAX = 0.75 m` üzerindeki hiçbir engeli aşamamaktadır. 11 v3 haritanın tamamında 49 ila 115 adet alçak/zıplanabilir siper (`0.42 m < h < 1.6 m`; ör. forest_v3_1: 115, port_v3: 103, desert_v3_1: 101, quantum_v3 ve subway_v3: 88'er adet konveyör, konsol, sandık, kütük) bulunmaktadır. İnsan oyuncular 0.85–1.10 m'lik bu siperlerin üzerine çıkıp bıçak modunda veya kart taşırken botların erişemediği güvenli adacıklar oluşturabilmektedir. Ayrıca forest_v3_1 (`FloorY: -0.31..+0.96 m`), desert_v3 (`-0.50..+0.13 m`) ve subway_v3 (`-0.43..+0.21 m`) haritalarındaki kot değişimleri, düzlem tabanlı çömelme mermi bağışıklığının okunabilirliğini zorlaştırmaktadır.",
+      "recommendation": "Üzerinde durulması istenmeyen 0.85–1.15 m yüksekliğindeki taktik siperlerin (kum torbası, konveyör, konsol, sandık yığını) üst çarpışma yüzeyini hafif eğimli/pahlı yapın veya görünmez 1.5 m engel tavanıyla kapatın; geçiş olarak tasarlanan alçak engellerde ise BotBrain'e `0.42 m < Δh ≤ 1.05 m` basamaklar için zıplama tetikleyicisi (`set_bot_input(..., jump=true)`) ekleyin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "LVL-12",
+      "severity": "orta",
+      "category": "Aydınlatma & Görsellik",
+      "title": "Eski v3 (375K Üçgen) ve Yeni v3.1 (922 Draw-Call Mesh) Çöl/Orman Haritaları Arasında Performans ve Standart Uçurumu",
+      "location": "autoload/NetworkManager.gd:46-61, Map3_Col_v3, Map4_Orman_v3, Map4_Orman_v3_1",
+      "observation": "NetworkManager.MAPS listesinde aynı temanın hem eski v3 hem yeni v3.1 sürümleri birlikte tutulmaktadır. Eski `desert_v3` (375.234 üçgen) ve `forest_v3` (374.402 üçgen), hedef Iris Xe iGPU poligon bütçesini (110K–165K üçgen) ~2.3 kat aşmakta ve yeni standart olan 18 kart / 16 kapı yerine yalnızca 12 kart / 12 kapı adayı içermektedir. Yeni `forest_v3_1` ise üçgen sayısını 127.344'e başarıyla düşürmüş olmasına karşın, ayrı ayrı dışa aktarılan 160 ağaç tepesi, gövdeler, eğrelti otları ve 204 decal nedeniyle toplam `MeshInstance3D` sayısını 922'ye (diğer tüm v3 haritalar 438–500 mesh aralığındadır) çıkararak sahne ağacı, gölge kırpma ve frustum culling yükünü iki katına çıkarmıştır.",
+      "recommendation": "desert_v3 ve forest_v3 haritalarını da v3.1 optimizasyon standardına (130K–160K üçgen, 18 kart / 16 kapı, 0 istenmeyen emisyon) yükseltin; `build_forest_v3_1.js` içinde çarpışmasız yer decal'lerini (`Decal_*`) ve ot öbeklerini (`Grass_*`) 8×8 m'lik sektör kümeleri (chunk) halinde tek mesh'te birleştirerek 922 olan düğüm sayısını ~380'e indirin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "LVL-13",
+      "severity": "düşük",
+      "category": "Aydınlatma & Görsellik",
+      "title": "Karanlıkta Görsel Bölge İşaretleyicileri (Wayfinding/Callouts) Eksikliği ve Yedek Map.tscn'de 4/4 Kapı Elenmesi",
+      "location": "scenes/ui/Minimap.gd:78-90, scenes/world/WallLamps.gd:14-18, scenes/world/Map.tscn:143-176",
+      "observation": "GDD §5.2 Madde 7 karanlıkta sinir bozucu kaybolmaları önlemek için bölgelere ayırt edici renkli lamba tonu ve yer işaretleri istemektedir. v3 haritalar 4 farklı tematik kanatla inşa edilmiş olsa da WallLamps.gd haritanın her yerinde aynı rastgele sodyum/floresan renk ağırlığını (%55/%30/%15) kullanmakta ve Minimap.gd yalnızca düz beyaz duvar maskesi çizip sektör adı/renk kodu göstermemektedir; bu durum takım içi sözlü yön tarifini ('Morg', 'Kasa', 'B Peronu') zorlaştırmaktadır. Ek olarak yedek sahne `Map.tscn`'de 6 kart adayının tamamı merkezdeki 6×10 m'lik alanda toplanmış, 4 kapı adayının tamamı `(±44.5, ±34.5)` ise köşe spawn'lara 10.82 m mesafede kaldığı için `DOOR_MIN_FROM_SPAWN (25 m)` filtresinde 4/4 elenerek fallback ile bir takımın 10.8 m dibinde doğmaktadır.",
+      "recommendation": "Her haritanın 4 çeyreğine çok düşük enerjili farklı yerel lamba renk sıcaklığı (ör. Kuzeybatı kehribar, Kuzeydoğu soğuk buz beyazı, Güneybatı soluk camgöbeği, Güneydoğu acil durum kızılı) atayın ve Minimap/TAB haritasına 4 kısa sektör etiketi ekleyin. Yedek `Map.tscn` tutulacaksa DoorPoints koordinatlarını spawn'lardan ≥28 m uzağa taşıyın veya yedek sahneyi doğrudan `maze_v3` (`ImportedMap.tscn`) olarak güncelleyin.",
+      "effort": "Düşük"
+    }
+  ],
+  "top_priorities": [
+    "1. Tek Maç Rota Adaleti (GameManager.gd): _spawn_card_and_door() içine 4 takımın BFS/Öklid Spawn→Kart→Kapı mesafe farkını (spread) hesaplayan bir adalet filtresi ekleyerek tek maçtaki p90 70–94 m'lik rota uçurumunu ≤25 m altına indirin.",
+    "2. Çıkış Kapısı Karşı-Oyun Reformu (Door.gd & GameManager.gd): DOOR_CARRIER_ONLY = false yapın, kilit açılırken minimap'te kapı bölgesini nabızlı gösterin, büyük haritalarda kilit süresini 7.5 sn'ye çıkarın ve `contested` kontrolüne duvar arkası istismarını önleyen `intersect_ray` (LOS) şartı ekleyin.",
+    "3. Spawn Görüş Kalkanı & Sniper Duvar Delme Kalibrasyonu: Spawn'lardan 80–115 m uzanan açık çevre koridorlarını (desert_v3, port_v3, warehouse_v3, embassy_v3, forest_v3/v3_1) L-siperlerle ≤28 m'ye kırın; Bullet.gd `WALL_THICKNESS_GRACE` değerini 1.2 m'den 0.40 m'ye çekerek 0.45 m'lik iç oda duvarlarının Sniper tarafından delinmesini önleyin.",
+    "4. Harita Simetrisi ve Kapı Havuzu Düzeltmeleri: Kart/kapı adaylarındaki Güneydoğu (SE) yığılmasını 4 çeyrekte simetrik (4×4) dengeleyin; port_v3 kuzey-güney asimetrisini, forest_v3_1'deki 5.6 m takım yanlılığını ve desert_v3_1'de dış duvarla çakışıp %50'si elenen kapı noktalarını düzeltin.",
+    "5. Gölgesiz Lamba Sızıntısı ve Draw-Call Optimizasyonu: WallLamps.gd'de OmniLight3D yerine duvar dışına bakan 150° SpotLight3D kullanarak 0.45 m duvarlardan arka odaya ışık sızmasını kesin; forest_v3_1'deki 922 mesh'i sektör bazlı birleştirip eski 375K üçgenli desert_v3/forest_v3 haritalarını v3.1 bütçesine çekin."
+  ]
+}

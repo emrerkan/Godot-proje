@@ -1,0 +1,207 @@
+{
+  "section_id": "audio",
+  "agent_title": "5. Ses Uzmanı — Ses Tasarımı, Miks Dengesi & Teknik Ses Altyapısı",
+  "agent_role": "audio-specialist (Dalga Formu/Format Analizi + Godot 3D Ses & Miks Denetimi)",
+  "score": 5.4,
+  "executive_summary": "TacticalDark'ın ses altyapısı; izometrik/tepeden kamera uzaklığını telafi etmek için dinleyiciyi yerel oyuncunun kafa hizasına indiren kamera-yaw kilitli SfxListener.gd, sürekli düğüm yaratımını azaltan AudioStreamPolyphonic tabanlı oyuncu/arayüz ses havuzları, 5 karaktere özel gerçek silah kayıtları ve sahne geçişlerinde kesilmeyen ducking destekli MenuMusic.gd gibi sağlam mühendislik temellerine sahiptir. Python ile gerçekleştirilen 68 dosyalık (7.51 MB; 34 WAV, 25 OGG, 9 MP3) dalga formu ve başlık denetiminde hiçbir WAV dosyasında dijital örnek kırpılmasına (0 clipped sample) rastlanmamış, silah ve bomba kayıtlarının başlangıç vuruşlarının (transient) ≤4 ms hassasiyetle hizalandığı doğrulanmıştır.\n\nBuna karşın karanlık koridorlarda işitsel istihbarata dayanan taktiksel bir çok oyunculu nişancı oyunu için kritik teknik ve sanatsal açıklar tespit edilmiştir: 3D dünyada AudioStreamPlayer3D ile çalınan aktif ses dosyalarının 26 tanesi Stereo kanallıdır (faz iptali ve 2x decode/RAM yükü), duvar arkası ses boğulması (raycast low-pass occlusion) ve mekan akustiği (reverb) tamamen eksiktir, 400–1000 m menzilli Sniper/Özel Silah atışları _voice.max_distance=60 m sınırı yüzünden 60 m öteden tamamen sessiz kalmaktadır. AudioServer kanallarında Limiter/Compressor bulunmaması 20 oyunculu çatışmalarda toplam sinyali 0 dBFS üstüne taşıyarak sert kırpılmaya açık bırakmakta; PowerWheel.gd içinde play_ui perde parametresine yanlışlıkla 0.05/0.04 geçilmesi sesleri 20-25 kat yavaşlatarak bozmakta; menü hover ve yükseltme/görev ödülü onaylarında gerçek SMG ve AK-47 ateş seslerinin kullanılması ciddi işitsel yorgunluk yaratmaktadır. Ayrıca tuzak (ayı kapanı), sağlık, görünmezlik, uydu taraması, güç toplama, mermi duvar çarpması ve harita ambiyansı gibi temel mekanikler tamamen sessizdir ve CREDITS.md dosyasında ana menü müziği dahil aktif varlıkların önemli bir kısmının lisans/AI telif beyanı eksiktir.",
+  "metrics": [
+    {
+      "label": "Toplam Ses Envanteri & Boyut",
+      "value": "68 dosya / 7.51 MB (67 SFX: 3.55 MB + 1 Müzik: 3.96 MB) + 10 Kod Sentezi (SYNTH)"
+    },
+    {
+      "label": "Format Dağılımı",
+      "value": "34 WAV (PCM 16-bit, import: QOA mode=2), 25 OGG Vorbis, 9 MP3 (8 SFX + 1 Müzik)"
+    },
+    {
+      "label": "Örnekleme Hızı (Sample Rate) Dağılımı",
+      "value": "4 farklı hız: 48 kHz (35 dosya), 44.1 kHz (32 dosya), 24 kHz (1 dosya), 22.05 kHz (10 SYNTH)"
+    },
+    {
+      "label": "Kanal Yapısı & 3D Stereo İhlali",
+      "value": "40 Mono / 28 Stereo dosya — Aktif 3D konumsal seslerde 26 Stereo varyant (12 ses olayı)"
+    },
+    {
+      "label": "WAV Peak & RMS dBFS Aralığı",
+      "value": "Peak: -4.44 .. -0.03 dBFS (0 kırpılma) | Silah RMS: -30.05 .. -26.16 dBFS vs Bomba RMS: -12.85 dBFS"
+    },
+    {
+      "label": "Başlangıç Gecikmesi (Leading Silence @ -25 dBFS)",
+      "value": "Silah/Bomba: 0.29–4.00 ms (iyi) | crouch_1: 124.67 ms, knife: 73.60 ms, crouch_step: 48.83–75.88 ms"
+    },
+    {
+      "label": "Atıl / Ölü Ses Varlıkları",
+      "value": "9 dosya / 480.6 KB (diskte referanssız stab.ogg + RAM'e yüklenip hiç çalınmayan 8 breath_*.wav)"
+    },
+    {
+      "label": "AudioServer Kanal & DSP Kurulumu",
+      "value": "4 kanal (Master, Music, SFX, UI — kodla kuruluyor), 0 DSP efekti (Limiter/Compressor/Reverb yok)"
+    }
+  ],
+  "strengths": [
+    "Kamera-yaw kilitli kafa hizası dinleyicisi (scenes/audio/SfxListener.gd:16-21): Tepeden bakan uzak kameranın (14–39 m) sesleri uzaktan duyurma sorununu AudioListener3D'yi yerel oyuncunun +1.6 m kafa hizasına indirip yönünü kameranın yatay açısına sabitleyerek çözer; fareyle nişan dönerken ses sahnesi savrulmaz.",
+    "Polifonik akış mimarisi (scenes/audio/Sfx.gd:117-158): Oyuncu başına tek AudioStreamPlayer3D + AudioStreamPolyphonic (polyphony=12) ve 2D kanal başına tek AudioStreamPlayer (polyphony=16) kullanılarak sürekli düğüm tahsisi önlenmiş; HOVER_MIN_GAP_MS=45 ms, HIT_SOUND_MIN_GAP_MS=60 ms ve SOUND_MIN_GAP_MS=40 ms ile ses yağmuru dizginlenmiştir.",
+    "Üç aşamalı dinamik şarjör ses senkronizasyonu (scenes/player/Player.gd:917-932): mag_out (%0) → mag_in (%55) → bolt (%85) sesleri sabit zamanlayıcı yerine karakterin profil yükseltmeleriyle değişen gerçek reload_time süresine oranlanmakta ve ölüm/respawn anında _kill_reload_sfx() ile temiz şekilde kesilmektedir.",
+    "Sahne geçişlerinde kesintisiz menü müziği ve ducking akışı (scenes/audio/MenuMusic.gd:28-102): Ana menüden lobiye geçerken müziği sıfırlamadan sürdüren, CharacterSelect ekranında -10 dB→-20 dB yumuşak kısma (duck) uygulayan ve maç başlarken 1.5 sn fade-out ile kapatan temiz durum yönetimi.",
+    "Temiz WAV tepe normalizasyonu ve hızlı silah/patlama atağı (audio/sfx/shot_*.wav, grenade_*.wav): 34 WAV dosyasının hiçbirinde örnek kırpılması (0 clipped sample) yoktur ve tüm silah/el bombası kayıtlarında ilk tepe atağı ≤4.00 ms içinde başlamaktadır."
+  ],
+  "findings": [
+    {
+      "id": "AUD-01",
+      "severity": "kritik",
+      "category": "3D Konumsal Ses",
+      "title": "AudioStreamPlayer3D ile Çalınan 12 Ses Olayında (26 Aktif Dosya) Stereo Kayıt Kullanımı",
+      "location": "scenes/audio/Sfx.gd:34-56, audio/sfx/knife.wav, walk_1..4.mp3, flash_bang_*.ogg",
+      "observation": "Python başlık analizinde 67 SFX dosyasının 27'sinin Stereo (2 kanal) olduğu, atıl stab.ogg dışındaki 26 Stereo dosyanın doğrudan AudioStreamPlayer3D (play_voice ve play_at) üzerinden 3D konumsal ses olarak çalındığı saptanmıştır: walk_1..4.mp3 (Joint Stereo), flip_1..2.mp3 (Joint Stereo), fener-acma-kapama.mp3 (Joint Stereo), knife.wav (48 kHz Stereo PCM_16, L-R farkı -28.55 dBFS gerçek stereo), lunge_whoosh_1..2.ogg, mag_out.ogg, mag_in.ogg, bolt.ogg, flesh_hit_1..4.ogg, shell_casing_1..5.ogg, throw.ogg ve flash_bang_01/04/10.ogg (320–499.8 kbps Stereo Vorbis). Godot 4 noktasal 3D ses kaynaklarında stereo akışı çalışma zamanında (L+R)*0.5 ile mono'ya indirger; bu durum hem 20 oyunculu maçta OGG/MP3 decode CPU yükünü ve RAM ayak izini ikiye katlar hem de knife.wav ve flash_bang_*.ogg gibi faz farkı içeren gerçek stereo kayıtlarda tarak filtreleme (comb filtering / faz iptali) yaratarak vuruş netliğini bozar. CREDITS.md:29'da WAV'ların mono işlendiği belirtilmesine rağmen knife.wav stereo kalmış ve .import dosyalarında force/mono=false bırakılmıştır.",
+      "recommendation": "3D dünyada çalınan tüm SFX dosyalarını (26 aktif dosya + stab.ogg) çevrimdışı olarak tek kanala (Mono, faz kontrolü yapılarak veya tek kanal seçilerek) dönüştürün; WAV .import ayarlarında force/mono=true güvenlik bayrağını etkinleştirin. Yalnızca konumsuz 2D müzik ve geniş stereo UI fanfarları stereo kalmalıdır.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "AUD-02",
+      "severity": "kritik",
+      "category": "Kod & Thread",
+      "title": "PowerWheel.gd İçinde Yanlış pitch Parametresi Nedeniyle 20x–25x Yavaşlatılmış Bozuk UI Sesi",
+      "location": "scenes/ui/PowerWheel.gd:259, scenes/ui/PowerWheel.gd:298, scenes/audio/Sfx.gd:117",
+      "observation": "Sfx.play_voice fonksiyonunun 4. parametresi rastgele perde sapması (pitch_var: 0.05 → 0.95..1.05x) iken, Sfx.play_ui(tree, sound, volume_db, pitch, bus) fonksiyonunun 4. parametresi doğrudan mutlak perde çarpanıdır (pitch_scale). PowerWheel.gd:259'da SFX.play_ui(get_tree(), \"ui_hover\", -24.0, 0.05) ve PowerWheel.gd:298'de SFX.play_ui(get_tree(), \"ui_click\", -8.0, 0.04) çağrıldığı için Taktik Güç Çemberinde (Sınırsız Güç modu, B tuşu) dilimler üzerinde gezinirken 0.60 sn'lik SMG sesi 0.05x hızda 12.0 saniye boyunca, seçim tıkı ise 0.04x hızda 20.4 saniye boyunca alt-bas uğultu/bozuk örnek olarak çalmakta ve 16 kanallı UI AudioStreamPolyphonic havuzunu saniyelerce doldurmaktadır.",
+      "recommendation": "PowerWheel.gd:259 ve 298 satırlarındaki 4. parametreyi randf_range(0.96, 1.04) (veya randf_range(0.97, 1.03)) şeklinde gerçek perde çarpanına düzeltin; API tutarlılığı için Sfx.play_ui imzasını da diğer fonksiyonlarla karışmayacak şekilde belgeleyin veya play_ui_var yardımcısı ekleyin.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "AUD-03",
+      "severity": "kritik",
+      "category": "3D Konumsal Ses",
+      "title": "Duvar Arkası Ses Boğulması (Occlusion) Eksikliği ve 60 m Ötesinde Tamamen Sessiz Sniper/Özel Silah Atışları",
+      "location": "scenes/audio/Sfx.gd:136-175, scenes/player/Player.gd:68, scenes/weapons/Weapon.gd:30",
+      "observation": "İki büyük konumsal ses açığı bir aradadır: (1) Karanlık koridorlarda düşmanı sesten okuma üzerine kurulu oyunda hiçbir raycast tabanlı ses engelleme (wall occlusion / low-pass filtreleme) ve iç mekan yankısı (AudioEffectReverb) yoktur; yalnızca mesafeye bağlı sabit attenuation_filter_cutoff_hz = 6000.0 uygulanmaktadır. Kalın bir labirent duvarının hemen arkasındaki (3 m) düşmanın adımı veya fener sesiyle açık koridordaki düşman sesi aynı parlaklık ve yüksekliğe sahiptir. (2) Player üzerindeki tüm sesler tek bir _voice (AudioStreamPlayer3D) düğümünden unit_size = 8.0 m ve max_distance = 60.0 m ile çalınmaktadır. Oysa Sniper mermi menzili 400.0 m (falloff_end = 80.0 m) ve Özel Silah menzili 1000.0 m'dir; Godot 4'te max_distance > 0 keskin sınır olduğundan 61–100 m uzaktan ateş eden bir Sniper veya Özel Silah oyuncuyu hiçbir atış sesi duyulmadan öldürmektedir. Buna karşılık aynı unit_size=8.0 m yüzünden kısık olması gereken fener tıkı ve adımlar duvarların ötesinden aşırı uzağa taşınmaktadır.",
+      "recommendation": "Silah atışlarını oyuncu gövde/adım sesinden (_voice: unit_size=4.0, max_distance=28.0) ayırarak silah sınıfına göre ölçeklenen (SMG: max_distance=75 m, Tüfek: 110 m, Sniper/Özel Silah: 180 m, unit_size=14–18 m) yüksek menzilli 3D akışla veya play_at ile çalın. Aktif 3D ses kaynaklarından SfxListener konumuna düşük frekanslı (ör. 10 Hz) PhysicsRayQueryParameters3D (mask=1) atarak arada duvar varken attenuation_filter_cutoff_hz değerini 6000 Hz'den 900–1400 Hz'e ve kazancı -6..-10 dB'ye düşüren hafif bir occlusion katmanı ekleyin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "AUD-04",
+      "severity": "kritik",
+      "category": "Miks & Loudness",
+      "title": "AudioServer Kanallarında Limiter/Compressor Yokluğu (Çoklu Çatışmada Clipping) ve MenuMusic Master Kaçağı",
+      "location": "scenes/settings/GameSettings.gd:207-219, scenes/audio/MenuMusic.gd:49, scenes/ui/UITheme.gd:65-71",
+      "observation": "Projede default_bus_layout.tres bulunmamakta; Master, Music, SFX ve UI kanalları GameSettings._apply_audio() tarafından çalışma zamanında sıfır DSP efektiyle oluşturulmaktadır. Silah dosyaları -0.92 dBFS, bombalar -0.35 dBFS, bıçak -0.03 dBFS tepe seviyesindedir ve kodda explosion_near -2.0 dB, Özel Silah -1.0 dB, stab -4.0 dB, normal atış -5.0 dB, kill_confirm 0.0 dB ile tetiklenmektedir. 20 oyunculu (4 takım / Deathmatch) yakın çatışmada 3-4 eşzamanlı silah atışı + 1 el bombası + isabet sesleri SFX ve Master kanallarında toplam genliği +4..+9 dBFS'e çıkararak sert dijital kırpılmaya (hard clipping) neden olur. Ayrıca MenuMusic.gd:49'da Music kanalı henüz kurulmadıysa player.bus = \"Master\" atanmakta ve kanal sonradan kurulsa bile mevcut oynatıcı Master'da kalarak Ayarlar → Müzik ses kaydırıcısını devre dışı bırakabilmektedir.",
+      "recommendation": "Projeye kalıcı bir default_bus_layout.tres ekleyin (veya _apply_audio içinde ilk kurulumda bağlayın): Master kanalına ceiling_db = -0.3 dB olan bir AudioEffectHardLimiter (veya AudioEffectLimiter), SFX kanalına ise yoğun çatışma tepelerini yumuşatan hafif bir AudioEffectCompressor (threshold = -8 dB, ratio = 3:1, attack = 5 ms, release = 80 ms) yerleştirin. UITheme.apply() içinde GameSettings.apply_once(tree) çağrısını Sfx.setup ve müzik başlatmalarından kesin olarak önceye alın ve MenuMusic.gd'nin her zaman \"Music\" kanalına bağlanmasını garanti edin.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "AUD-05",
+      "severity": "yüksek",
+      "category": "Miks & Loudness",
+      "title": "Menü Hover ve Yükseltme/Görev Ödülü Onaylarında Gerçek SMG ve AK-47 Silah Ateş Seslerinin Kullanılması",
+      "location": "scenes/audio/Sfx.gd:48-49, scenes/audio/Sfx.gd:182-194, scenes/ui/UpgradePage.gd:634, scenes/ui/QuestPage.gd:1712",
+      "observation": "Sfx.FILES içinde ui_hover doğrudan shot_smg_1..3.wav (Carl Gustav M45 ateş sesi, 0.60 sn) ve upgrade_buy doğrudan shot_rifle_1..4.wav (AK-47 ateş sesi, 0.90 sn) dosyalarına bağlanmıştır. SceneTree.node_added üzerinden oyundaki her BaseButton bu kancayı aldığı için menülerde, filtrelerde ve güç ağacında fare gezdirmek sürekli makineli tabanca atışı tetikleyerek ciddi işitsel yorgunluk yaratmakta; daha önemlisi oyun arka planda canlı devam ederken açılan ESC duraklatma menüsünde (HUD.gd:1056) buton hover sesleri gerçek düşman SMG ateşiyle karışmaktadır. Üstelik YÜKSELT / AÇ / ÖDÜL AL butonlarına basıldığında hem _hook_button'dan ui_click (fener-acma-kapama.mp3, -8 dB) hem de upgrade_buy (shot_rifle, -8 dB) veya _deny durumunda onay tıkı + unlock_reset hata sesi aynı karede üst üste binerek çift transient karmaşası yaratmaktadır.",
+      "recommendation": "Arayüz kimliğine (\"Sodyum & Gece Operasyonu\" askeri ekipman dili) uygun, silah ateşi olmayan kısa mekanik mikro-anahtar / metalik sürgü sesleri tasarlayın: ui_hover için 15–30 ms süreli yumuşak mekanik kadran tıkı, upgrade_buy / görev ödülü için tok metalik kilitlenme + kısa kehribar akor katmanı kullanın. Özel ses çalan butonlarda (upgrade_buy, _deny) varsayılan ui_click kancasını meta bayrağıyla (btn.set_meta(\"custom_click_sfx\", true)) susturarak çift ses çakışmasını giderin.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "AUD-06",
+      "severity": "yüksek",
+      "category": "Miks & Loudness",
+      "title": "Silah Kayıtları ile Patlama/Sentez Sesleri Arasında 16–18 dB RMS Loudness Uçurumu ve -0.03 dBFS True-Peak Riski",
+      "location": "audio/sfx/shot_*.wav, audio/sfx/grenade_*.wav, audio/sfx/knife.wav, scenes/player/Player.gd:178",
+      "observation": "WAV dalga formu ölçümlerinde tüm silah seslerinin -0.92 dBFS tepe noktasına normalize edildiği ancak çok yüksek Crest Factor (25.24–29.13 dB) nedeniyle ortalama enerjilerinin (RMS) aşırı düşük kaldığı belirlenmiştir: shot_sniper_1..4 RMS -28.88..-30.05 dBFS, shot_carbine_1..2 RMS -29.11..-29.65 dBFS, shot_marksman_1..4 RMS -27.45..-28.77 dBFS, shot_smg_1..3 RMS -27.67..-27.92 dBFS, shot_rifle_1..4 RMS -26.16..-28.04 dBFS. Buna karşılık grenade_near_1..2 RMS -12.85 dBFS (-2 dB çalma ile etkin -14.85 dBFS), crouch_step_1..4 RMS -19.63..-20.98 dBFS ve sentez xp_level_up RMS -13.82 dBFS (-1.5 dB çalma) seviyesindedir. Silahlar (SHOT_VOLUME_DB = -5.0 dB ile etkin -33..-35 dBFS RMS) patlamaların ve arayüz tonlarının yanında cılız ve gövdesiz kalmakta; özellikle tek atışlık ağır Mosin Nagant (Sniper, -30.05 dBFS RMS) AK-47'den (-26.16 dBFS RMS) 4 dB daha kısık duyulmaktadır. Ayrıca knife.wav -0.03 dBFS tepe değeriyle pitch_var=±%10 yeniden örneklemede inter-sample clipping sınırındadır.",
+      "recommendation": "Silah WAV dosyalarına çevrimdışı hafif yumuşak doygunluk / transient shaper + 2:1 sıkıştırma uygulayarak tepe noktasını -1.0 dBFS güvenli sınırında tutarken gövde RMS seviyelerini -18..-21 dBFS bandına yükseltin (özellikle Sniper ve Carbine gövdesini güçlendirin). knife.wav tepe seviyesini -1.0 dBFS'e çekin ve miks dengesini tepe (peak) yerine algısal ses yüksekliğine (LUFS / RMS) göre kalibre edin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "AUD-07",
+      "severity": "yüksek",
+      "category": "Eksik SFX & Ambiyans",
+      "title": "Ayı Kapanı (Tuzak) Kurma, Yakalanma ve Kurtarma Döngüsünün Tamamen Sessiz Olması",
+      "location": "scenes/world/Trap.gd:137-150, scenes/world/PowerupManager.gd:1128-1212",
+      "observation": "Oyunun en yüksek gerilimli taktik mekaniklerinden biri olan Ayı Kapanı (Type.TRAP ve Type.TRAP_BREAKER) uçtan uca sıfır ses geri bildirimine sahiptir: (1) Tuzak zemine bırakıldığında (_trap_spawn_rpc) mekanik kurma sesi yoktur; (2) Bir oyuncu tuzağa bastığında (_trap_trigger_rpc → Trap.spring_shut()) çeneler görsel olarak kapanmakta fakat ne yakalanan oyuncuyu ne de karanlıktaki takım arkadaşlarını/tuzak sahibini uyaran metalik kapanma (\"ÇAT!\") sesi çalmaktadır; (3) 3–4 saniyelik kurtarma veya Tuzak Çözücü ile kendi kendini çözme sürecinde (_trap_rescue_sync_rpc) ve tuzaktan kurtulma anında (_trap_freed_rpc) hiçbir mekanik zorlama/açılma sesi bulunmamaktadır.",
+      "recommendation": "Tuzak yaşam döngüsü için 4 adet mono 3D SFX ekleyin: trap_place (kısık metalik yay kurma, max_distance=18 m — yakın pusu ipucu), trap_snap (yüksek enerjili keskin çelik çene kapanması, max_distance=55 m — koridorlar arası taktik bilgi), trap_struggle_tick (kurtarma barı dolarken metal gıcırtısı) ve trap_free (yay boşalma/kurtulma sesi).",
+      "effort": "Orta"
+    },
+    {
+      "id": "AUD-08",
+      "severity": "yüksek",
+      "category": "Eksik SFX & Ambiyans",
+      "title": "Güç Toplama, Görünmezlik, Sağlık Basma, Uydu Taraması ve Özel Silah Hazırlama Mekaniklerinde Sıfır Ses",
+      "location": "scenes/world/PowerupManager.gd:569-583, 695-739, 847-931, 1086-1104, scenes/player/Player.gd:1016-1060",
+      "observation": "Bomba/Flaş/Sis fırlatmaları haricindeki tüm aktif güçler ve yerden güç toplama aksiyonu tamamen sessizdir: (1) Yerden bir güç küresi alındığında (_set_item_rpc, picked_up=true) HUD slotu parlamakta fakat alma sesi çalmamaktadır; (2) Görünmezlik (INVIS) açıldığında, son 1.5 sn uyarısında ve ateşle bozulduğunda/bittiğinde ne yerel oyuncuya ne de yakındaki oyunculara işitsel bir faz/pelerin ipucu verilmektedir; (3) Sağlık (HEAL) kullanıldığında veya Medic takım arkadaşını uzaktan iyileştirdiğinde (_use_heal, HUD._on_healed) ekranda 14 yeşil artı yükselmesine rağmen hiçbir iyileşme sesi yoktur; (4) Uydu (INTEL_SAT) açıldığında ne dost takıma sonar ping sesi ne de \"TAKIM UYDUSU KONUMUNUZU TESPİT ETTİ!\" uyarısı alan rakiplere tehlike alarmı çalmaktadır; (5) Özel Silah Q ile hazırlandığında/iptal edildiğinde lazer şarj sesi yoktur ve ateşlendiğinde özgün bir ses yerine normal Sniper sesi +4 dB ile tekrar kullanılmaktadır (Player.gd:317).",
+      "recommendation": "Her güç sınıfına okunabilir işitsel imza tanımlayın: güç toplama için kısa taktik mühimmat/ekipman kuşanma sesi (2D/3D), sağlık için enjektör/medkit sesi, uydu için dost sonar ping + rakip tespit uyarı tonu, görünmezlik için düşük frekanslı faz geçişi (3D kısa menzil: yakınından geçen görünmez rakibi dikkatli dinleyene hissettirecek hafif uğultu) ve Özel Silah için lazer şarj (arm/disarm) + duvar delen ağır elektromanyetik/anti-materyal atış katmanı ekleyin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "AUD-09",
+      "severity": "yüksek",
+      "category": "Eksik SFX & Ambiyans",
+      "title": "Maç İçi Ortam Ambiyansı (Room Tone) ve Dinamik Gerilim Alt Katmanının Bulunmaması",
+      "location": "scenes/ui/HUD.gd:149, scenes/ui/HUD.gd:194, audio/music/",
+      "observation": "HUD.gd:149 ve 194 satırlarında maç başladığı anda MenuMusic.stop() çağrılmakta ve audio/music/ klasöründe yalnızca tek bir menü parçası (background-music.mp3) bulunmaktadır. Maç süresince ne harita temasına (metro, liman, çöl, labirent) uygun kesintisiz bir ortam ambiyansı (rüzgâr, elektrik trafosu/sodyum lamba vızıltısı, metal yapı inlemesi) ne de kart ele geçirildiğinde, kapı kilidi açılırken veya maçın son 60 saniyesine girildiğinde devreye giren dinamik bir gerilim katmanı (tension drone / stinger) mevcuttur. Çatışma yaşanmayan anlarda oyun mutlak dijital sessizliğe (-∞ dBFS) düşerek karanlık atmosfer duygusunu zayıflatmakta ve keskin silah seslerinin psikolojik sıçrama farkını aşırı sertleştirmektedir.",
+      "recommendation": "Adım ve silah yönünü maskelemeyecek şekilde (-28..-32 LUFS, 150 Hz–2 kHz bandı oyulmuş) kesintisiz döngülü (OGG Vorbis) karanlık ortam ambiyansı katmanı ekleyin; ayrıca kart taşıma / kapı kilidi açma / son 30 saniye durumlarına bağlanan düşük seviyeli gerilim alt-bas nabzı (stinger/drone) kurgulayın.",
+      "effort": "Orta"
+    },
+    {
+      "id": "AUD-10",
+      "severity": "yüksek",
+      "category": "Lisans",
+      "title": "CREDITS.md İçinde Belgesiz Ses Dosyaları (background-music.mp3, grenade_*, knife.wav) ve AI Telif Belirsizliği",
+      "location": "audio/sfx/CREDITS.md:1-30, audio/music/background-music.mp3, audio/sfx/grenade_near_1.wav, audio/sfx/knife.wav",
+      "observation": "Fiziksel ses envanteri ile audio/sfx/CREDITS.md çapraz denetlendiğinde ciddi lisans ve izlenebilirlik açıkları tespit edilmiştir: (1) Oyunun en büyük ses varlığı olan audio/music/background-music.mp3 (4.06 MB, 172.85 sn; MenuMusic.gd:4 yorumuna göre AI üretimi) CREDITS.md'de hiç yer almamaktadır; (2) CREDITS.md:19-20'de explosion_1.mp3 ve explosion_2.wav listelenmiş ancak bu dosyalar diskten silinmiş, yerlerine konulan grenade_near_1.wav, grenade_near_2.wav ve grenade_far_1.wav dosyalarının kaynağı/lisansı yazılmamıştır; (3) Bıçak saldırısında aktif kullanılan audio/sfx/knife.wav (188 KB, 48 kHz Stereo) CREDITS.md'de hiç geçmemektedir (listelenen stab.ogg ise kodda kullanılmamaktadır); (4) AI ile üretildiği belirtilen (crouch_1.wav, flip_1..2.mp3, background-music.mp3) ve kullanıcı kaydı olarak geçen (fener-acma-kapama.mp3, walk_1..4.mp3, ziplama-ses.mp3) dosyaların hangi AI aracı/lisans katmanıyla üretildiği (ücretsiz AI planlarının ticari kullanım yasağı ve Steam AI içerik beyanı zorunluluğu) belgelenmemiştir.",
+      "recommendation": "CREDITS.md dosyasını kök dizin veya audio/CREDITS.md düzeyine taşıyarak diskteki 68 dosyanın tamamıyla birebir eşleştirin: grenade_near_1/2, grenade_far_1 ve knife.wav kaynak URL ve CC0/lisans kanıtlarını ekleyin; silinen explosion_1/2 satırlarını kaldırın; AI üretimi seslerin (background-music.mp3, crouch_1.wav, flip_1/2.mp3) üretildiği aracı, ticari kullanım hakkı tanıyan abonelik durumunu ve mağaza (Steam vb.) AI beyan uyumluluğunu kayıt altına alın.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "AUD-11",
+      "severity": "orta",
+      "category": "Kod & Thread",
+      "title": "Sfx.setup() Arka Plan Thread'inde Eşzamanlı load() Yarışı ve MAX_ONESHOTS=32 Kovanlarının Patlamayı Yutması",
+      "location": "scenes/audio/Sfx.gd:74-110, scenes/audio/Sfx.gd:161-180, scenes/fx/ShellCasing.gd:216",
+      "observation": "İki altyapı kusuru mevcuttur: (1) Sfx.setup() tüm FILES ve SYNTH seslerini WorkerThreadPool.add_task üzerinden arka plan thread'inde stream(n) ile yüklerken ana thread de hemen aynı karede UI buton/müzik sesleri için stream() çağırabilmektedir. Sfx.gd:96-109'da _mutex yalnızca _cache.get() ve _cache[sound] = list satırlarını sarmakta, aradaki ResourceLoader load(DIR + f) ve _to_wav() çağrıları kilit dışında çalışmaktadır (double-checked locking yok); iki thread aynı anda list.is_empty() görüp aynı kaynağı mükerrer yükleyebilir. (2) Sfx.play_at() her çağrıda sahneye yeni AudioStreamPlayer3D düğümü ekleyip queue_free() yapmakta (havuzlama yok) ve küresel MAX_ONESHOTS = 32 sınırını hem -14 dB'lik boş kovan tıngırtıları (shell_casing) hem de ölümcül el bombası/flaş patlamaları (explosion_near, flashbang) için ortak kullanmaktadır. Çok oyunculu yoğun ateşte kovan ve fırlatma sesleri 32 slotu doldurduğunda play_at() sessizce return ederek bomba patlama sesini düşürebilmektedir.",
+      "recommendation": "stream() içinde yükleme sonrasında _mutex kilidi altında ikinci kez _cache.has(sound) kontrolü yapın veya ses ön-yüklemesini ResourceLoader.load_threaded_request ile yürütün. play_at() için sabit boyutlu (ör. 32 adet) yeniden kullanılabilir bir AudioStreamPlayer3D halka havuzu (ring buffer pool) kurun ve seslere öncelik seviyesi (LOW: shell_casing, HIGH: explosion/flashbang) atayarak havuz dolduğunda bomba sesinin en eski düşük öncelikli kovan sesini ezmesini sağlayın.",
+      "effort": "Orta"
+    },
+    {
+      "id": "AUD-12",
+      "severity": "orta",
+      "category": "Dosya Formatı & Gecikme",
+      "title": "Çömelme (124.7 ms), Bıçak (73.6 ms) ve Çömelme Adımlarında (48.8–75.9 ms) Tetik Gecikmesi ve SFX'te MP3 Kullanımı",
+      "location": "audio/sfx/crouch_1.wav, audio/sfx/knife.wav, audio/sfx/crouch_step_1..4.wav, audio/sfx/walk_1..4.mp3",
+      "observation": "WAV zarf analizinde silah ve bomba sesleri ≤4 ms içinde tam güce ulaşırken, yakın aksiyon seslerinde belirgin yumuşak başlangıç gecikmesi ölçülmüştür: crouch_1.wav ('baştaki sessizlik kesildi' notuna rağmen) -35 dBFS eşiğine 34.48 ms'de, duyulur gövde eşiği olan -25 dBFS'e tam 124.67 ms'de ulaşmaktadır; knife.wav (bıçak darbesi) -25 dBFS gövdesine 73.60 ms'de, crouch_step_1..4.wav ise 48.83–75.88 ms'de ulaşmaktadır. Ayrıca anlık tepki gerektiren 8 SFX dosyası (walk_1..4.mp3, ziplama-ses.mp3, fener-acma-kapama.mp3, flip_1..2.mp3) MP3 formatındadır; MP3 çerçeve yapısı 576–1152 örnek (~13–26 ms) kodlayıcı başlangıç boşluğu (encoder padding) ve her polifonik tetiklemede MP3 decoder başlatma maliyeti doğurmaktadır.",
+      "recommendation": "crouch_1.wav, knife.wav ve crouch_step_1..4.wav dosyalarının başındaki düşük enerjili ölü/sürtünme bölgesini kırpıp 2–3 ms hızlı fade-in ile ilk geçişe hizalayın (hedef: -25 dBFS ≤ 10 ms). MP3 formatındaki 8 kısa SFX dosyasını encoder boşluğu temizlenmiş 48 kHz Mono WAV (veya OGG Vorbis) formatına dönüştürün.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "AUD-13",
+      "severity": "orta",
+      "category": "Dosya Formatı & Gecikme",
+      "title": "Silah/Bıçak WAV Dosyalarında %46–%77 Sessiz Kuyruk (Polifoni Tüketimi) ve 4 Farklı Örnekleme Hızı",
+      "location": "audio/sfx/shot_sniper_1..4.wav, shot_marksman_1..4.wav, shot_rifle_1..4.wav, fener-acma-kapama.mp3",
+      "observation": "Sondaki sessizlik (-45 dBFS altı trailing silence) ölçümlerinde WAV dosyalarının büyük bölümünün duyulmaz kuyruk taşıdığı görülmüştür: shot_sniper_1..4.wav (1.70 sn toplam sürenin 1280.65–1339.81 ms'si = %76'sı -45 dBFS altı), shot_marksman_1..4.wav (1.00 sn'nin 575.88–599.81 ms'si = %59'u), shot_rifle_1..4.wav ve shot_carbine_1..2.wav (0.90 sn'nin 456.50–504.19 ms'si = %53'ü), knife.wav (1.00 sn'nin 464.62 ms'si = %46'sı). Bu uzun sessiz kuyruklar oyuncu başına 12 sesle sınırlı AudioStreamPlaybackPolyphonic slotlarını gereksiz yere meşgul tutarak yoğun çatışmada aktif seslerin kesilmesine (voice stealing) zemin hazırlar. Ayrıca projede 48000 Hz (35 dosya), 44100 Hz (32 dosya), 24000 Hz (fener-acma-kapama.mp3) ve 22050 Hz (10 SYNTH) olmak üzere 4 ayrı örnekleme hızı bir arada çalışmakta, çalışma zamanında sürekli yeniden örnekleme (resampling) yapılmaktadır.",
+      "recommendation": "WAV dosyalarının -50 dBFS altına düşen gereksiz son kuyruklarını (20 ms yumuşak fade-out bırakarak) kırpın veya .wav.import dosyalarında edit/trim=true seçeneğini değerlendirin. Tüm SFX varlıklarını ve Sfx.RATE sabitini (22050 → 48000 veya 44100 Hz) Godot projesinin hedef audio/driver/mix_rate değeriyle tek bir standart örnekleme hızında birleştirin.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "AUD-14",
+      "severity": "orta",
+      "category": "Eksik SFX & Ambiyans",
+      "title": "Mermi Duvar Çarpma, Boş Tetik, Ölüm, Kart Düşme, Geri Sayım Seslerinin Eksikliği ve 22 kHz Sentez Sınırları",
+      "location": "scenes/weapons/Bullet.gd:183-188, scenes/weapons/Weapon.gd:93, scenes/ui/HUD.gd:1501, 2036, scenes/audio/Sfx.gd:210-238",
+      "observation": "Çatışma ve maç akışı okunabilirliğini tamamlayan ikincil ses katmanları eksiktir: (1) Mermi duvara çarptığında IMPACT_FX.spawn kıvılcım üretmekte fakat hiçbir mermi çarpma/sekme (ricochet) sesi çalmamaktadır (karanlıkta ıskalayan düşman ateşi duyulamaz); (2) Mermi bittiğinde tetiğe basılınca boş şarjör 'klik' (dry-fire) sesi yoktur; (3) Oyuncu ölümünde (_apply_death) ölüm/ekipman düşme sesi yoktur; (4) Kart taşıyıcısı vurulup kart düştüğünde (_on_card_dropped, 'KART DÜŞTÜ!') ve maç başı 3-2-1 geri sayımında (_show_countdown) veya son 10 saniyede hiçbir uyarı sesi yoktur. Ayrıca Sfx.SYNTH içinde 22050 Hz'de üretilen 'smoke' yalnızca düz filtreli beyaz gürültüden (pim/gaz valfi vuruşu yok), 'match_win' / 'match_lose' ise karanlık askeri sanat kimliğine uymayan basit sinüs akorlarından oluşmaktadır.",
+      "recommendation": "Bullet.gd duvar çarpmalarına Sfx.play_at ile kısa taş/metal sekme varyantları, Weapon.try_shoot mermi=0 dalına tekil dry_fire klik sesi, kart düşmeye card_drop uyarısı ve maç başı/sonu geri sayımlarına taktik saat tikleri ekleyin. 3D sis bombası ('smoke') ve maç sonu zafer/yenilgi ('match_win'/'match_lose') seslerini sentezden çıkarıp oyunun karanlık sinematik tonuna uygun gerçek kayıt/hibrit tasarımlarla değiştirin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "AUD-15",
+      "severity": "düşük",
+      "category": "Dosya Formatı & Gecikme",
+      "title": "Diskte Atıl stab.ogg, RAM'e Boşuna Yüklenen 8 Ölü Nefes Sesi (breath_*) ve MP3 Müzik Döngü Boşluğu",
+      "location": "scenes/audio/Sfx.gd:32-33, audio/sfx/stab.ogg, audio/sfx/breath_*.wav, scenes/audio/MenuMusic.gd:44-45",
+      "observation": "Envanter taramasında 9 dosyanın (toplam 480.6 KB) oyunda hiç çalınmadığı doğrulanmıştır: audio/sfx/stab.ogg (15.17 KB) Sfx.FILES içinde hiç tanımlı değildir; breath_hard_1..4.wav (206.88 KB) ve breath_soft_1..4.wav (258.56 KB) ise Sfx.FILES içinde tanımlı olduğu için Sfx.setup() tarafından her oyun açılışında belleğe (_cache) yüklenmekte fakat kodun hiçbir yerinde tetiklenmemektedir. Ek olarak background-music.mp3 dosyası .import içinde loop=false iken MenuMusic.gd:45'te stream.set(\"loop\", true) ile çalışma zamanında paylaşılan kaynak üzerinde döngüye alınmaktadır; MP3 kare dolgusu (encoder padding) nedeniyle MP3 döngü geçişlerinde ~26 ms dikiş boşluğu oluşur.",
+      "recommendation": "Koşu dayanıklılığı tükendiğinde (sprint_locked = true olduğunda nefes nefese kalma geri bildirimi olarak!) breath_hard/breath_soft seslerini Player._update_move_mode içinde değerlendirin; kullanılmayacaksa Sfx.FILES ve diskten stab.ogg ile birlikte temizleyin. background-music.mp3 dosyasını sıfır geçişe hizalanmış OGG Vorbis (menu_music.ogg, .import loop=true) formatına çevirin.",
+      "effort": "Düşük"
+    }
+  ],
+  "top_priorities": [
+    "1. [Hızlı Kazanç & Hata Düzeltme] PowerWheel.gd:259/298 içindeki bozuk 0.05/0.04 pitch parametresini düzeltin; AudioServer Master/SFX kanallarına Limiter + Compressor ekleyin ve MenuMusic'in Master kanalına kaçmasını önleyin (AUD-02, AUD-04).",
+    "2. [3D Konumsal Ses & Taktik Okunabilirlik] 3D çalınan 26 aktif Stereo SFX dosyasını Mono'ya dönüştürün; silah seslerini _voice (60 m) sınırından ayırıp Sniper/Özel Silah duyulma menzilini 150–180 m'ye çıkarın ve raycast tabanlı duvar arkası low-pass occlusion ekleyin (AUD-01, AUD-03).",
+    "3. [Miks & Arayüz UX] Menü hover ve yükseltme/görev ödülü onaylarındaki SMG/AK-47 ateş seslerini gerçek taktik arayüz sesleriyle değiştirin; silah WAV dosyalarının düşük RMS (-29 dBFS) gövdesini patlamalarla dengeli hale getirin (AUD-05, AUD-06).",
+    "4. [Eksik Oyun İçi Sesler & Ambiyans] Tamamen sessiz olan Ayı Kapanı (kurma/yakalanma/çözme), güç toplama, sağlık, görünmezlik, uydu taraması, mermi duvar çarpması ve karanlık harita ortam ambiyansı seslerini oyuna kazandırın (AUD-07, AUD-08, AUD-09, AUD-14).",
+    "5. [Lisans & Varlık Temizliği] CREDITS.md dosyasına background-music.mp3, grenade_near/far ve knife.wav kaynak/AI ticari lisans kayıtlarını işleyin; 124 ms gecikmeli crouch_1/knife başlangıçlarını ve %50+ sessiz WAV kuyruklarını kırpın (AUD-10, AUD-12, AUD-13)."
+  ]
+}

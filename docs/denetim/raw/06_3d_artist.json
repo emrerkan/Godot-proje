@@ -1,0 +1,215 @@
+{
+  "section_id": "art3d",
+  "agent_title": "6. Uzman 3D Artist — Poligon Bütçesi, Model Eksiklikleri, Çarpışma & Doku Analizi",
+  "agent_role": "3d-artist + art-bible (GLB/glTF/Import Poligon & Doku Envanteri Denetimi)",
+  "score": 4.6,
+  "executive_summary": "TacticalDark'ın 3D varlık envanteri; 11 adet v3 glTF harita (toplam 5.736 mesh örneği, 2.530.784 sahne üçgeni), 5 sınıfa özel UE iskeletine aktarılmış karakter modeli (*_rig.scn), 5 silah + 1 bıçak + 1 mermi modeli ve 4 güç FBX'inden oluşmaktadır. Otomatik LOD üretiminin (meshes/generate_lods=true) sahne importlarında ve özel karakter derleme betiğinde açık olması, gölge/detay kırpma (_optimize_render) ve yükleme ekranında shader ön ısıtma (_prewarm_render) gibi motor tarafı savunmalar güçlü teknik adımlardır. Buna karşın ham AI (Tripo) çıktılarının retopology/decimation yapılmadan doğrudan oyuna alınması poligon bütçesini ağır biçimde patlatmıştır: ~39 m uzaktaki üstten kamerada (FOV 40°) ekranda yalnızca 6–25 piksel kaplayan 30 cm'lik bıçak 106.442 üçgen, Medic tüfeği 121.314 üçgen, M4A1 94.788 üçgen ve Tank tüfeği 81.106 üçgendir; özel karakterler de (39.323–51.485 üçgen) GDD'deki 15k–35k sınırını aşmakta, 20 oyunculu (5v5v5v5) tam sahnede yalnızca karakter + eldeki tüfekler 2,23 milyon üçgene (gizli tutulan 20 bıçakla birlikte 4,36 milyon üçgene) ulaşmaktadır.\n\nDoku, VRAM, fizik çarpışması ve görsel bütünlük tarafında da kritik darboğazlar ölçülmüştür: 5 özel karakterin toplam 15 adet 2048×2048 dokusunun tamamı compress/mode=0 (Lossless / VRAM'de sıkıştırmasız ham RGBA8, ~240–320 MB VRAM yükü) ile içe aktarılmıştır; 11 haritanın textures/ klasörlerindeki 1.009 doku dosyasının (1.083,39 MB) MD5 analiziyle 524 adedinin (678,61 MB, %62,6) birebir kopya olduğu ve 11 haritanın 10'unda tüm materyallerin (%100) doubleSided=true bırakılarak backface culling'in devre dışı kaldığı saptanmıştır. Fizik motoruna 11 haritada toplam 1.049.276 trimesh çarpışma üçgeni (Çöl Enkazı'nda tek başına 182.130 üçgen) sürülmektedir. Ayrıca tüm özel karakterlerde GDD §4.1'in zorunlu kıldığı ayrı 'takım rengi materyal slotu' eksiktir, Runner ve Sniper Mixamo riglerinde el parmak kemikleri bulunmamaktadır (65 yerine 41 kemik), silah modellerinde 15°–39,5° eksen yamuklukları mevcuttur ve 10 özel gücün 6'sı ile fırlatılan bombalar, kurulan ayı kapanı, tahliye kapısı ve duvar lambaları hâlâ ilkel prosedürel geometrilere dayanmaktadır.",
+  "metrics": [
+    {
+      "label": "Silah & Bıçak Modelleri Toplam Poligonu (6 Model)",
+      "value": "426.446 üçgen / 234.707 vertex (bicak: 106.442, medic_silah: 121.314, m4a1: 94.788, tank_tufek: 81.106, sniper: 17.890, mp5: 4.906)"
+    },
+    {
+      "label": "Özel Karakter Modelleri (5 Sınıf *_rig.scn)",
+      "value": "Toplam 237.436 üçgen / 139.499 vertex (Tank: 51.485, Sniper: 49.676, Medic: 49.366, Runner: 47.586, Visioner: 39.323 — GDD hedefi: 15k–35k)"
+    },
+    {
+      "label": "20 Oyunculu (5v5v5v5) Dinamik Karakter + Silah Yükü",
+      "value": "2.229.760 aktif üçgen (949.744 gövde + 1.280.016 tüfek) + sahne ağacında gizli 20× bicak.glb (2.128.840 üçgen) + 280 gizli Survivalist alt-mesh'i"
+    },
+    {
+      "label": "Mermi & Karşılama Ekranı Modelleri",
+      "value": "Mermi_OyunIci_Tracer_Scale.glb: 2.480 üçgen / 3 draw call (7,8×31 mm); karakter_godot.glb: 75.672 üçgen + 3× 4096×4096 doku (size_limit=0)"
+    },
+    {
+      "label": "11 Harita (v3 glTF) Toplam Sahne Geometrisi",
+      "value": "2.530.784 sahne üçgeni / 5.736 MeshInstance3D / 6.888 primitive draw call (harita başına 99.978 – 375.234 üçgen, 438 – 922 mesh örneği)"
+    },
+    {
+      "label": "11 Harita Fizik Çarpışma Yükü (Trimesh vs Convex)",
+      "value": "1.049.276 Trimesh çarpışma üçgeni (974 düğüm) + 773.650 kaynak üçgenden üretilen 1.497 Convex gövde (En ağır Trimesh: desert_v3 182.130 üçgen)"
+    },
+    {
+      "label": "Harita Double-Sided (Çift Yüzlü) Materyal Oranı",
+      "value": "11 haritanın 10'unda %100,0 doubleSided=true (toplam 342 materyalin 326'sı; 2.530.784 üçgenin 2.438.872'si / %96,4'ü backface culling kapalı)"
+    },
+    {
+      "label": "Harita Dokuları & Tekrarlayan (MD5 Kopya) Dosya Yükü",
+      "value": "1.009 doku = 1.083,39 MB disk (tümü size_limit=0); yalnızca 485'i benzersiz (404,78 MB), 524 dosya (678,61 MB / %62,6) birebir MD5 kopyası"
+    },
+    {
+      "label": "Karakter VRAM Sıkıştırma Hatası & Atıl Doku Yükü",
+      "value": "15/15 özel karakter dokusu (2048×2048) compress/mode=0 (Lossless/Sıkıştırmasız VRAM); aktif kullanılmayan 70 Survivalist PNG = 197,97 MB; .gdignore kaynaklar = 275,36 MB"
+    },
+    {
+      "label": "3D Model Tamamlanma Oranı (Güçler & Oyun Nesneleri)",
+      "value": "Özel güç pickup: 4/10 FBX (dokusuz + gömülü kaideli), 6/10 prosedürel; Fırlatılan Bomba/Flaş/Sis, Tuzak, Kapı (null mesh), Duvar Lambası: 0 gerçek 3D model"
+    }
+  ],
+  "strengths": [
+    "Otomatik LOD üretimi hem tüm .gltf/.glb/.fbx sahne importlarında (meshes/generate_lods=true, meshes/create_shadow_meshes=true) hem de özel karakter derleme betiğinde (tools/build_custom_character.gd satır 179: im.generate_lods(25.0, 60.0, [])) standart olarak etkinleştirilmiştir.",
+    "ImportedMap.gd içinde harita yüklenirken çalışan _prewarm_render() mekanizması; opak ve yarı saydam (görüş engeli geçişi) materyal varyantlarını, gölgeli SpotLight3D/OmniLight3D geçişlerini ve tüm partikül/hacimsel sis shader'larını perde arkasında derleyerek maç içi shader compilation takılmalarını önlemektedir.",
+    "ImportedMap.gd içindeki _optimize_render() ve isim tabanlı çarpışma filtreleri sayesinde her haritadaki 197–446 adet Decal/Grass/Scatter yaması ile su/neon/cam yüzeylerinin gölge atması (SHADOW_CASTING_SETTING_OFF) ve fizik motoruna girmesi kapatılmıştır.",
+    "tools/build_custom_character.gd ile 5 farklı Mixamo karakter gövdesinin tek bir paylaşılan UE Mannequin animasyon kütüphanesine (anims/survivalist_anims.res, 1,55 MB) kemik rest konumları uyarlanarak bağlanması, animasyon belleği tekrarını önleyen akıllı bir teknik sanat çözümüdür.",
+    "Silah dış dokularında (asset model/silahlar/*.jpg|png ve m4a1_0..3.png) kaynak dosyalar 4096×4096 olmasına rağmen .import dosyalarında process/size_limit=1024 sınırının uygulanmış olması silah başına VRAM tüketimini 16 kat küçültmüştür."
+  ],
+  "findings": [
+    {
+      "id": "ART-01",
+      "severity": "kritik",
+      "category": "Poligon Bütçesi & Topoloji",
+      "title": "AI (Tripo) Silah ve Bıçak Modellerinde Aşırı Poligon Şişkinliği (30 cm Bıçakta 106.442, Medic Tüfeğinde 121.314 Üçgen)",
+      "location": "asset model/silahlar/*.glb, asset model/karakterler/Visioner/m4a1.fbx, scenes/player/Player.gd",
+      "observation": "Kamera oyuncuya ~39 m mesafeden ve 40° FOV ile üstten-eğik bakmaktadır; bu açıdan 0,30 m'lik bıçak 1080p ekranda yalnızca ~6–10 piksel, 0,78–1,00 m'lik tüfekler ise ~18–28 piksel yer kaplar. Buna rağmen ham Tripo AI çıktıları decimation yapılmadan kullanılmıştır: bicak.glb 106.442 üçgen (57.065 vertex), medic_silah.glb 121.314 üçgen (69.009 vertex), m4a1.fbx 94.788 üçgen (47.391 vertex), tank_tufek.glb 81.106 üçgen (46.075 vertex), sniper_tufek.glb 17.890 üçgen ve mp5.glb 4.906 üçgendir (MP5 ile Medic tüfeği arasında 24,7 kat tutarsızlık vardır). Player.initialize() her oyuncu için hem tüfeği hem de gizli bıçağı örneklediğinden 20 oyunculu (5v5v5v5) maçta aktif tüfekler 1.280.016 üçgen, sahnedeki 20 bıçak ise 2.128.840 üçgen yük oluşturmaktadır.",
+      "recommendation": "Blender/ Houdini veya meshoptimizer ile tüm tüfek modellerini üstten kamera ölçeğine uygun 1.500–3.500 üçgen (yakın plan UI silueti WeaponRender için gerekirse en fazla 4.000 üçgen), bicak.glb modelini ise 400–800 üçgen bütçesine retopology/decimate edin ve normal detaylarını mevcut normal map'e bake edin. Böylece silah poligon yükü %96 oranında (1,28M → ~50k üçgen) düşecektir.",
+      "effort": "Orta"
+    },
+    {
+      "id": "ART-02",
+      "severity": "kritik",
+      "category": "Doku & VRAM",
+      "title": "5 Özel Karakterin Tüm 2K Dokularında VRAM Sıkıştırmasının Kapalı Olması (compress/mode=0 Lossless)",
+      "location": "asset model/karakterler/*/*_{color.jpg,normal.png,orm.jpg}.import, asset model/karakterler/Visioner/m4a1_{2,3}.png.import",
+      "observation": "Tank, Visioner, Runner, Sniper ve Medic klasörlerindeki toplam 15 adet 2048×2048 PBR dokusunun (5× color, 5× normal, 5× orm) tamamında .import ayarları compress/mode=0 (Lossless) ve process/size_limit=0 olarak bırakılmıştır. Aynı hata Visioner'ın çalışma anında yüklenen m4a1_2.png ve m4a1_3.png dokularında da mevcuttur. Godot 4'te compress/mode=0 olan 3D dokular GPU'ya BC7/BC5/S3TC sıkıştırması olmadan ham RGBA8/RGB8 olarak yüklenir; mipmap zinciriyle birlikte tek bir 2K doku ~21,3 MB VRAM tüketir (15 dokuda ~240–320 MB ham VRAM; oysa VRAM Compressed modunda ~50–65 MB). Bu durum özellikle menü ve maçta 5 sınıf aynı anda sahnedeyken tümleşik GPU'larda (iGPU) ciddi bellek bant genişliği darboğazı yaratır.",
+      "recommendation": "5 karaktere ait 15 dokunun ve m4a1_2.png / m4a1_3.png dosyalarının tamamında .import ayarını compress/mode=2 (VRAM Compressed — BPTC/S3TC) olarak değiştirin; normal haritalarda compress/normal_map=1 (RGTC/BC5) aktif olsun. Üstten kamera mesafesi nedeniyle oyun içi karakter dokularında process/size_limit=1024 (yalnızca yakın plan karakter seçim vitrini gerektiriyorsa 2048) uygulanması VRAM yükünü %85'in üzerinde azaltacaktır.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "ART-03",
+      "severity": "kritik",
+      "category": "Doku & VRAM",
+      "title": "11 Harita Arasında 678,61 MB Birebir Kopya (MD5 Duplicate) Doku Şişkinliği ve Sınırsız 2K Çözünürlük",
+      "location": "asset model/haritalar/Map*_v3*/textures/*, scenes/ui/MenuBackground3D.gd",
+      "observation": "11 haritanın kendi alt klasörlerindeki textures/ dizinlerinde toplam 1.009 doku dosyası (1.083,39 MB disk boyutu) bulunmaktadır ve tamamı process/size_limit=0 ile (ör. desert_v3: 140,0 MB / 39 adet 2K + 48 adet 1K; forest_v3: 160,0 MB / 39 adet 2K + 43 adet 1K) içe aktarılmaktadır. Yapılan MD5 hash taramasında 1.009 dosyanın yalnızca 485 adedinin (404,78 MB) benzersiz olduğu, tam 524 dosyanın (678,61 MB — toplam harita doku boyutunun %62,6'sı) klasörler arasında bayt-bayt aynı kopyalar olduğu kanıtlanmıştır. Godot her dosya yolunu ayrı UID ve ayrı .ctex kaynağı olarak derlediğinden PCK dağıtım boyutu yüzlerce MB şişmekte ve harita geçişlerinde ortak dokular VRAM'de yeniden yüklenmektedir.",
+      "recommendation": "Ortak kullanılan PBR doku setlerini tek bir merkezi `res://asset model/haritalar/shared_textures/` dizinine çıkarıp glTF'lerdeki image URI referanslarını bu ortak havuza yönlendirin (678,61 MB anında tasarruf). Ayrıca küçük prop, çıkartma (decal) ve ikincil yüzey dokularında process/size_limit=1024 (veya 512) sınırı tanımlayın.",
+      "effort": "Orta"
+    },
+    {
+      "id": "ART-04",
+      "severity": "kritik",
+      "category": "Poligon Bütçesi & Topoloji",
+      "title": "11 Haritanın 10'unda Tüm Materyallerin (%100) doubleSided=true Olması Nedeniyle Backface Culling Kaybı",
+      "location": "asset model/haritalar/Map0..Map8/*.gltf (Map4_Orman_v3_1 hariç tüm haritalar)",
+      "observation": "glTF materyal analizinde 11 haritanın 10'unda (maze_v3: 33/33, embassy_v3: 36/36, quantum_v3: 35/35, desert_v3: 29/29, desert_v3_1: 21/21, forest_v3: 30/30, hospital_v3: 38/38, subway_v3: 34/34, warehouse_v3: 32/32, port_v3: 35/35) materyallerin %100'ünde `doubleSided: true` bayrağının açık bırakıldığı tespit edilmiştir (yalnızca forest_v3_1'de doğru biçimde sadece yaprak/bitki olan 3/19 materyalde açıktır). Toplam 2.530.784 harita üçgeninin 2.438.872'si (%96,4) Godot 4 Forward+ boru hattında `cull_mode = CULL_DISABLED` ile çizilmektedir. Katı duvar, zemin, konteyner ve binaların arka yüzeylerinin de rasterize edilmesi hem ana geçişte hem de gölgeli oyuncu feneri (SpotLight3D) ve Halo (OmniLight3D çift paraboloid) gölge haritası geçişlerinde GPU yükünü katlamakta ve ince duvarlarda shadow acne riskini artırmaktadır.",
+      "recommendation": "Harita üretim/dışa aktarma betiğinde veya bir Godot EditorScenePostImport betiğinde yalnızca yaprak, çalı, tel örgü ve tek yüzeyli decal materyallerinde (`Canopy`, `Frond`, `Needles`, `Grass`, `Decal`) `doubleSided: true` bırakıp tüm katı mimari/arazi materyallerinde `doubleSided: false` (CULL_BACK) uygulayın.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "ART-05",
+      "severity": "yüksek",
+      "category": "Çarpışma Geometrisi",
+      "title": "Haritalarda Yüksek Poligonlu Görsel Arazi ve Duvarların Doğrudan Trimesh Fizik Çarpışmasına Sokulması (Harita Başına 182 Bin Üçgene Varan Yük)",
+      "location": "scenes/world/ImportedMap.gd (_build_collisions, _scan_heights), asset model/haritalar/*/*.gltf",
+      "observation": "CONVEX_KEYWORDS ile prop'lar convex gövdeye çevrilse de geri kalan mimari ve zemin mesh'lerine doğrudan `create_trimesh_collision()` uygulanmaktadır. 11 haritada fizik motoruna toplam 1.049.276 trimesh üçgeni (974 düğüm) ve 773.650 kaynak üçgenden çalışma anında hesaplanan 1.497 convex gövde girmektedir. Özellikle neredeyse düz veya hafif eğimli arazi mesh'leri aşırı bölünmüştür: desert_v3 toplam 182.130 trimesh üçgeni (`Terrain_Sand` tek başına 42.750 üçgen, `Fuselage_West_*` duvarları 8.096'şar üçgen), forest_v3 `Terrain_Forest` 42.926 üçgen, warehouse_v3 118.520 trimesh üçgeni (`Terrain_Warehouse_Ground` 31.800 üçgen), embassy_v3 143.198 trimesh üçgeni (`Terrain_Embassy_Ground` 30.528 üçgen, Korint sütunları `Wall_CorinthianCol_*` 1.744'er üçgen), hospital_v3 106.020 üçgen (`Terrain_Hospital_Ground` 24.576 üçgen). Bu yoğun trimesh ağları, yükleme sırasındaki ~10.000 hücrelik `_scan_heights` fizik taramasını yavaşlatmakta ve her merminin kare başına yaptığı 8–12 raycast sorgusunun CPU maliyetini yükseltmektedir.",
+      "recommendation": "Düz veya hafif dalgalı `Terrain_*` / `Floor_*` zeminlerini tekil `BoxShape3D` / `HeightMapShape3D` veya 200–500 üçgenlik sadeleştirilmiş `-colonly` çarpışma mesh'leriyle değiştirin; Korint sütunları (`CorinthianCol`) ve uçak gövdesi dilimlerini (`Fuselage_*`) `CONVEX_KEYWORDS` listesine veya basit silindir/kutu çarpışma primitiflerine taşıyın. Çarpışma şekillerini çalışma anında üretmek yerine import aşamasında fırınlayın (bake).",
+      "effort": "Orta"
+    },
+    {
+      "id": "ART-06",
+      "severity": "yüksek",
+      "category": "Poligon Bütçesi & Topoloji",
+      "title": "Özel Karakter Poligonlarının GDD Bütçesini Aşması (39k–51,5k Üçgen) ve Her Oyuncuda 14 Gizli Survivalist Alt-Mesh'inin Bellekte Taşınması",
+      "location": "asset model/karakterler/*/*_rig.scn, asset model/Survivalist/SK_Military_Survivalist.fbx, scenes/player/SurvivalistModel.gd",
+      "observation": "OYUN_TASARIM_DOKUMANI.md §4.2, ekranda 20 karakter olabileceği için karakter başına 15k–35k üçgen şartı koymaktadır. Mevcut 5 özel karakterin tamamı bu tavanı aşmaktadır: Tank 51.485 üçgen (+%47), Sniper 49.676 üçgen (+%42), Medic 49.366 üçgen (+%41), Runner 47.586 üçgen (+%36) ve Visioner 39.323 üçgen (+%12). 20 oyunculu maçta sadece karakter gövdeleri 949.744 skin'li üçgen üretmektedir; menü arka planındaki (MenuBackground3D.gd) 5 devriye askeri bile tüfekleriyle birlikte 557.440 üçgene ulaşarak iGPU'da FPS'i 589'dan 73'e düşürmektedir. Ayrıca SurvivalistModel.tscn her oyuncu için SK_Military_Survivalist.fbx'i (14 MeshInstance3D, 43.950 üçgen — bunun 15.957 üçgeni üstten bakışlı oyunda hiç yeri olmayan 1. şahıs `SK_Miliary_FPS_Arms*` kollarıdır) sahneye örnekleyip tüm alt mesh'lerini `visible = false` yaparak gizlemekte, böylece 20 oyuncuda 280 adet ölü MeshInstance3D düğümü sahne ağacında taşınmaktadır.",
+      "recommendation": "5 özel karakter modelini 18.000–25.000 üçgen aralığına decimate/retopo yapıp `build_custom_character.gd` ile yeniden `.scn` olarak paketleyin. `SK_Military_Survivalist.fbx` içinden sadece yalın `Skeleton3D` + `AnimationPlayer` içeren hafif bir iskelet sahnesi (`BaseSkeleton.tscn`) ayırarak 14 adet gizli Survivalist mesh'ini (ve 197,97 MB'lık atıl `Survivalist_Textures` klasörünü) çalışma anı sahne ağacından tamamen çıkarın.",
+      "effort": "Orta"
+    },
+    {
+      "id": "ART-07",
+      "severity": "yüksek",
+      "category": "Stil Tutarlılığı",
+      "title": "Özel Karakter Modellerinde Takım Rengi Materyal Slotunun Eksik Olması ve Üstten Siluet Okunabilirliği Sorunu",
+      "location": "asset model/karakterler/*/*_rig.scn, scenes/player/SurvivalistModel.gd, OYUN_TASARIM_DOKUMANI.md §4.1",
+      "observation": "GDD §4.1 ve §9 teslim kontrol listesi; 4 takımlı (Mavi, Kırmızı, Yeşil, Sarı) karanlık oyunda her karakterin omuz, kask bandı veya sırt çantası üzerinde üstten görünür ayrı bir malzeme slotu (veya maske dokusu) bulunmasını zorunlu kılmaktadır. Ancak Tripo ile üretilen 5 özel karakterin tamamı tek yüzeyli (1 surface) bütünleşik ağlardır ve `SurvivalistModel._get_custom()` tüm gövdeye tek bir statik `*_color.jpg` malzemesi (`body.material_override`) atamaktadır. Sonuç olarak 3D karakter modellerinin hiçbirinde takım rengi alanı yoktur; fener ışığında karşılaşılan iki düşman takım oyuncusunu 3D model üzerinden ayırt etmek imkânsızdır.",
+      "recommendation": "Karakter mesh'lerinde omuz yaması, kask şeridi ve sırt çantası bandı yüzeylerini ikinci bir surface/materyal slotuna ayırın ya da özel bir karakter shader'ı (`ORM` kullanılmayan alfa kanalı veya küçük bir `_team_mask.png` dokusu üzerinden) ile takım rengini (`UITheme` takım paleti + düşük yoğunluklu emissive şerit) dinamik olarak uygulayın.",
+      "effort": "Orta"
+    },
+    {
+      "id": "ART-08",
+      "severity": "yüksek",
+      "category": "Eksik 3D Modeller",
+      "title": "10 Özel Gücün 6'sında 3D Model Bulunmaması ve Mevcut 4 PowerUp FBX Modelinin Dokusuz + Gömülü Kaideli Olması",
+      "location": "asset model/PowerUp_*.fbx, scenes/world/Powerup.gd",
+      "observation": "Oyundaki 10 özel güçten 6'sı (Sis Bombası: kapsül, Tuzak: silindir+çarpı kutu, Görünmezlik: 6 segmentli küre, Özel Silah: 2 kutu+küre, Tuzak Çözücü: kutu+halka makas, Takım Uydusu: halka) tamamen ilkel Godot primitifleriyle çizilmektedir. Mevcut 4 adet FBX modelinin (`PowerUp_Grenade.fbx`: 992 üçgen, `PowerUp_Health.fbx`: 1.072 üçgen, `PowerUp_Flashbang.fbx`: 864 üçgen, `PowerUp_Satellite.fbx`: 832 üçgen) ikili FBX incelemesinde ise hiçbir doku referansına sahip olmadıkları (`textures=[]`) ve her birinin içinde `0,84 × 0,84 × 0,06 m` boyutunda ağır bir metal kaide (`M_Pedestal_Chassis`, `M_Pedestal_Steel`) geometrisi barındırdıkları saptanmıştır. `Powerup._add_fbx_model()` tüm FBX'i kaidesiyle birlikte `0,65 m` hedef boyuta küçültüp yerden `0,9 m` yukarıda döndürdüğü için, yerdeki prosedürel halkanın (`TorusMesh`) üstünde havada dönen ikinci bir metal kaide oluşmakta ve asıl bomba/uydu/şırınga objesi ~20–25 cm'ye büzülerek üstten kamerada okunurluğunu kaybetmektedir.",
+      "recommendation": "Mevcut 4 `PowerUp_*.fbx` dosyasından `M_Pedestal_*` kaide geometrilerini temizleyip sadece asıl ekipmanı bırakın (böylece `0,65 m` ölçek doğrudan ekipmana uygulanır); eksik olan Sis Bombası (M18 duman kutusu), Tuzak, Görünmezlik (optik kamuflaj modülü), Özel Silah (lazer nişangahlı ağır silah kasası) ve Tuzak Çözücü (taktik pense/kesici) için aynı taktik askeri dilde düşük poligonlu (500–1.200 üçgen) PBR 3D modeller üretin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "ART-09",
+      "severity": "yüksek",
+      "category": "Eksik 3D Modeller",
+      "title": "Fırlatılan Bombalar (Bomb.gd), Kurulan Ayı Kapanı (Trap.gd), Tahliye Kapısı (Door.tscn) ve Duvar Lambalarında (WallLamps.gd) 3D Model Eksikliği",
+      "location": "scenes/world/Bomb.gd, scenes/world/Trap.gd, scenes/world/Door.gd, scenes/world/Door.tscn, scenes/world/WallLamps.gd",
+      "observation": "Maç içi temel etkileşim nesnelerinde gerçek 3D modeller eksiktir: (1) `asset model/PowerUp_Grenade.fbx` ve `PowerUp_Flashbang.fbx` projede mevcut olmasına rağmen `Bomb.gd` fırlatılan el bombası, flaş ve sis bombası için ilkel bir `SphereMesh` (yarıçap 0,16 m; varsayılan 64×32 segment = 3.968 üçgenli düz küre!) oluşturmaktadır. (2) `Trap.gd` yere kurulan ayı kapanını 7 ayrı prosedürel primitif düğümüyle (2 silindir, 1 halka, 2 prizma, 2 kutu) çizmektedir. (3) GDD §7 'kart okuyuculu, güvenlikli bir çıkış kapısı' istemesine rağmen `Door.gd` satır 75'te `Door.tscn` içindeki `MeshInstance3D.mesh = null` yapılarak 3D kapı/tahliye cihazı tamamen kaldırılmış, yalnızca zeminde düzlem halka ve ışık sütunu bırakılmıştır. (4) 11 haritanın tamamında `WallLamps` düğüm grubu boş (`0` çocuk) olduğundan `WallLamps.gd` harita başına 40 adede kadar prosedürel `BoxMesh + CylinderMesh` (120 MeshInstance3D) üretmektedir.",
+      "recommendation": "`Bomb.gd` içinde el/flaş/sis bombası uçuş ve fitil görseli olarak (kaidesi ayrılmış) gerçek el bombası, flaşbang ve sis kutusu mesh'lerini paylaşarak kullanın. Tahliye noktası (`Door.gd`) için üstten kamerayı kapatmayan alçak profilli askeri tahliye bikonu / kart okuyucu konsol modeli (~800 üçgen), `Trap.gd` için gerçek dişli çelik kapan modeli (~600 üçgen, iki çene pivotlu) ve `WallLamps.gd` için kafesli endüstriyel sodyum/floresan duvar armatürü modeli (~150 üçgen) ekleyin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "ART-10",
+      "severity": "yüksek",
+      "category": "Rig, Ölçek & Hizalama",
+      "title": "Runner ve Sniper İskeletlerinde Parmak Kemiklerinin Eksik Olması (41 vs 65 Kemik) ve Silah Modellerinde 15°–39,5° Eksen Yamukluğu",
+      "location": "asset model/karakterler/{Runner,Sniper}/mixamo_upload/*_mixamo.fbx, tools/build_custom_character.gd, scenes/player/HandRifle.gd",
+      "observation": "Mixamo kaynak FBX'lerinin kemik analizinde Tank, Visioner ve Medic modellerinin tam 65 kemikle (el başına 15 parmak kemiği dahil) riglendiği, ancak Runner ve Sniper modellerinin Mixamo'da parmaksız seçenekle yalnızca 41 kemikle (24 parmak kemiği eksik) riglendiği tespit edilmiştir. Bu nedenle Runner ve Sniper'da parmaklar kabzayı kavrayamaz (eldiven gibi tek parça bükülür), `build_custom_character.gd` içindeki `PALM` (`index_01` – `pinky_01`) bilek dönüş (roll) hizalaması bu iki karakterde devreye giremez ve `HandRifle.gd` içinde karakterler arası el açısı uyumsuzluğu oluşur. Ek olarak Tripo silah modelleri kendi yerel eksenlerinde ciddi açılarla yamuk üretilmiştir: `bicak.glb` +39,53° dikey eğimli, `sniper_tufek.glb` bileşik 37,62° (+33,14° pitch ve -18,93° yaw) çapraz dönük ve `mp5.glb` +15,01° eğimlidir. Bu durum `HandRifle.gd` içinde manuel vektör/açı yamaları yapılmasını zorunlu kılmış, `WeaponRender.gd`'nin AABB şişmesini aşmak için çalışma anında GDScript'te on binlerce köşeyi tek tek taramasına yol açmış ve kısa namlulu silahlarda (MP5: kabza-namlu ucu 0,562 m, M4A1: 0,554 m) sol destek elinin (`VALID_HAND_DIST` 0,65 m'ye kadar) kundak önünde boşlukta veya namlu ucunda kalmasına neden olmuştur.",
+      "recommendation": "Runner ve Sniper kaynak modellerini Mixamo'da `Standard Skeleton (65 bones)` seçeneğiyle yeniden rigleyip `build_custom_character.gd` ile güncelleyin. Tüm silah ve bıçak GLB/FBX modellerini Blender'da orijin = kabza (`0,0,0`), namlu/ağız = `-Z`, üst = `+Y` olacak şekilde sıfırlayıp dışa aktarın ve her silaha `Muzzle`, `Eject` ve `LeftHandGrip` (IK hedefi) boş düğümleri (Empty/Marker) gömün.",
+      "effort": "Orta"
+    },
+    {
+      "id": "ART-11",
+      "severity": "orta",
+      "category": "Poligon Bütçesi & Topoloji",
+      "title": "0,35 Piksel Görünürlüklü Mermi Modelinde 2.480 Üçgen ve Mermi Başına 3 Draw Call İsrafı",
+      "location": "asset model/mermiler/Mermi_OyunIci_Tracer_Scale.glb, scenes/weapons/Bullet.tscn",
+      "observation": "Mermi_OyunIci_Tracer_Scale.glb modelinin gerçek boyutları `7,82 mm × 31,0 mm × 7,82 mm` (gerçek fişek milimetre ölçeği) olup 3 ayrı mesh ve 3 ayrı materyalden oluşmakta, tek bir mermi örneği 1.246 vertex, 2.480 üçgen ve 3 draw call tüketmektedir. 39 m kamera mesafesinde 7,8 mm çapındaki bir mermi ekranda yalnızca ~0,35 piksel (alt-piksel) genişliğindedir. 20 oyunculu çatışmada otomatik silahların (Runner 0,06 sn, Visioner 0,09 sn, Tank 0,10 sn atış aralığı) aynı anda havada oluşturduğu 40–60 mermi; ekranda 1 piksel bile görünmeyen iç detaylar için 100.000–150.000 üçgen ve 120–180 draw call harcamaktadır.",
+      "recommendation": "Mermi görselini tek yüzeyli, tek emissive materyalli 8–16 üçgenlik uzatılmış bir izli mermi (tracer) konisi/kapsülü veya 2–4 üçgenlik çapraz additive quad mesh ile değiştirin (Özel Silah'taki `SpecialGunFx.build_tracer` yaklaşımına benzer biçimde) ve yoğun çatışmalar için mermi izlerini tek bir `MultiMeshInstance3D` havuzunda toplayın.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "ART-12",
+      "severity": "orta",
+      "category": "Rig, Ölçek & Hizalama",
+      "title": "Karakter Görsel Ölçeği (1,3×) ile Fizik Kapsülü ve Harita Mimari Ölçeği Arasındaki Uyumsuzluk",
+      "location": "scenes/player/Player.gd (CHARACTER_VISUAL_SCALE = 1.3), scenes/weapons/Bullet.gd (VISUAL_CONVERGE_DIST)",
+      "observation": "GDD §4.2 karakter boyunu ~1,85–1,90 m ve §5.3 duvar yüksekliğini ~3,0 m olarak tanımlamaktadır. Ancak üstten kamerada küçük göründüğü gerekçesiyle `Player.gd` satır 218'de yalnızca görsel mesh `CHARACTER_VISUAL_SCALE = 1.3` çarpanıyla büyütülmüştür (~2,40–2,47 m görsel dev asker), buna karşılık fizik çarpışma kapsülü 1,8 m'de bırakılmıştır. Bu %30'luk görsel-fiziksel boy farkı; (1) kafanın ve silahın fiziksel vuruş kutusunun dışına taşmasına, (2) görsel namlu yüksekliği ile gerçek mermi fizik ışını arasında ~0,4 m dikey sapma oluşmasına (`Bullet.gd` içinde 6 metrelik yapay `VISUAL_CONVERGE_DIST` yaması gerektirmesine) ve (3) 3 m'lik kapı/duvar ve siper prop'larına (Humvee, sandık, varil) kıyasla karakterlerin orantısız iri durmasına yol açmaktadır.",
+      "recommendation": "Karakteri yapay olarak 1,3× büyütmek yerine gerçekçi oranlara (~1,90–2,00 m; gerekirse 1,08×–1,12× hafif stilize omuz/baş genişletmesi) çekip kamera FOV/mesafe dengesini veya omuz/kask siluet kontrastını güçlendirin; çarpışma kapsülü yüksekliğini de görsel gövdeyle eşleştirin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "ART-13",
+      "severity": "orta",
+      "category": "Poligon Bütçesi & Topoloji",
+      "title": "Haritalarda Yüksek Mesh Parçalanması (922'ye Varan Ayrı MeshInstance3D) ve MultiMesh Kullanılmayan Detay/Kaya Kuşağı",
+      "location": "asset model/haritalar/*/*.gltf, scenes/world/ImportedMap.gd (_optimize_render, _add_outer_rocks)",
+      "observation": "11 haritada sahne başına 438 ile 922 arasında ayrı `MeshInstance3D` düğümü (484–1.046 primitive draw call) bulunmaktadır. Özellikle `forest_v3_1` haritası yalnızca 49 benzersiz mesh ve 19 materyal içermesine rağmen bunları 922 ayrı `MeshInstance3D` düğümü (1.046 draw call) olarak sahneye yaymaktadır. Harita başına 197–446 adet küçük `Decal`, `Grass` ve `Scatter` objesi ayrı birer `MeshInstance3D` düğümüdür ve `DETAIL_VIS_END = 90.0 m` mesafesi ~100 m'lik haritanın neredeyse tamamını kapsadığı için kırpma etkisi düşüktür. Ayrıca `ImportedMap._add_outer_rocks()` harita dışına 65–85 adet ek kaya `MeshInstance3D` düğümünü tek tek eklemektedir.",
+      "recommendation": "Aynı malzemeyi paylaşan tekrarlayan `Grass`, `Scatter`, `Decal` düğümlerini ve `_add_outer_rocks` dış çevre kayalarını harita yüklenirken malzeme/mesh başına tek bir `MultiMeshInstance3D` altında birleştirin; aynı malzemeli statik duvar bloklarını ise bölge (chunk) bazında birleştirerek (mesh merging) sahne başına draw call sayısını 600–1.050 bandından 80–150 bandına indirin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "ART-14",
+      "severity": "orta",
+      "category": "Doku & VRAM",
+      "title": "Karşılama Ekranı Modelinde (460×520 px Kutuda) 75.672 Üçgen + 3× 4K Doku ve Silah GLB'lerinde Çift Gömülü 4K Doku",
+      "location": "asset model/hosgeldin-ekrani/karakter_godot.glb, asset model/silahlar/*.glb, scenes/ui/WelcomeBack.gd",
+      "observation": "`WelcomeBack.gd` yalnızca açılışta 4 tıklamalık diyalog boyunca `460 × 520` piksellik küçük bir `SubViewport` içinde `karakter_godot.glb` modelini çizer. Ancak bu model 75.672 üçgen (42.397 vertex) içermekte ve çıkartılmış 3 dış dokusu (`Color`, `normal`, `orm`) `4096 × 4096` çözünürlükte `process/size_limit=0` ile (hiç küçültülmeden, mipmap'lerle ~64 MB sıkıştırılmış VRAM) yüklenmektedir. Ayrıca hem `karakter_godot.glb` (5,57 MB) hem de `asset model/silahlar/*.glb` (toplam 34,77 MB) dosyaları `gltf/embedded_image_handling=1` ile dışarıya `.jpg/.png` çıkartmış olmalarına rağmen aynı 4K dokuları `.glb` ikili (BIN) yığınları içinde de çift kopya olarak tutmaya devam etmektedir.",
+      "recommendation": "`hosgeldin-ekrani/*.jpg.import` dosyalarında `process/size_limit=1024` (460×520 px görünüm için 2 kat supersampling bile sağlar) tanımlayın ve modeli ~12.000–15.000 üçgene düşürün. GLB dosyaları dış dokulara bağlandıktan sonra içlerindeki gömülü ikili görüntü tamponlarını temizleyerek ~35 MB kaynak boyutu kazanın.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "ART-15",
+      "severity": "düşük",
+      "category": "Stil Tutarlılığı",
+      "title": "4 Farklı Kaynaktan Gelen PBR Görsel Dil Uyuşmazlığı ve Projede ~485 MB Atıl / .gdignore Kaynak Yükü",
+      "location": "asset model/**, anims/**, docs/SANAT_KITABI.md, scenes/player/HandRifle.gd (_bind_extra_textures)",
+      "observation": "Oyunun 3D görsel dünyası dört uyumsuz üretim katmanına bölünmüştür: (1) Haritalar keskin kenarlı, temiz modüler mimari ve tekrarlı PolyHaven tarzı PBR dokulara sahipken, (2) Tripo AI üretimi karakter ve silahlarda albedo dokularının içine gömülü (baked) yapay ışık/gölge lekeleri ve organik-erimiş kenar topolojisi bulunmaktadır, (3) 4 PowerUp FBX'i tamamen dokusuz düz renkli bloklardan, (4) diğer 6 güç, bomba, tuzak ve lambalar ise ışıksız/emissive ilkel geometrilerden oluşmaktadır (ek olarak `Visioner/m4a1.fbx` pürüzlülük ve metal dokularını FBX içinde bağlamadığı için `HandRifle._bind_extra_textures` çalışma anında materyal kopyalamaktadır). Ayrıca proje dizininde aktif oyunda hiç kullanılmayan dev dosyalar durmaktadır: `Survivalist_Textures` (70 PNG, 197,97 MB — `.gdignore` bile yok, dışa aktarmaya dahil!), `hosgeldin-ekrani/kaynak/` (4.843.082 üçgenlik 138,43 MB `karakter_decoded.glb` + 29,71 MB = 168,14 MB), `karakterler/*/kaynak` ve `mixamo_upload` (Sniper içine yanlışlıkla atılmış 14,36 MB `labirent_harita.glb` dahil 68,41 MB), `silahlar/kaynak` (27,41 MB), `anims/` altındaki `.gdignore` klasörleri (11,40 MB) + açıkta bırakılmış `Basic Shooter Pack.zip` (1,16 MB) ve artık `MAPS` listesinde yer almayan eski `Maze_walls.obj` (1.052 üçgen).",
+      "recommendation": "Ham AI / Mixamo çalışma dosyalarını (`kaynak/`, `mixamo_upload/`, `Basic Shooter Pack.zip`) ve aktif kullanılmayan 197,97 MB'lık `Survivalist_Textures` klasörünü oyun deposu dışındaki ayrı bir `art-source` deposuna (veya Git LFS arşivine) taşıyın (~485 MB depo temizliği). Yeni ve mevcut tüm 3D varlıklarda Sanat Kitabı'ndaki ('sis · cam · askeri kesinlik') mat askeri PBR pürüzlülük aralığını (albedo içinde fırınlanmış ışık olmadan, temiz ORM kanallarıyla) standartlaştırın.",
+      "effort": "Düşük"
+    }
+  ],
+  "top_priorities": [
+    "1. [VRAM & İçe Aktarma — Hızlı Kazanç] 5 özel karakterin 15 adet 2K dokusunu (ve m4a1_2/3.png'yi) `compress/mode=0`'dan `compress/mode=2` (VRAM Compressed) + `process/size_limit=1024` ayarına geçirin; karşılama ekranı 4K dokularına da `size_limit=1024` koyun (~250+ MB anlık VRAM tasarrufu).",
+    "2. [Backface Culling & Harita Dokuları] 10 haritadaki `%100 doubleSided=true` materyal hatasını katı yüzeylerde `CULL_BACK` yaparak düzeltin ve 11 harita arasında birebir kopya olan 524 doku dosyasını (678,61 MB) tek bir ortak `shared_textures/` klasöründe birleştirin.",
+    "3. [Poligon Bütçesi & İskelet Temizliği] 106k–121k üçgenlik AI silah/bıçak modellerini 500–3.500 üçgene, 39k–51,5k üçgenlik karakterleri 18k–25k üçgene, 2.480 üçgenlik mermiyi ise <16 üçgenlik tek draw-call tracer'a düşürün; `SurvivalistModel.tscn` içindeki 14 gizli Survivalist alt-mesh'ini kaldırın.",
+    "4. [Rig, Takım Rengi & Silah Hizalama] Runner ve Sniper modellerini tam 65 kemikli (parmaklı) Mixamo iskeletiyle yeniden bağlayın; 5 karaktere üstten görünür 'takım rengi' materyal/maske slotu ekleyin ve silah modellerindeki 15°–39,5° eksen eğriliklerini Blender'da sıfırlayın.",
+    "5. [Çarpışma & Eksik 3D Modeller] Haritalardaki 24k–43k üçgenlik `Terrain_*` trimesh zeminlerini basit çarpışma şekilleriyle değiştirin; mevcut 4 PowerUp FBX'inin gömülü kaidelerini ayırın ve eksik 6 güç, fırlatılan bombalar (`Bomb.gd`), ayı kapanı (`Trap.gd`), tahliye konsolu (`Door.gd`) ve duvar lambaları için tutarlı 3D modeller üretin."
+  ]
+}

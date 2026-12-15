@@ -1,0 +1,217 @@
+{
+  "section_id": "code_net",
+  "agent_title": "4B. Uzman Yazılımcı — Ağ Mimarisi, Multiplayer Güvenliği & Backend Denetimi",
+  "agent_role": "network-programmer (ENet Netcode + RPC Anti-Cheat + Supabase/Backend)",
+  "score": 4.2,
+  "executive_summary": "TacticalDark'ın çok oyunculu katmanı Godot 4 SceneMultiplayer + ENetMultiplayerPeer yıldız-röle (Listen-Server / Host-Client) mimarisi üzerine kurulmuş olup toplam 68 @rpc fonksiyonu (31 'any_peer', 37 'authority') barındırmaktadır. Güç toplama/kullanma (PowerupManager.gd), kart alma/kapı kilit sayacı (GameManager.gd), bıçaklama mesafe/bekleme kontrolü ve sohbet flood koruması (NetworkManager.gd) gibi alanlarda host-yetkili (host-authoritative) tasarım disiplini doğru kurulmuştur. Buna karşın hareket, mermi doğurma, vuruş tespiti, yeniden doğma ve karakter gelişimi akışlarında istemciye aşırı güvenilmesi; açık internet / Steam lobilerinde tek bir hileci istemcinin tüm maçı anında sabote edebileceği kritik güvenlik açıkları doğurmaktadır (canlı maçta _apply_respawn ile ölümsüzlük/ışınlanma, Weapon._spawn_special_bullet'ta gönderen kontrolü eksikliğiyle host'u sahte katil yapma, take_damage'te sahiplik kontrolsüz 999 hasarlık DAMAGE_SPECIAL tek atış hilesi, _broadcast_state ile sınırsız çömelme mermi bağışıklığı ve speedhack).\n\nPerformans ve altyapı tarafında, 20 oyunculu (5v5v5v5) tam dolu bir odada SceneMultiplayer'ın sunucu rölesi (N×(N-1)) nedeniyle host saniyede taban 7.220 durum mesajı (çatışma anında güvenilir kanaldan giden mermi RPC'leriyle birlikte ~9.500+ mesaj/sn ve ~520–810 KB/sn upload) yüklenmekte; delta sıkıştırması, ilgi alanı (AOI) kırpması, çoklu ENet kanalı ve snapshot interpolasyon tamponu bulunmadığı için 100–150 ms gecikmede mikro-takılmalar ve siper arkasında ölme vakaları yaşanmaktadır. Ayrıca host migration hazırlığı kapsamında tüm oyuncuların gerçek IP adreslerinin ve düz metin oda şifresinin tüm istemcilere yayınlanması (_sync_peer_addresses, _sync_password) ciddi bir gizlilik/DDoS riski oluşturmakta; BackendClient.gd tarafında ise henüz Steam bilet doğrulaması devrede olmadığından istemci üretimi dev_id ve istemciden doğrudan gönderilen rpc_report_match verileriyle sınırsız XP/istatistik manipülasyonu mümkün olmaktadır.",
+  "metrics": [
+    {
+      "label": "Toplam @rpc Fonksiyon Envanteri",
+      "value": "68 adet (GameManager: 19, NetworkManager: 12, TeamManager: 1, Player: 10, Weapon: 2, PowerupManager: 24)"
+    },
+    {
+      "label": "@rpc Yetki Dağılımı ('any_peer' vs 'authority')",
+      "value": "31 'any_peer' (%45.6) / 37 'authority' (%54.4) — 2 'any_peer' RPC'de sender kontrolü tamamen yok (Weapon.gd)"
+    },
+    {
+      "label": "Kanal & Güvenilirlik Modu Dağılımı",
+      "value": "65 'reliable' (%95.6) / 3 'unreliable_ordered' (%4.4) — Özel transfer_channel kullanımı: 0 (tamamı Kanal 0)"
+    },
+    {
+      "label": "20 Oyuncu (5v5v5v5) Host Durum Rölesi (20 Hz)",
+      "value": "Gelen: 380 pkt/sn (~31 KB/sn) | Giden (19×18 + 1×19)×20: 7.220 mesaj/sn (~375 KB/sn yük, ~592 KB/sn UDP/IP tel üstü)"
+    },
+    {
+      "label": "20 Oyuncu Yoğun Çatışma Zirve Host Upload",
+      "value": "~9.500–9.800 RPC mesajı/sn | ~520–810 KB/sn (4.2–6.5 Mbps) — 'reliable' _spawn_bullet yayını (2.280 msg/sn) dahil"
+    },
+    {
+      "label": "İstemci Başına Bant Genişliği (20 Oyuncu)",
+      "value": "İndirme: ~380–500 mesaj/sn (~22–40 KB/sn) | Yükleme: ~20–35 mesaj/sn (~1.8–4.0 KB/sn)"
+    },
+    {
+      "label": "Uzaktan Oyuncu İnterpolasyon & Lag Tamponu",
+      "value": "0 ms jitter tamponu (tek örnek üstel lerp: delta*20) | 150 ms pingde ~150–300 ms siper arkası vuruş penceresi"
+    },
+    {
+      "label": "ENet Peer ID ↔ Bot ID Çakışma Olasılığı",
+      "value": "%6.87 (BOT_ID_BASE = 2.000.000.000; ENet 31-bit üst sınırı 2.147.483.647 → ~147.5M çakışan ID)"
+    }
+  ],
+  "strengths": [
+    "PowerupManager merkezi host-yetkili mimari: Güç doğurma, mesafe doğrulamalı toplama (PICKUP_RANGE = 2.5 m), Sınırsız Güç modu bekleme süreleri (_pick_cd_until_msec), bomba patlama ışın taraması (_detonate_later) ve ayı kapanı simülasyonu (_update_traps) tamamen host üzerinde doğrulanıyor (scenes/world/PowerupManager.gd:223-284, 546-564, 633-660, 956-981).",
+    "Kart ve Çıkış Kapısı suistimal koruması: Eski anında teslim RPC'si (request_card_delivery) istemci bypass'ını önlemek için bilinçli olarak etkisizleştirilmiş, kapı kilit sayacı ve çekişme (contested) kontrolü tamamen host'a alınmış, kart alımında gönderen kimliği ve 3.0 m mesafe kontrolü uygulanmış (autoload/GameManager.gd:779-806, 912-915, 1212-1292).",
+    "Sohbet kimlik doğrulaması ve flood koruması: _chat_request istemciden isim veya takım parametresi kabul etmeyip multiplayer.get_remote_sender_id() üzerinden kimlik çözümlüyor, 140 karakter kırpma ve oyuncu başına 350 ms flood sınırı uyguluyor (autoload/NetworkManager.gd:112-115, 864-892).",
+    "Yakın dövüş (bıçaklama) sunucu doğrulaması: _request_stab fonksiyonu host üzerinde gönderen sahipliğini, bıçak bekleme süresini (80 ms jitter toleranslı _host_last_stab_ms), maksimum menzili (1.9 + 1.2 m), duvar görüş hattını (_wall_between) ve sırt açısını doğruluyor (scenes/player/Player.gd:1544-1573).",
+    "Çevrimdışı-öncelikli (Offline-First) Backend esnekliği: BackendClient.gd headless/editör/çevrimdışı modlarda 10 sn HTTP zaman aşımı ve yerel ConfigFile önbelleğiyle oyunu hiçbir zaman kilitlemeden çalıştırabiliyor (scenes/profile/BackendClient.gd:19, 61-68, 204-222)."
+  ],
+  "findings": [
+    {
+      "id": "NET-01",
+      "severity": "kritik",
+      "category": "RPC Güvenliği & Anti-Cheat",
+      "title": "Player._apply_respawn RPC'sinde İstemci Yetkisiyle Canlı Maçta Ölümsüzlük, Dirilme ve Işınlanma",
+      "location": "scenes/player/Player.gd:2018-2059",
+      "observation": "_apply_respawn(spawn_pos) fonksiyonu @rpc('any_peer', 'call_local', 'reliable') olarak tanımlanmış ve ısınma sonu ışınlaması için `s == peer_id` (istemcinin kendi düğümü) çağrılarına süre veya oyun durumu kısıtlaması olmaksızın izin verilmiştir. Modifiye bir istemci maç ortasında (`GameManager.match_live == true`) istediği an `me._apply_respawn.rpc(hedef_konum)` çağırarak 3 sn ölüm süresini beklemeksizin anında dirilebilir, host üzerindeki canını %100'e doldurabilir, her 2.4 saniyede bir çağırarak sürekli 2.5 sn doğma dokunulmazlığı (`_spawn_invuln_left = 2.5` God-Mode) kazanabilir, ayı kapanından (`is_trapped = false`) çıkabilir, mermisini doldurabilir ve kartın/kapının yanına ışınlanabilir.",
+      "recommendation": "_apply_respawn fonksiyonundan istemci (`s == peer_id`) yetkisini tamamen kaldırıp yalnızca `multiplayer.get_remote_sender_id() in [0, 1]` (yalnızca host) kabul edin. `GameManager._match_go_rpc` (satır 450-472) içindeki maç başı ışınlamasını yalnızca `if NetworkManager.is_host():` bloğunda tüm aktif oyuncular ve botlar için host'un hesapladığı spawn konumlarıyla tetikleyin.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "NET-02",
+      "severity": "kritik",
+      "category": "RPC Güvenliği & Anti-Cheat",
+      "title": "Weapon._spawn_bullet ve _spawn_special_bullet RPC'lerinde Gönderen Doğrulaması Eksikliği ve Host'u Sahte Katil Yapma",
+      "location": "scenes/weapons/Weapon.gd:168-231",
+      "observation": "`_spawn_bullet` ve `_spawn_special_bullet` fonksiyonları `@rpc('any_peer', 'call_local', 'reliable')` olmasına rağmen `multiplayer.get_remote_sender_id()` kontrolü hiç yapmamaktadır. Saldırgan bir istemci: (1) Host'un veya bir botun `Weapon` düğümü üzerinde `_spawn_special_bullet.rpc(kurban_konumu, yön, 1, host_takımı)` çağırabilir; host kendi `local_id == 1 == shooter_peer_id` şartını sağladığı için (`Bullet.gd:239-247`) mermi host'ta yerel olarak çarpıp kurbanlara 999 hasar verir ve kill host'a/bota yazılır; (2) Rakibin `Weapon` düğümüne `_spawn_special_bullet.rpc` atarak `player.set_special_armed(false)` (satır 228) tetikleyip rakibin hazırladığı Özel Silahı uzaktan iptal edebilir; (3) Saniyede binlerce `Area3D` mermi düğümü doğurarak tüm istemcileri dondurabilir (DoS).",
+      "recommendation": "Mermi doğurma akışını istemciden doğrudan tüm peer'lara yayınlamak yerine `request_fire.rpc_id(1, aim_dir)` şeklinde önce host'a gönderin; host gönderen kimliğini, silah modunu (`weapon_mode != 'knife'`), şarjör/ateş hızı sayacını, namlu-oyuncu mesafesini (`<= 2.2 m`) ve özel silah için `PowerupManager._special_armed.get(sender)` durumunu doğruladıktan sonra `@rpc('authority', 'call_local')` ile mermiyi yayınlasın.",
+      "effort": "Orta"
+    },
+    {
+      "id": "NET-03",
+      "severity": "kritik",
+      "category": "RPC Güvenliği & Anti-Cheat",
+      "title": "Player.take_damage Shooter-Authoritative Vuruş Modeli ve Doğrulanmamış 999 Hasarlık DAMAGE_SPECIAL İstismarı",
+      "location": "scenes/player/Player.gd:1857-1900",
+      "observation": "İsabet tespiti ateş eden istemcinin yerel `Bullet.gd` düğümünde yapılıp `body.take_damage.rpc_id(1, final_damage, shooter_peer_id, source)` ile host'a bildirilmektedir. Host `take_damage` içinde `source == DAMAGE_SPECIAL` (4) geldiğinde saldırganın gerçekten Özel Silah (`PowerupManager.inventory[sender] == Type.SPECIAL_GUN` ve `_special_armed[sender] == true`) taşıyıp taşımadığını, `weapon_mode == 'knife'` olup olmadığını, ateş hızını, menzili veya duvar görüş hattını (LOS) kontrol etmemektedir (satır 1879-1893). Herhangi bir istemci haritanın öbür ucundaki tüm düşman düğümlerine `take_damage.rpc_id(1, 999.0, my_id, 4)` göndererek duvar arkasından ve çömelme bağışıklığını (`source == DAMAGE_BULLET` şartını atlayarak) delip tüm lobiyi tek karede öldürebilir.",
+      "recommendation": "Kısa vadede `take_damage` içinde: (1) `source == DAMAGE_SPECIAL` için `PowerupManager._special_armed.get(sender, false)` şartını zorunlu kılıp tek vuruşta hemen `_special_armed` ve envanter slotunu tüketin; (2) `is_knife_mode()` aktifken uzaktan gelen tüm `take_damage` RPC'lerini reddedin; (3) `DAMAGE_BULLET` için sunucu tarafında silahın `fire_rate` zamanlayıcısını, `max_distance + tolerans` mesafesini ve izin verilen duvar delme sayısına (`max_wall_pierces`) göre `intersect_ray` duvar kontrolünü zorunlu tutun. Orta vadede mermi simülasyonunu (veya gecikme-telafili lag-compensated raycast'i) tamamen host'a taşıyın.",
+      "effort": "Orta"
+    },
+    {
+      "id": "NET-04",
+      "severity": "kritik",
+      "category": "RPC Güvenliği & Anti-Cheat",
+      "title": "Player._broadcast_state Hareket Doğrulaması Eksikliği (Speedhack/Teleport) ve Sınırsız Çömelme Mermi Bağışıklığı",
+      "location": "scenes/player/Player.gd:1829-1850",
+      "observation": "Host, istemciden 20 Hz'de gelen `_broadcast_state(pos, aim_y, mode)` paketindeki konumu ve hareket modunu hiçbir fizik/hız/dayanıklılık süzgecinden geçirmeden kabul etmektedir: (1) Uzak oyuncular host'ta `move_and_slide()` çalıştırmayıp `_interpolate_remote` ile doğrudan `lerp` edildiğinden istemci duvarların içinden geçebilir, `is_trapped == true` iken tuzaktan yürüyüp çıkabilir veya doğrudan kart (`handle_card_pickup` host'taki bu konumu okur) ve çıkış kapısı (`_update_door_unlock`) koordinatlarına ışınlanarak maçı saniyeler içinde kazanabilir; (2) `crouch_stamina` (maks 3.0 sn) ve `flashlight_stamina` (maks 2.0 sn) yalnızca yerel istemcide hesaplandığından, hileci istemci `mode = MoveMode.CROUCH | FLASHLIGHT_OFF_FLAG` bayrağını süresiz yayınlayarak kalıcı mermi bağışıklığı (`Player.gd:1892`) ve kalıcı karanlık fener elde edebilir.",
+      "recommendation": "Host üzerinde her istemci için son onaylı konum, zaman damgası ve sunucu-yetkili `crouch_stamina` / `sprint_stamina` / `flashlight_stamina` sayaçları tutun. `is_trapped` iken konum değişimini reddedin; birim zamandaki yer değiştirmeyi `max_speed * dt * 1.25` ile sınırlayın ve eski→yeni konum arasında dünya katmanına (`collision_mask = 1 | VOID_WALL_LAYER`) `PhysicsRayQueryParameters3D` / `test_move` kontrolü yaparak ihlalde istemciyi son geçerli konuma geri çekin (rubber-band reconciliation). Çömelme dayanıklılığı host'ta sıfırlandığında `move_mode = MoveMode.WALK` zorlayın.",
+      "effort": "Yüksek"
+    },
+    {
+      "id": "NET-05",
+      "severity": "yüksek",
+      "category": "RPC Güvenliği & Anti-Cheat",
+      "title": "Karakter Yükseltmeleri, Güç Ağaçları ve Başlangıç Takım ID'sinin İstemci Beyanına Güvenmesi",
+      "location": "autoload/NetworkManager.gd:510-545, 703-736",
+      "observation": "`register_player` ve `_apply_character_selection` RPC'lerinde istemcinin gönderdiği `upgrades` ve `powers` sözlükleri host tarafından yalnızca `PROFILE.sanitize()` (0..5 aralığına kırpma) ve `POWER_TREES.sanitize()` (ön koşul zinciri kontrolü) ile temizlenmektedir. Host, oyuncunun bu yükseltmeleri gerçekten XP harcayarak açıp açmadığını doğrulamadığından her hileci maça tüm istatistikleri Seviye 5 (+%12.5 can, +%10 hasar, -%15 şarjör, +%25 dayanıklılık) ve tüm 6 güç ağacı tam açık olarak girebilir. Ayrıca `register_player` satır 541'de normal lobi katılımında bile istemciden gelen `saved_team_id` doğrulama yapılmadan (`team_id < -1` veya `>= TEAM_COUNT` ya da dolu takım kontrolü olmaksızın) `players[peer_id]['team_id']` alanına yazılmaktadır.",
+      "recommendation": "(1) `register_player` içinde `not reconnecting` durumunda `saved_team_id` parametresini yok sayıp her yeni katılımcıyı `team_id = -1` ile başlatın; `reconnecting` durumunda ise takım ve karakteri istemci parametresinden değil yeni host'un `_migration_players` anlık görüntüsünden yükleyin. (2) Açık/rekabetçi lobilerde oyuncunun `upgrades` ve `powers` verilerini istemci RPC'sinden değil, oyuncunun doğrulanmış kullanıcı kimliğiyle doğrudan Supabase'den (veya imzalı oturum paketinden) host tarafında çekin; özel oda kurallarına 'Yükseltmeler Kapalı (Eşit Rekabet)' seçeneği ekleyin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "NET-06",
+      "severity": "yüksek",
+      "category": "RPC Güvenliği & Anti-Cheat",
+      "title": "İstemci Beyanlı İlk Doğma (_notify_player_spawned), Gönüllü Görünmezlik Bozma ve Tam Harita Bilgisi Sızıntısı (ESP)",
+      "location": "autoload/GameManager.gd:526-554, 757-773 | scenes/player/Player.gd:1138-1155",
+      "observation": "Üç kritik bilgi/durum sınırı istemci insafına bırakılmıştır: (1) `_spawn_local_player` içinde her istemci kendi doğma konumunu seçip `_notify_player_spawned.rpc(local_id, team_id, spawn_pos)` ile herkese yaymakta; alıcılar `team_id`'nin `NetworkManager.players[peer_id]['team_id']` ile eşleştiğini ve `pos`'un geçerli spawn alanında olduğunu doğrulamamaktadır; (2) Görünmez oyuncunun ateş ettiğinde veya bıçakladığında görünür hale gelmesi tamamen kendi istemcisinin `_invis_break_rpc` göndermesine bağlıdır (`Player.gd:1138`) ve bıçaklama sonrası host `_request_stab` içinde görünmezliği kendisi sonlandırmamaktadır; (3) Görünmez rakiplerin 20 Hz konumları (`_broadcast_state`), gizli kartlar ve sadece kart taşıyıcısının görmesi gereken çıkış kapısı (`_spawn_objects_rpc`) tüm istemcilere ağ üzerinden gönderilip yalnızca görsel olarak (`_char_mesh.visible = false`, `ProximityReveal.gd`) gizlenmektedir.",
+      "recommendation": "(1) Oyuncu doğurma ve spawn konumu atamasını yalnızca host gerçekleştirip `@rpc('authority')` ile yayınlasın; `_notify_player_spawned` içinde `team_id` doğrudan `NetworkManager.players[peer_id]` kaydından okunsun. (2) Host, görünmezlik süresini kendisi takip etsin ve oyuncu mermi ateşlediğinde veya `_request_stab` çağırdığında host'tan tüm peer'lara görünmezlik bitiş RPC'si yayınlasın. (3) Rekabetçi mod için çıkış kapısı konumunu (`door_pos`) yalnızca takımı kart ele geçirdiğinde ilgili takımın peer'larına `rpc_id` ile iletin ve görünmez oyuncuların `_broadcast_state` rölesini rakip takımlara keserek yalnızca kendi takımına iletin.",
+      "effort": "Yüksek"
+    },
+    {
+      "id": "NET-07",
+      "severity": "orta",
+      "category": "RPC Güvenliği & Anti-Cheat",
+      "title": "Release Derlemede Açık TestTuning Autoload Yüzeyi, Debug RPC Uçları ve Hız Sınırsız Aksiyon/Senkron RPC'leri",
+      "location": "autoload/TestTuning.gd:351-374 | scenes/world/PowerupManager.gd:385-420, 512 | scenes/player/Player.gd:864, 1591",
+      "observation": "`TestTuning.gd` production derlemelerinde de aktif bir Autoload (`/root/TestTuning`) olarak tüm karakter hız, can, hasar, şarjör ve atış hızı değerlerini bellekte değiştirilebilir değişkenler halinde tutmakta; ayrıca host editörden canlı değer değiştirdiğinde ağ senkronu olmadığı için host-istemci fizik/hasar desenkronizasyonu oluşmaktadır. `PowerupManager.gd` içindeki `_request_test_give`, `_request_test_spawn` ve `_request_test_trap` `@rpc('any_peer')` uçları debug build host'larda herhangi bir bağlı istemci tarafından sınırsızca çağrılabilmektedir. Ek olarak `Player._action_rpc`, `Player._flip_rpc`, `GameManager._request_active_players` ve `PowerupManager._request_sync` fonksiyonlarında oyuncu başına istek sıklığı (rate-limit) bulunmadığından ses/parçacık/senkron paket spam'ine açıktır.",
+      "recommendation": "Release export'larda (`not OS.is_debug_build()`) `TestTuning.get_character_stats` ve `get_weapon_config` fonksiyonlarının sabit (`const`) taban sözlükleri doğrudan döndürmesini sağlayın; `PowerupManager` test RPC'lerinde `sender == 0` (yalnızca yerel host klavyesi) şartı arayın. `_request_active_players` ve `_request_sync` için peer başına maçta 1-2 çağrı (veya 3 sn cooldown), `_action_rpc` ve `_flip_rpc` için ise sunucu/alıcı tarafında 150-300 ms rate-limit ekleyin.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "NET-08",
+      "severity": "yüksek",
+      "category": "Bant Genişliği & Netcode",
+      "title": "20 Oyunculu (5v5v5v5) Yıldız-Rölede O(N²) Durum Trafiği (7.220+ msg/sn) ve Mermi RPC'lerinde Kanal 0 Tıkanması",
+      "location": "scenes/player/Player.gd:29, 1359-1368 | scenes/weapons/Weapon.gd:107, 168",
+      "observation": "20 insan oyunculu bir maçta 19 istemci saniyede 20 kez (`SYNC_RATE = 0.05`) `_broadcast_state.rpc(...)` çağırdığında Godot `SceneMultiplayer` sunucu rölesi her paketi diğer 18 istemciye çoğaltmakta; host'un kendi yayınıyla birlikte host upload hattında yalnızca hareket için saniyede `(19×18 + 1×19) × 20 = 7.220` RPC mesajı (~375 KB/sn uygulama yükü, UDP/IP başlıklarıyla ~592 KB/sn) üretilmektedir. Oyuncular tamamen hareketsiz dururken bile 20 Hz tam `Vector3` (12 bayt) + `float` + `int` gönderilmektedir. Üstelik otomatik silahların (ör. Runner `fire_rate = 0.06` → 16.7 mermi/sn) her mermisi `_spawn_bullet` üzerinden `reliable` modda ve tüm oyun mantığıyla aynı varsayılan Kanal 0'dan tüm peer'lara yayınlanmakta (12 oyuncu ateş ederken +2.280 reliable RPC/sn + ACK trafiği); tek bir paket kaybında kritik oyun durumu RPC'leri (`_sync_health`, `_apply_card_pickup_rpc`, `_end_game_rpc`) Head-of-Line Blocking ile beklemektedir.",
+      "recommendation": "(1) İstemciler `_broadcast_state`'i tüm peer'lara (`rpc`) değil yalnızca host'a (`rpc_id(1)`) göndersin; host 20 Hz'de tüm oyuncuların durumunu tek bir toplu `PackedByteArray` snapshot (`peer_id:uint8/16`, kuantize `pos_xz:int16×2`, `pos_y:int16`, `yaw:int16`, `flags:uint8` = oyuncu başına ~10 bayt) halinde birleştirip tek pakette yayınlasın — bu değişiklik host giden paket sayısını 7.220 pkt/sn'den **380 pkt/sn'ye (%94.7 düşüş)** ve bant genişliğini ~85 KB/sn'ye indirir. (2) Hareketsiz oyuncularda gönderim hızını 2-5 Hz'e düşürün (delta suppression). (3) RPC'leri ayrı ENet kanallarına bölün (Kanal 0: kritik maç/envanter `reliable`, Kanal 1: hareket snapshot `unreliable_ordered`, Kanal 2: mermi/görsel efektler `unreliable` veya `reliable` ayrı kanal; `GameManager._door_unlock_rpc` ve `_trap_rescue_sync_rpc` 10 Hz ara ilerlemelerini `unreliable_ordered` yapın).",
+      "effort": "Yüksek"
+    },
+    {
+      "id": "NET-09",
+      "severity": "orta",
+      "category": "Bant Genişliği & Netcode",
+      "title": "Jitter Tamponsuz Tek Örnekli İnterpolasyon (100–150 ms Pingde Takılma) ve Gecikmeli Vuruş Geri Bildirimi Tutarsızlığı",
+      "location": "scenes/player/Player.gd:1823-1827, 1903-1920 | scenes/weapons/Bullet.gd:232-250",
+      "observation": "`_interpolate_remote(delta)` fonksiyonu zaman damgalı bir snapshot halkası (interpolation buffer) veya hız vektörüyle ölü hesaplama (dead-reckoning) kullanmak yerine yalnızca son gelen `_target_position` değerine `minf(delta * 20.0, 1.0)` ile üstel yaklaşmaktadır. 20 Hz (50 ms) paket aralığında karakter ilk 35 ms'de hedefe varıp kalan 15 ms'de yavaşlamakta; Wi-Fi/internet jitter'ında (80–150 ms) veya `unreliable_ordered` paket düşmesinde uzaktaki oyuncular duraksayıp ileri sıçramaktadır. Ayrıca mermi çarpışmasında `Bullet.gd:233` kan efektini (`BLOOD_FX.spawn`) istemcide anında çizerken, gerçek isabet onayı (`hit_confirmed`) host'tan tam bir RTT sonra dönmekte; hedef oyuncu host'ta 50 ms önce çömeldiyse ekranda kan çıkmasına rağmen hasar işlemeyen 'hayalet isabet' veya kurban tarafında 150–250 ms gecikmeli 'duvar arkasında ölme' hissedilmektedir.",
+      "recommendation": "Uzak oyuncular için 2-3 paketlik (~100 ms = `2 × SYNC_RATE`) zaman damgalı bir snapshot interpolasyon tamponu (`Array[{ts, pos, yaw, mode}]`) kurarak iki bilinen durum arasında sabit hızla doğrusal interpolasyon uygulayın; paket gecikmesi 100 ms'yi aşarsa son hız vektörüyle maks 100 ms sınırlı ekstrüzyon (extrapolation) yapın. Kan sıçrama yoğunluğunu istemcide hafif bir kıvılcım/toz ile sınırlayıp tam kan/ses geri bildirimini veya sunucu-yetkili gecikme telafisini (server-side lag compensation / hitbox rewind, maks 150 ms) host doğrulamasına bağlayın.",
+      "effort": "Orta"
+    },
+    {
+      "id": "NET-10",
+      "severity": "kritik",
+      "category": "LAN Keşif & Gizlilik",
+      "title": "Host Migration Hazırlığında Tüm Oyuncu IP Adreslerinin ve Düz Metin Oda Şifresinin Tüm Lobiye Sızdırılması",
+      "location": "autoload/NetworkManager.gd:294, 548-551, 1148-1161 | autoload/RoomManager.gd:3, 68, 189-210",
+      "observation": "`NetworkManager.register_player` içinde yeni bağlanan her oyuncunun gerçek uzak IP adresi (`enet.get_peer(peer_id).get_remote_address()`) `peer_addresses` sözlüğüne eklenip `_sync_peer_addresses.rpc(peer_addresses)` ile odadaki TÜM istemcilere yayınlanmaktadır. Aynı şekilde host şifre belirlediğinde `_sync_password.rpc(_room_password)` ile düz metin şifre tüm peer'lara gönderilmektedir. Ayrıca `RoomManager._ip_to_code` 7 haneli oda kodunu doğrudan host'un IPv4 adresini tersinir base-32'ye çevirerek üretmektedir (yerel ağda `192.168.x.x` ürettiği için yorumdaki 'internet'te geçerli' iddiasının aksine NAT arkasında çalışmaz; genel IP kullanıldığında ise yayıncıların ev IP'sini doğrudan ifşa eder). Açık internet lobilerinde bu yapı tüm oyuncuları doğrudan DDoS ve IP ifşası (KVKK/GDPR) riskine sokar.",
+      "recommendation": "Steam / açık internet çıkışında ham ENet IP bağlantısı ve `_sync_peer_addresses` yayını yerine **Steam Networking Sockets (`SteamMultiplayerPeer` / Valve SDR Relay)** kullanarak tüm oyuncu ve host IP adreslerini tamamen gizleyin, oda kodunu Steam Lobby ID'sine bağlayın. LAN modunda bile tüm peer'ların IP'sini herkese yaymak yerine yalnızca seçilmiş tek 'yedek host adayının' adresini paylaşın ve oda şifresini düz metin göndermek yerine migration için tek kullanımlık rastgele `migration_token` (HMAC) dağıtın.",
+      "effort": "Yüksek"
+    },
+    {
+      "id": "NET-11",
+      "severity": "orta",
+      "category": "LAN Keşif & Gizlilik",
+      "title": "LAN UDP Keşfinde Paket/Oda Sınırı Eksikliği (Sahte Oda UI DoS) ve Aşılabilir ENet Şifre Brute-Force Koruması",
+      "location": "autoload/RoomManager.gd:160-171 | autoload/NetworkManager.gd:138, 288, 517-523",
+      "observation": "(1) `RoomManager._receive_broadcasts()` gelen UDP paketlerinde maksimum bayt boyutu kontrolü, `discovered_rooms` sözlüğünde maksimum oda sayısı sınırı, alan tipi/uzunluk doğrulaması (`room_name`, `player_count`, `map_name`) veya kaynak IP başına oda sınırı uygulamamakta ve `while` döngüsündeki HER pakette `rooms_updated` sinyali yaymaktadır; yerel ağdan 7778-7781 portlarına saniyede birkaç bin rastgele `room_code` içeren UDP paketi basılması bellek şişmesine ve ana menü arayüzünün kilitlenmesine yol açar. (2) `NetworkManager.register_player` içindeki şifre deneme sayacı (`_pw_fail_counts[peer_id]`) IP adresi yerine geçici ENet `peer_id` ile tutulmakta, 5 hatadan sonra ENet bağlantısını kapatmamakta (20 kişilik `MAX_PLAYERS` ENet slotunu kayıtsız/hatalı bağlantılarla doldurarak odayı kilitleme riski) ve saldırgan bağlantıyı kapatıp yeniden bağlandığında `_on_peer_disconnected` sayacı sildiği için brute-force sınırı tamamen sıfırlanmaktadır.",
+      "recommendation": "(1) `RoomManager._receive_broadcasts` içinde `pkt.size() > 1024` paketleri reddedin, IP başına en fazla 4 oda ve toplam `discovered_rooms.size() <= 64` sınırı koyun, tüm string alanları kırpın ve `rooms_updated` sinyalini döngü sonunda tek sefer yayınlayın. (2) `NetworkManager` üzerinde ENet bağlantısı kurulduktan sonra 5 sn içinde `register_player` tamamlamayan veya şifreyi yanlış giren peer'ları `enet.disconnect_peer(peer_id)` ile düşürün; şifre hata sayacını ve geçici ban süresini (ör. 5 hatada 60 sn engel) `peer_id` yerine `remote_ip` (veya SteamID) bazında tutun.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "NET-12",
+      "severity": "yüksek",
+      "category": "Host Migration",
+      "title": "Host Migration'da Oyuncu Adı (player_name) Tabanlı Kimlik Eşleştirme Çakışması, Veri Sızıntısı ve Maç İçi Durum Kaybı",
+      "location": "autoload/NetworkManager.gd:364-503, 525-547 | autoload/GameManager.gd:1850-2009",
+      "observation": "Host düştüğünde yeni host'a geçiş mekanizması oyuncuları benzersiz kimlik yerine tamamen düz metin `player_name` üzerinden eşleştirmektedir (`NetworkManager.gd:529`, `GameManager.gd:1881-1900`): (1) `register_player` aynı isimli iki oyuncuyu engellemediğinden aynı adı kullanan (ör. varsayılan 'Operator') oyuncuların konum ve kill/death istatistikleri birbirinin üzerine yazılır; ayrıca 20 sn'lik migration penceresinde ayrılan bir oyuncunun adını bilen dışarıdan bir istemci devam eden maça sızabilir; (2) `GameManager.get_migration_state()` yeni host'un kendi kişisel görev geçmişini (`quest_collector`) `mig_state` içine koyup bağlanan tüm istemcilere göndermekte (`NetworkManager.gd:560`), aynı isimli bir istemcide yerel görev verisini ezebilmektedir (`GameManager.gd:1913`); (3) Ölüm Maçı + Kartlı modda tek takım/oyuncu kaldığında `instant_winner_peer = 1` sabit atanmakta (`NetworkManager.gd:398`); (4) Migration sırasında oyuncuların mevcut canı, mermi sayısı, envanter gücü, aktif tuzaklar ve kart taşıyıcılığı (`carrier_peer`) taşınmadığı için yaralı oyuncular tam can ve tam şarjörle harita yeniden yüklenerek dirilmektedir.",
+      "recommendation": "(1) Lobiye girişte her oyuncuya host tarafından rastgele 128-bit `session_reconnect_token` atayın ve aynı odada mükerrer `player_name`'leri otomatik numaralandırın (`Operator #2`); migration'da kimlik, takım, karakter ve istatistik eşleştirmesini yalnızca bu token ile yapın. (2) `quest_collector` verisini ağ üzerinden gönderilen `mig_state` sözlüğünden çıkarıp her istemcinin kendi yerel belleğinde korumasını sağlayın. (3) Migration anlık görüntüsüne oyuncu `health`, `inventory`, `cards_held` (kart taşıyıcısı adı/token'ı) durumlarını dahil edin.",
+      "effort": "Orta"
+    },
+    {
+      "id": "NET-13",
+      "severity": "düşük",
+      "category": "Host Migration",
+      "title": "BOT_ID_BASE (2×10⁹) Sabitinin ENet Rastgele 31-Bit Peer ID Uzayıyla %6.87 Çakışma Penceresi",
+      "location": "autoload/NetworkManager.gd:121, 745-756, 770",
+      "observation": "`BOT_ID_BASE := 2000000000` olarak seçilmiştir; ancak Godot `ENetMultiplayerPeer` istemcilere `2 .. 2147483647` (`2^31 - 1`) aralığında rastgele pozitif 31-bit tam sayı ID atamaktadır (~147.5 milyon ID, yani gerçek oyuncuların %6.87'si `>= 2000000000` ID alır). `is_bot(peer_id)` fonksiyonu oyuncu `players` sözlüğündeyken `is_bot` bayrağına baksa da, oyuncu henüz `register_player` tamamlamadan önce veya bağlantı koptuğunda `players.erase(id)` çalıştıktan hemen sonra `peer_id >= BOT_ID_BASE and not _is_connected_peer(peer_id)` dalına düşerek gerçek insan oyuncuyu yanlışlıkla bot olarak sınıflandırabilmektedir.",
+      "recommendation": "Bot kimliklerini ENet'in pozitif `[1 .. 2^31-1]` uzayından tamamen ayırın: `-1` kodda 'yok' anlamında kullanıldığı için botlara `-1001, -1002, ...` gibi özel negatif bir aralık (`const BOT_ID_MIN := -1999`, `const BOT_ID_MAX := -1000`) verin veya `NetworkManager` üzerinde açık bir `_known_bot_ids: Dictionary` kümesi tutarak `is_bot(id)` fonksiyonunun yalnızca bu kümeyi sorgulamasını sağlayın.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "NET-14",
+      "severity": "kritik",
+      "category": "Backend & DB",
+      "title": "BackendClient'ta Steam Bilet Doğrulaması Eksikliği ve İstemci Üretimi dev_id ile Hesap Ele Geçirme / Sahte Kimlik",
+      "location": "scenes/profile/BackendClient.gd:70-92, 165-202",
+      "observation": "`BackendClient._ensure_authenticated` içinde Steam kimlik doğrulaması henüz `# TODO` aşamasında olup tüm istemciler `/functions/v1/auth-steam` Edge Function uç noktasına istemci tarafında üretilen `{'dev_id': 'dev_<12hex>', 'display_name': ...}` gövdesiyle giriş yapmaktadır. Üstelik `--dev-id=dev_...` komut satırı argümanı (`satır 71-75`) veya `user://dev_account.cfg` dosyası doğrudan kabul edilmektedir. Production Supabase ortamında `auth-steam` fonksiyonu doğrulanmamış `dev_id` kabul ettiği sürece herhangi bir kullanıcı sınırsız sahte hesap üretebilir veya başka bir geliştirici/test oyuncusunun `dev_id` değerini tahmin edip/ele geçirip hiçbir parola olmadan o hesabın Supabase JWT'sini alabilir.",
+      "recommendation": "Steam çıkışı öncesinde GodotSteam `getAuthTicketForWebApi('supabase')` entegrasyonunu tamamlayıp `auth-steam` Edge Function içinde Steam Web API `ISteamUserAuth/AuthenticateUserTicket/v1` doğrulamasını zorunlu kılın ve Supabase Production projesinde `dev_id` giriş modunu ortam değişkeniyle (`ALLOW_DEV_AUTH=false`) tamamen kapatın.",
+      "effort": "Orta"
+    },
+    {
+      "id": "NET-15",
+      "severity": "kritik",
+      "category": "Backend & DB",
+      "title": "İstemciden Doğrudan Gönderilen Maç Sonucu, XP ve Görev Verilerinin (rpc_report_match) Manipülasyona Açık Olması",
+      "location": "autoload/GameManager.gd:1126-1142 | scenes/profile/BackendClient.gd:272-285 | scenes/profile/PlayerProfile.gd:57-76",
+      "observation": "Maç bitiminde her istemci kendi yerel hesapladığı `match_xp`, `kills`, `deaths`, `result` ('win'), `is_mvp`, `cards_extracted` ve görev olay dizisini (`events`) rastgele ürettiği bir `match_id` ile doğrudan `rpc_report_match` Supabase RPC'sine göndermektedir. Özel sunucu (dedicated server) bulunmadığı için istemci kendi JWT'siyle `curl` veya bellek müdahalesi üzerinden saniyeler içinde sahte `rpc_report_match` çağrıları atarak sınırsız XP, sahte liderlik tablosu istatistiği ve tüm görev ödüllerini kazanabilir. Ayrıca çevrimdışı modda (`--offline`) düz metin `user://profile.cfg` dosyası (`xp = 999999`) hiçbir bütünlük kontrolü olmadan okunup çok oyunculu lobilere yükseltme olarak taşınabilmektedir.",
+      "recommendation": "(1) Supabase `rpc_report_match` fonksiyonunda sıkı sunucu tarafı makullük sınırları (sanity bounds) uygulayın: maç başına tavan XP (ör. `<= 1500`), `duration_sec >= 60`, dakika başına maksimum kill/XP oranı, hesap başına saatlik maç raporu rate-limit'i ve botlu/tek oyunculu maçlarda azaltılmış XP tavanı. (2) Çok oyunculu maçlarda tüm katılımcıların oyuncu listesini ve maç özetini maç başında host'un açtığı ortak `match_id` oturumuna bağlayıp birden fazla peer raporunun çapraz tutarlılığını (consensus / quorum validation) kontrol edin.",
+      "effort": "Yüksek"
+    },
+    {
+      "id": "NET-16",
+      "severity": "orta",
+      "category": "Backend & DB",
+      "title": "BackendClient Eşzamanlı HTTP Düğüm Yarışı, Kullanılmayan refresh_token ve İyimser Satın Alma Desenkronizasyonu",
+      "location": "scenes/profile/BackendClient.gd:95-156, 194, 210-221 | scenes/profile/PlayerProfile.gd:158-210",
+      "observation": "(1) `_get_host_node()` içinde `_TdBackendHost` düğümü `root.call_deferred('add_child', host)` ile eklendiğinden, aynı karede tetiklenen iki HTTP isteği (ör. hızlı art arda `buy_upgrade` tıklaması) sahne ağacında düğümü henüz bulamayıp mükerrer düğüm oluşturmakta ve tek `process_frame` beklemesi yetmediğinde `'host_not_ready'` hatasıyla sessizce başarısız olmaktadır. (2) `_refresh_token` bellekte saklanmasına rağmen (satır 29, 194) hiç kullanılmamakta; token süresi dolduğunda yeniden tam `auth-steam` çağrısı yapılmaktadır (tek kullanımlık Steam biletlerinde bu yenileme başarısız olur). (3) `PlayerProfile.buy` ve `buy_power` XP'yi yerelde hemen düşüp `BACKEND.buy_upgrade` / `buy_power` sonucunu beklemeden `true` dönmekte; ağ hatası veya sunucu reddi (HTTP 4xx/5xx) durumunda yerel işlemi geri almamakta (rollback yok) ve çevrimdışı satın almalar sonraki `sync_on_startup`'ta sunucu verisiyle ezilmektedir.",
+      "recommendation": "(1) `_TdBackendHost` düğümünü statik bir referansta (`static var _host_node: Node`) önbelleğe alın veya senkron `root.add_child(host)` (hazır değilse kuyruklama) kullanın. (2) JWT yenilemesinde Supabase `/auth/v1/token?grant_type=refresh_token` akışını kullanarak `_refresh_token` değerini değerlendirin. (3) Satın alma ve görev ödülü (`claim_quest`) işlemlerinde sunucudan `ok: true` dönene kadar UI butonunu kilitleyip hata durumunda yerel XP/yükseltme değişikliğini geri alın (rollback) ve `report_match` için kalıcı bir yeniden deneme kuyruğu (`user://pending_reports.json`) ekleyin.",
+      "effort": "Orta"
+    }
+  ],
+  "top_priorities": [
+    "P0 — Kritik İstemci Yetkisi Açıklarını Kapatın: `Player._apply_respawn` içinden istemci (`s == peer_id`) yetkisini kaldırın; `Weapon._spawn_bullet` / `_spawn_special_bullet` fonksiyonlarına gönderen doğrulaması ekleyin ve `Player.take_damage` içinde `DAMAGE_SPECIAL` sahiplik + bıçak modu + menzil/duvar kontrollerini host'ta zorunlu kılın (NET-01, NET-02, NET-03).",
+    "P0 — Hareket & Çömelme Bağışıklığını Sunucu Otoritesine Alın: Host üzerinde istemci hareket hızını/duvar geçişini/tuzak kilidini doğrulayın ve mermi bağışıklığı veren `MoveMode.CROUCH` dayanıklılık sayacını host tarafında zorlayın (NET-04).",
+    "P0 — Oyuncu IP Sızıntısını ve Ham IP Oda Kodunu Kaldırın: Steam çıkışında `SteamMultiplayerPeer` (Valve SDR Relay) mimarisine geçerek `_sync_peer_addresses` ve `_sync_password` yayınlarını kaldırın (NET-10).",
+    "P1 — Supabase Kimlik & Ekonomi Güvenliğini Sertleştirin: Production'da `dev_id` girişini kapatıp gerçek Steam Auth Ticket doğrulamasını devreye alın; `rpc_report_match` için sunucu tarafı tavan XP/süre/rate-limit doğrulaması ekleyin ve host'un oyuncu yükseltmelerini istemci beyanı yerine doğrulanmış profilden okumasını sağlayın (NET-05, NET-14, NET-15).",
+    "P1 — 20 Oyunculu Bant Genişliği ve İnterpolasyonu Optimize Edin: 7.220 msg/sn üreten peer-to-peer röleli `_broadcast_state` yerine istemci→host + host'tan 20 Hz kuantize toplu snapshot (~380 pkt/sn) ve 100 ms snapshot interpolasyon tamponu + ayrı ENet kanalları mimarisine geçin (NET-08, NET-09)."
+  ]
+}

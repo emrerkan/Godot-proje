@@ -1,0 +1,183 @@
+{
+  "section_id": "qa",
+  "agent_title": "1. QA Tester — Otomatik Testler, Akış & Uç-Durum Denetimi",
+  "agent_role": "qa-tester (Headless Otomasyon + Statik QA Analizi)",
+  "score": 7.1,
+  "executive_summary": "TacticalDark (Godot 4.7.2-stable / GDScript 2.0 / ENet + Jolt Physics) üzerinde kullanıcı profil verileri (%APPDATA%\\Godot\\app_userdata\\TacticalDark) SHA-256 doğrulamalı olarak yedeklenip izole edildikten sonra 5 canlı headless otomasyon koşusu ve uçtan uca statik uç-durum (edge-case) kod denetimi gerçekleştirilmiştir. Projedeki 84 GDScript dosyasının tamamı sıfır derleme hatası ve sıfır uyarıyla yüklenmiş, görev motoru testi (tools/test_quests.gd) 66/66 kontrolü 0 hatayla geçmiş (Exit: 0), iki süreçli ENet ağ testi (tools/test_bots_net.gd host+client) 2v2 bot senkronizasyonunu 0 hatayla tamamlamış (Exit: 0) ve tek süreçli bot entegrasyon testi (tools/test_bots.gd -- ABK) A, B, K senaryolarının üçünde de mantıksal PASS üretmiştir.\n\nBuna karşın canlı koşularda kritik bir süreç kapanış çökmesi tespit edilmiştir: Main.tscn (--quit-after 300) ve menüye dönüş içeren tools/test_bots.gd süreçleri kapanışta 0xC0000005 (-1073741819 Access Violation) bellek hatasıyla çökmektedir (Sfx.gd WorkerThreadPool arka plan ses yüklemesi ve paylaşılan statik RID temizliği eksikliği). Statik uç-durum denetiminde ise Kazanma Hatası.png görselindeki çift oyuncu/lobi kilitlenmesinin isim tabanlı migration ve hayalet peer kaydından kaynaklandığı, ısınma (match_live == false) sırasında host düştüğünde kart/kapı/süre/görev toplayıcısı kurulmadan maçın canlıya geçtiği, _on_peer_disconnected içinde players.erase(id) sıralaması yüzünden yükleme beklemesinin takılabildiği ve ENDED durumunda (lobiye dönüş öncesi 9 sn) çatışma/etkileşim kilitlerinin tam kapanmadığı saptanmıştır.",
+  "metrics": [
+    {
+      "label": "GDScript Derleme Taraması (load)",
+      "value": "84 / 84 Başarılı | 0 Hata | 0 Uyarı | Exit: 0 (3.03 sn)"
+    },
+    {
+      "label": "Görev Sistemi Testi (tools/test_quests.gd)",
+      "value": "PASS | 66 / 66 Kontrol | 0 Hata | Exit: 0 (3.02 sn)"
+    },
+    {
+      "label": "Bot Entegrasyon Testi (tools/test_bots.gd -- ABK)",
+      "value": "A: PASS, B: PASS, K: PASS (1 Dummy Texture ERROR) | Kapanış Exit: -1073741819 (0xC0000005) (114.16 sn)"
+    },
+    {
+      "label": "Çok Oyunculu Ağ Testi (tools/test_bots_net.gd)",
+      "value": "HOST: PASS (Exit: 0) | CLIENT: PASS (Exit: 0) | 0 Motor/Script Hatası (61.27 sn)"
+    },
+    {
+      "label": "Ana Sahne Yaşam Döngüsü (Main.tscn --quit-after 300)",
+      "value": "FAIL (Kapanış Çökmesi) | Exit: -1073741819 (0xC0000005 Access Violation) (12.12 sn)"
+    },
+    {
+      "label": "Kullanıcı Verisi Koruma & Geri Yükleme",
+      "value": "23 / 23 Dosya SHA-256 Birebir Doğrulandı (Kirlenme: 0)"
+    },
+    {
+      "label": "Tespit Edilen QA Bulgusu Dağılımı",
+      "value": "Toplam 13 Bulgu (1 Kritik, 4 Yüksek, 7 Orta, 1 Düşük)"
+    }
+  ],
+  "strengths": [
+    "84 GDScript betiğinin tamamı Godot 4.7.2 katı tip denetiminden sıfır hata ve sıfır uyarı ile geçmektedir (headless load() taraması: 84/84 OK).",
+    "Görev sistemi (scenes/profile/QuestManager.gd:504-658, scenes/profile/MatchEventCollector.gd:38-91) maç başı active_snapshot kilidi sayesinde kilitli DAG görevlerinin aynı maçta zincirleme açılıp ilerlemesini doğru engellemekte, erken çıkışta (abandon) tamponu sıfırlamakta ve süreli boost ödüllerini TÜMÜNÜ AL dışında tutmaktadır (tools/test_quests.gd: 66/66 PASS).",
+    "Bot mimarisi (autoload/NetworkManager.gd:745-757, autoload/GameManager.gd:590-628) ham ID karşılaştırması yerine is_bot() sözlük bayrağı kullanmakta, bot düğümlerine yalnızca host'ta (authority=1) BotBrain eklemekte ve istemciye yüksek doğrulukla senkronize etmektedir (test_bots_net.gd yer değiştirme: Host 82.4m/45.2m vs Client 82.2m/45.3m).",
+    "Kart alım ve oyuncu kaydı RPC'lerinde gönderen kimliği doğrulaması (autoload/GameManager.gd:780-786 multiplayer.get_remote_sender_id(), autoload/NetworkManager.gd:513-523 şifre brute-force sayacı _pw_fail_counts) ve kısa donmalara karşı ENet zaman aşımı esnetmesi (NetworkManager.gd:274-284, 15-30 sn) sağlam biçimde uygulanmıştır.",
+    "Sahne geçişlerinde eski asenkron await zincirlerinin yeni oturumu bozmasını önleyen _session_gen nesil sayacı (autoload/GameManager.gd:105, 162, 180, 262, 319) yarış durumlarına (race condition) karşı iyi bir savunma katmanı sağlamaktadır."
+  ],
+  "findings": [
+    {
+      "id": "QA-01",
+      "severity": "kritik",
+      "category": "Çökme",
+      "title": "Main.tscn ve Çoklu Senaryo Bot Testi Kapanışında 0xC0000005 (Access Violation) Çökmesi",
+      "location": "scenes/audio/Sfx.gd:70-81",
+      "observation": "Canlı headless testlerde `Main.tscn` (`--headless --path . --quit-after 300`) 12.12 sn sonunda `EXIT_CODE: -1073741819 (0xC0000005)` ile çökmüş; benzer şekilde `GM.return_to_menu()` ile `Main.tscn`'e dönen `tools/test_bots.gd -- ABK` tüm senaryoları PASS geçmesine rağmen çıkışta `0xC0000005` üretmiştir. Buna karşın `Sfx._setup_done = true` ile arka plan ses yüklemesini kapatan `tools/test_quests.gd:119-121` (`EXIT_CODE: 0`) ve menüye dönmeden doğrudan `quit()` çağıran `tools/test_bots_net.gd:180,310` (`EXIT_CODE: 0`) temiz kapanmıştır. `Sfx.setup()` (`scenes/audio/Sfx.gd:74-78`) `WorkerThreadPool.add_task` görev ID'sini saklamamakta, çıkışta görev bitimini beklememekte ve statik `_cache`/`_flat_players` (`Sfx.gd:61-64`) ile `Main._load_menu()` (`scenes/main/Main.gd:33-50`) iş parçacıklı kaynak referansları motor yıkımı sırasında serbest bırakılmamaktadır.",
+      "recommendation": "`Sfx.setup()` içindeki `WorkerThreadPool.add_task` çağrısının döndürdüğü görev kimliği statik olarak saklanmalı, kapanışta (`NOTIFICATION_WM_CLOSE_REQUEST` / autoload `_exit_tree`) `WorkerThreadPool.wait_for_task_completion()` çağrılarak statik `_cache` ve `_flat_players` temizlenmeli; headless kipte (`DisplayServer.get_name() == \"headless\"`) ses ön-yüklemesi tamamen atlanmalıdır.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "QA-02",
+      "severity": "yüksek",
+      "category": "Host Migration",
+      "title": "Kazanma Hatası.png Kök Nedeni — İsim Tabanlı Eşleştirme ve Hayalet Peer Kaydı Yüzünden Lobide Çift Oyuncu & Kilitlenme",
+      "location": "autoload/NetworkManager.gd:510-564",
+      "observation": "`Hatalar/Kazanma Hatası.png` incelendiğinde sol pencerede (`Lobi — ewq | Kod: AFCJKPA`) Mavi takımda aynı isimli iki kaydın (`Oyuncu_882 ✓` ve yerel ok işaretli `▶ Oyuncu_882`) aynı anda bulunduğu, diğer oyuncunun (`Oyuncu_113`) ana menüye düştüğü ve lobinin `\"En az 2 takımda eşit oyuncu gerekli\"` uyarısıyla kilitlendiği görülmektedir. `NetworkManager.register_player()` (`autoload/NetworkManager.gd:510-564`) katılan oyuncu adının benzersizliğini veya aynı istemcinin henüz ENet zaman aşımına (`PEER_TIMEOUT_MAX_MS = 30000`, satır 272) uğramamış eski hayalet `peer_id` kaydını kontrol etmemektedir. Üstelik migration yeniden bağlanma kontrolü (`NetworkManager.gd:529`), istatistik devri (`adopt_migrated_stats`, satır 546) ve konum geri yükleme (`autoload/GameManager.gd:511-514`) tamamen `player_name` dizgisine dayandığından aynı isimli iki oyuncu veya yeniden bağlanan istemci durum tablosunu bozmaktadır.",
+      "recommendation": "Her istemciye açılışta kalıcı bir `client_uid` (UUID) atanıp `register_player` ile gönderilmeli; sunucu aynı `client_uid` ile gelen yeni bağlantıda eski bayat `peer_id` kaydını anında silmeli, farklı istemciden gelen çakışan isimlere otomatik sıra eki (`#2`) eklemeli ve tüm migration eşleştirmelerini isim yerine `client_uid` üzerinden yapmalıdır.",
+      "effort": "Orta"
+    },
+    {
+      "id": "QA-03",
+      "severity": "yüksek",
+      "category": "Host Migration",
+      "title": "Isınma (match_live == false) veya Geri Sayım Sırasında Host Düşerse Kart, Kapı, Süre ve Görev Toplayıcısı Olmadan Maçın Canlıya Geçmesi",
+      "location": "autoload/NetworkManager.gd:369-373",
+      "observation": "`NetworkManager._on_server_disconnected()` (`autoload/NetworkManager.gd:369`) yalnızca `not GameManager.match_live and not GameManager._local_loaded` iken menüye döner. Haritasını yükleyip ısınmada (`_local_loaded == true`, `match_live == false`) veya 10 saniyelik geri sayımda (`_countdown_left > 0`) bekleyen istemciler, host düştüğünde `gstate == State.IN_GAME` ile `GameManager.restore_from_migration()` akışına girer (`NetworkManager.gd:448-450`). Ancak ısınmada henüz `_match_go_rpc()` (`autoload/GameManager.gd:442-484`) çalışmadığı için kart/kapı hiç doğmamıştır (`cards` boş, `door_instance == null`), süreli modda `match_time_left == -1.0` kalmıştır, başlangıç güçleri dağıtılmamıştır ve `_begin_quest_match()` (`MatchEventCollector.begin_match`) çağrılmamıştır. Sonuçta yeni host maçı `match_live = true` olarak başlattığında kartsız/kapısız veya sayacı çalışmayan kilitli bir maç oluşur ve hiçbir görev ilerlemesi kaydedilmez.",
+      "recommendation": "`GameManager.get_migration_state()` anlık görüntüsüne `was_match_live: match_live` alanı eklenmeli; `was_match_live == false` iken migration yapıldığında `restore_from_migration()` doğrudan canlı maça geçmek yerine yeni host'ta `_start_countdown()` -> `_match_go_rpc()` zincirini çalıştırarak kart/kapı doğuşunu, maç süresini, başlangıç güçlerini ve görev toplayıcısını kurmalıdır.",
+      "effort": "Orta"
+    },
+    {
+      "id": "QA-04",
+      "severity": "yüksek",
+      "category": "Host Migration",
+      "title": "Ölüm Maçı (Deathmatch) Host Migration Tek Oyuncu Kontrolünde Sabit instant_winner_peer = 1 Hatası ve Süreli DM Beraberlik Yanılgısı",
+      "location": "autoload/NetworkManager.gd:394-399",
+      "observation": "`NetworkManager._on_server_disconnected()` satır 394-399'da maç sürerken host ayrıldığında `get_migration_remaining_team_count() <= 1` ise Deathmatch modunda `_pending_migration_state[\"instant_winner\"] = -1` atanmakta ve Kartlı Ölüm Maçı'nda koşulsuz olarak `_pending_migration_state[\"instant_winner_peer\"] = 1` yazılmaktadır. Odada `team_id == -1` (takımsız/izleyici) olup en küçük peer ID'ye sahip olduğu için yeni host (`peer_id = 1`) seçilen bir istemci varsa, aktif kalan gerçek oyuncu farklı bir peer ID alacağından galibiyet yanlış oyuncuya (veya 0 aktif oyuncu kalsa bile peer 1'e) yazılır. Ayrıca Süreli Deathmatch (`win_mode == \"timed\"`) modunda tek kalan aktif oyuncuya galibiyet/MVP yerine `-1` (beraberlik) verilmektedir.",
+      "recommendation": "`get_migration_remaining_team_count() == 1` olduğunda kalan tek aktif (`team_id >= 0`) oyuncunun kimliği (`client_uid` / `name`) kaydedilmeli; hem Kartlı hem Süreli Ölüm Maçı'nda yeni sunucuda bu oyuncunun aldığı gerçek `peer_id` kazanan olarak atanmalıdır.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "QA-05",
+      "severity": "yüksek",
+      "category": "Oyun Akışı",
+      "title": "Maç Sonu Bekleme Penceresinde (State.ENDED — 9 Sn) Çatışma, Patlama/Tuzak, Kart Yoklama ve Respawn Zamanlayıcılarının Tam Kilitlenmemesi",
+      "location": "autoload/GameManager.gd:65",
+      "observation": "Maç bittiğinde `state = State.ENDED` durumuna geçilip lobiye dönüş öncesi `RETURN_TO_LOBBY_DELAY := 9.0` sn (`autoload/GameManager.gd:65`) oyun sonu katmanı (`MatchEndOverlay`) gösterilir. Ancak oyuncu girdi/hasar/etkileşim kontrollerinin önemli bir kısmı `state == State.IN_GAME` yerine `match_live` bayrağına (`GameManager.gd:76`) güvenmekte, `Card._try_pickup` (`scenes/world/Card.gd:226-267`) ise ne `state` ne `match_live` kontrolü yapmadan her 0.25 sn'de tetiklenmeye devam etmektedir. Bitiş anında havada olan mermiler, yanmakta olan el bombaları (`_detonate_later`), bıçak gecikmesi (`STAB_HIT_TIME`) ve önceden başlamış 3 saniyelik `_schedule_respawn` (`CLAUDE.md:245`) zamanlayıcıları `ENDED` ekranı açıkken hasar, ölüm efekti ve yeniden doğuş üretebilmektedir.",
+      "recommendation": "Maç `State.ENDED` durumuna geçtiği anda `match_live = false` yapılmalı; `Player.take_damage`, `Player._physics_process`, `GameManager.handle_player_death`, `GameManager._schedule_respawn` (await dönüşünde `if state != State.IN_GAME: return`), `Card._process` ve `PowerupManager` patlama/tuzak geri çağrılarının tamamına `GameManager.state == GameManager.State.IN_GAME` kontrolü eklenmelidir.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "QA-06",
+      "severity": "orta",
+      "category": "Oyun Akışı",
+      "title": "_on_peer_disconnected İçinde players.erase(id) Sıra Hatası ve Karakter Seçiminde Tek Takım Kalma Kontrolünün Eksikliği",
+      "location": "autoload/NetworkManager.gd:286-303",
+      "observation": "`NetworkManager._on_peer_disconnected(id)` (`autoload/NetworkManager.gd:290-292`) içinde `GameManager.on_player_disconnected(id)` çağrısı `players.erase(id)` satırından **önce** yapılmaktadır. Bu yüzden `on_player_disconnected` içinden tetiklenen `_check_all_loaded()` (`autoload/GameManager.gd:373-375`: `if NetworkManager.players.has(pid) and not _loaded_peers.has(pid)`) ve `NetworkManager.players` okuyan takım sayımları, ayrılan oyuncuyu hâlâ `players` sözlüğünde görmektedir! Sonuç olarak yükleme ekranında bir istemci ayrıldığında kalan oyuncular geri sayıma geçemeyip 120 sn (`LOAD_WAIT_MAX`) bekleyebilmektedir. İkinci olarak `CHARACTER_SELECT` durumunda rakip takımdaki son oyuncu ayrıldığında (satır 301-302) tek takım kontrolü yapılmadan `check_all_characters_selected()` çağrılmakta ve host tek başına rakipsiz maça sokulmaktadır.",
+      "recommendation": "`_on_peer_disconnected(id)` içinde ayrılan oyuncunun takım/isim verisi yerel bir değişkene kopyalandıktan hemen sonra `players.erase(id)` çalıştırılmalı, ardından `GameManager.on_player_disconnected(id, left_team_id)` çağrılmalıdır. `CHARACTER_SELECT` aşamasında aktif takım sayısı 2'nin altına düşerse (Deathmatch'te aktif oyuncu < 2) maç başlatılmayıp doğrudan lobiye dönülmelidir.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "QA-07",
+      "severity": "orta",
+      "category": "Oyun Akışı",
+      "title": "Kapı Kilidi Çekişme (Contested) ve Çoklu Kart Eksikliğinde Oyuncuya Neden Açılmadığına Dair Görsel/HUD Geri Bildirimi Verilmemesi",
+      "location": "scenes/world/Door.gd:88-113",
+      "observation": "`Door.gd` (`scenes/world/Door.gd:90, 107-113`) yalnızca `GameManager.door_unlock > 0.0` olduğunda çemberi kehribara çevirip `\"ÇIKIŞ · KİLİT AÇILIYOR\"` yazmakta, `door_unlock == 0.0` iken her koşulda boşta `\"▲ ÇIKIŞ\"` göstermektedir. Çoklu kart modunda (`card_count` 2-3) kartların yalnızca bir kısmını taşıyan oyuncu kapı çemberine girdiğinde, takımın diğer kart taşıyıcısı çember dışındayken veya çemberde rakip müdahalesi/çekişme varken `door_unlock` 0 kaldığı için oyuncu çemberde durmasına rağmen hiçbir uyarı (`\"EKSİK KART 1/3\"` veya `\"ÇEKİŞMELİ\"`) almamakta ve kapının bozuk olduğunu düşünmektedir.",
+      "recommendation": "`GameManager._update_door_unlock` içinde `DOOR_UNLOCK_RADIUS` alanında kart taşıyıcısı bulunmasına rağmen kilit ilerlemiyorsa blokaj nedeni (`missing_cards` veya `contested`) hesaplanıp `Door.gd` ve `HUD.gd`'ye iletilmeli; çember etiketi ve HUD hedef çipi oyuncuya eksik kart sayısını veya çekişme durumunu açıkça göstermelidir.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "QA-08",
+      "severity": "orta",
+      "category": "Test Altyapısı",
+      "title": "Sadece Bıçak Modu (BOT_TEST K) Headless Koşusunda Dummy Renderer Null Texture C++ Hatası ve Test Betiğinin Motor Hatalarını Yoksayması",
+      "location": "tools/test_bots.gd:358-371",
+      "observation": "`tools/test_bots.gd -- ABK` canlı koşusunda A ve B senaryoları `hatalar(motor)=0` ile geçerken, K (Sadece Bıçak) senaryosunda `ERROR: Parameter \"t\" is null. (./servers/rendering/dummy/storage/texture_storage.h:85 texture_2d_initialize)` C++ motor hatası üretilmiştir. Ayrıca `test_bots.gd:359-365` yalnızca `SCRIPT ERROR` önekli hatalarda testi `FAIL` yapmakta, C++ motor `ERROR` kayıtlarını ekrana basmasına rağmen senaryoyu `PASS` olarak işaretlemektedir.",
+      "recommendation": "Headless / Dummy renderer aktifken SubViewport çıktısından doku üreten (`WeaponRender.gd` bıçak silueti vb.) kod yollarına `DisplayServer.get_name() == \"headless\"` ve null `Image` koruması eklenmeli; `tools/test_bots.gd` içinde sıfırdan büyük tüm motor `ERROR` sayıları da `FAIL` kriteri yapılmalıdır.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "QA-09",
+      "severity": "orta",
+      "category": "Görev/XP",
+      "title": "Aynı Kartı Düşürüp Tekrar Alarak Sınırsız XP/Görev Kasma (Farming) ve 2 Kişilik Özel Odada Hızlı PvP Görev İstismarı",
+      "location": "autoload/GameManager.gd:45-64",
+      "observation": "`XP_CARD_PICKUP := 150` (`autoload/GameManager.gd:52`) ve `card_pickup` görev olayı (`daily_card_pickup_2` vb.) kart yerden her alındığında tetiklenmektedir (`GameManager.gd:791-800`). Oyuncu/kart çifti başına maç içi tekillik sınırı bulunmadığından, anlaşmalı iki oyuncu özel bir PvP odasında (`has_bots == false`) kart taşıyıcısını öldürüp kartı tekrar yerden alarak tek maçta sınırsız XP ve görev ilerlemesi kasabilmektedir. Ayrıca PvP görev filtreleri yalnızca `has_bots: false` şartına bakmakta, `MatchEventCollector` bağlamındaki `human_count` (`scenes/profile/MatchEventCollector.gd:46`) için minimum oyuncu (örn. >=4) veya minimum maç süresi kontrolü uygulanmamaktadır.",
+      "recommendation": "Her `card_id` için maç boyunca oyuncu (veya takım) başına `XP_CARD_PICKUP` ve `card_pickup` görev olayı en fazla 1 kez verilmeli; PvP görevlerinin ilerlemesi için minimum aktif maç süresi (örn. 60 sn) veya minimum insan oyuncu eşiği eklenmeli, yerel `quests.cfg`/`profile.cfg` kayıtları Aşama 2 backend geçişinde sunucu doğrulamasına taşınmalıdır.",
+      "effort": "Orta"
+    },
+    {
+      "id": "QA-10",
+      "severity": "orta",
+      "category": "Görev/XP",
+      "title": "QuestManager UTC Sıfırlama ve 7 Günlük Ödül Penceresinin İstemci Sistem Saati Manipülasyonuna Açık Olması",
+      "location": "scenes/profile/QuestManager.gd:75-79",
+      "observation": "`QuestManager._now()` (`scenes/profile/QuestManager.gd:75-78`) doğrudan istemcinin yerel işletim sistemi saatini (`Time.get_unix_time_from_system()`) okumaktadır. Günlük ve haftalık görev anahtarları (`current_reset_key`, satır 316-323) ile süresi dolmuş görevlerin 7 günlük ödül alma penceresi (`EXPIRED_CLAIM_WINDOW_SEC`, satır 718-725) bu saate göre hesaplandığından, oyuncu sistem tarihini ileri alarak aynı gün içinde sınırsız yeni günlük/haftalık görev döngüsü açıp XP toplayabilmekte veya tarihi geri alarak kaçırdığı etkinlik ödüllerini talep edebilmektedir.",
+      "recommendation": "Çevrimiçi modda zaman damgası `BackendClient` / sunucu UTC saatinden alınmalı; çevrimdışı/yerel yedek modda `quests.cfg` içine monoton `max_seen_unix` kaydedilerek sistem saati geri alındığında (`now < max_seen_unix`) ödül talebi ve döngü sıfırlaması kilitlenmelidir.",
+      "effort": "Orta"
+    },
+    {
+      "id": "QA-11",
+      "severity": "orta",
+      "category": "Lokalizasyon",
+      "title": "LangEN.gd İçinde Eksik Port Hatası Çevirisi ve Ayarlar Penceresinde Güncelliğini Yitirmiş 'Oyunda Henüz Ses Yok' Metni",
+      "location": "scenes/settings/LangEN.gd:685",
+      "observation": "1) `NetworkManager._on_server_disconnected()` (`autoload/NetworkManager.gd:430`) içinde atanan `\"Yeni sunucu başlatılamadı (port meşgul)\"` uyarısının `scenes/settings/LangEN.gd` tablosunda İngilizce karşılığı yoktur; ayrıca `GameManager.menu_notice` (`autoload/GameManager.gd:78, 435`) ham Türkçe dizgi olarak saklandığından gösterim noktasında `tr()` çağrılmazsa İngilizce arayüzde Türkçe görünür. 2) `LangEN.gd:685` (ve karşılığı `SettingsWindow.gd` SES sekmesi) hâlâ `\"Not: oyunda henüz ses efekti/müzik yok. Ses kanalları hazır — sesler eklendiğinde bu ayarlar geçerli olacak.\"` uyarısını içermektedir; oysa `Sfx.gd` (25+ kayıt kategorisi + 10 sentez ses) ve `MenuMusic.gd` oyunda tam aktiftir.",
+      "recommendation": "`\"Yeni sunucu başlatılamadı (port meşgul)\": \"Could not start new server (port busy)\"` anahtarı `LangEN.STRINGS` tablosuna eklenmeli ve `MainMenu` `menu_notice` gösteriminde `tr()` kullanılmalı; `SettingsWindow.gd` ve `LangEN.gd:685` içindeki yanıltıcı 'oyunda henüz ses yok' notu kaldırılmalıdır.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "QA-12",
+      "severity": "orta",
+      "category": "Oyun Akışı",
+      "title": "Çoklu Kart Modunda (_pick_card_positions) Yedek Rastgele ±1.5 m Ofsetin Duvar/Boşluk Çarpışma Kontrolü Yapmaması",
+      "location": "autoload/GameManager.gd:688-714",
+      "observation": "`GameManager._pick_card_positions(candidates, n)` (`autoload/GameManager.gd:708-713`) haritadaki uygun aday nokta sayısı kart sayısından (`n = 2..3`) az kaldığında mevcut noktalara `Vector3(randf_range(-1.5, 1.5), 0.0, randf_range(-1.5, 1.5))` rastgele yatay ofset ekleyerek kart doğurmaktadır (`pool` boşsa `Vector3.ZERO` kullanmaktadır). Oyuncu öldüğünde kart düşüren `_drop_cards_of` fonksiyonunun aksine burada ne duvara ne de zemine fizik ışını (raycast) atılmaktadır; dar koridorlarda veya boşluk/su kenarlarında `±1.5 m` kayma kartı duvar trimesh'inin içine gömerek alınamaz hale getirebilir.",
+      "recommendation": "`_pick_card_positions` yedek ofset döngüsünde baz noktadan aday ofsete fizik duvar raycast'i ve yukarıdan aşağıya zemin raycast'i atılarak kartın her zaman erişilebilir zemin üzerinde doğması sağlanmalıdır.",
+      "effort": "Düşük"
+    },
+    {
+      "id": "QA-13",
+      "severity": "düşük",
+      "category": "Test Altyapısı",
+      "title": "Ağ Bot Testinde (test_bots_net.gd) 30 Sn Boyunca Hiç Çatışma/Atış Gerçekleşmemesi ve CLI Konsol İkilisi İsim Uyumsuzluğu",
+      "location": "tools/test_bots_net.gd:268-305",
+      "observation": "Canlı `tools/test_bots_net.gd` koşusunda Host ve Client süreçleri `PASS` (`EXIT_CODE: 0`) dönmüş ancak `OBS4` telemetrisinde `bot_atislari=gözlemlenmedi (1:0, 2:0) | can_dususu=0 | kill=gözlemlenmedi` kaydedilmiştir. Rastgele köşelerde doğan 2 bot 30 sn içinde karşılaşmadığı için ağ üzerinden mermi (`_spawn_bullet`), hasar (`_sync_health`) ve ölüm (`_announce_kill_rpc`) RPC'leri bu testte doğrulanamamaktadır. Ayrıca `tools/test_bots.gd:72` varsayılan olarak yalnız `AB` senaryolarını koşmakta (`K`, `D`, `C` dışarıda kalmakta) ve yerel Godot kurulumunda `Godot.exe` yeniden adlandırıldığı için `Godot_v4.7.2-stable_win64_console.exe` sarmalayıcısı `-1` hatasıyla başlamamaktadır.",
+      "recommendation": "`tools/test_bots_net.gd` içinde maçın 15. saniyesine kadar hasar gözlenmezse iki rakip bot birbirinin görüş hattına ışınlanarak ağ üzerinden ateş, hasar ve ölüm RPC zinciri deterministik olarak doğrulanmalı; `tools/test_bots.gd` varsayılan senaryo dizgisi `\"ABKDC\"` yapılmalıdır.",
+      "effort": "Düşük"
+    }
+  ],
+  "top_priorities": [
+    "1. [KRİTİK] Sfx.gd WorkerThreadPool arka plan ses yüklemesini kapanışta senkronize et ve headless modda devre dışı bırakarak Main.tscn / test_bots çıkışındaki 0xC0000005 (Access Violation) çökmesini gider (QA-01).",
+    "2. [YÜKSEK] Oyuncu kaydı ve host migration eşleştirmesini oyuncu adı yerine kalıcı client_uid (UUID) tabanına taşıyıp yeniden bağlanmada hayalet peer kaydını temizleyerek Kazanma Hatası.png'deki çift oyuncu ve lobi kilitlenmesini çöz (QA-02).",
+    "3. [YÜKSEK] Isınma (match_live == false) sırasında gerçekleşen host migration'da kart/kapı doğuşu, maç sayacı ve MatchEventCollector başlangıcının atlanmasını düzelt; Deathmatch tek kalan oyuncu galibiyetinde sabit peer 1 hatasını gider (QA-03, QA-04).",
+    "4. [YÜKSEK] Maç bittiğinde (State.ENDED) match_live bayrağını anında kapat ve tüm hasar, patlama/tuzak, kart yoklama ve respawn zamanlayıcılarına sıkı State.IN_GAME kontrolü ekle (QA-05).",
+    "5. [ORTA] NetworkManager._on_peer_disconnected içinde players.erase(id) çağrısını GameManager.on_player_disconnected öncesine al ve CHARACTER_SELECT aşamasında tek takım kaldığında maçı başlatmadan lobiye dön (QA-06)."
+  ]
+}
