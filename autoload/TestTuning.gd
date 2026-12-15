@@ -40,7 +40,7 @@ signal powerup_spawn_requested
 		camera_pitch = v
 		_notify_camera()
 
-@export var camera_base_offset: Vector3 = Vector3(0.0, 14.0, 12.0):
+@export var camera_base_offset: Vector3 = Vector3(0.0, 10.0, 8.0):
 	set(v):
 		camera_base_offset = v
 		_notify_camera()
@@ -404,7 +404,7 @@ func reset_defaults() -> void:
 	_suppress_signals = true
 	camera_fov_deg = 40.0
 	camera_pitch = -50.0
-	camera_base_offset = Vector3(0.0, 14.0, 12.0)
+	camera_base_offset = Vector3(0.0, 10.0, 8.0)
 	camera_follow_speed = 7.0
 
 	powerup_first_spawn_delay = 8.0

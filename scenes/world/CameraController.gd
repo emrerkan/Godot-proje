@@ -6,11 +6,11 @@ extends Camera3D
 
 ## Görüş açısı (kullanıcı: "eğiklik çok, aşağıdaki karakter küçük benimki kocaman"): FOV 75'te ekran kenarındaki duvarlar
 ## dışa devriliyor, kameraya yakın/uzak karakter boyu çok farklıydı. Dar FOV + aynı açıdan uzak kamera = ekran ortasında AYNI
-## zemin kapsamı, çok daha az perspektif bozulması. OFFSET, FOV 75'teki (0,14,12) kapsamını koruyacak şekilde ölçeklenir
-## (40° → ×2.11, kamera–oyuncu ~39 m; eskiden ~18 m). Kameradan mesafeyle çalışan eşikler (sis, uzak ışık sönmesi,
-## ot/lamba görünürlüğü) bu yüzden ~+20 m kaydırıldı — FOV değişirse onları da güncelle.
+## zemin kapsamı, çok daha az perspektif bozulması. OFFSET, FOV 75'teki (0,10,8) kapsamını koruyacak şekilde ölçeklenir
+## (40° → ×2.11, kamera–oyuncu ~27 m). Kameradan mesafeyle çalışan eşikler (sis, uzak ışık sönmesi,
+## ot/lamba görünürlüğü) bu yüzden kaydırıldı — FOV değişirse onları da güncelle.
 const FOV_DEG      := 40.0
-const BASE_OFFSET  := Vector3(0, 14, 12)   # FOV 75'teki eski ofset (kapsam referansı)
+const BASE_OFFSET  := Vector3(0, 10, 8)   # FOV 75'teki temel ofset (kapsam referansı)
 const BASE_FOV_DEG := 75.0
 var OFFSET := BASE_OFFSET * (tan(deg_to_rad(BASE_FOV_DEG * 0.5)) / tan(deg_to_rad(FOV_DEG * 0.5)))
 const PITCH        := -50.0
