@@ -446,30 +446,16 @@ func _match_go_rpc() -> void:
 	if not is_benchmark:
 		_begin_quest_match()
 	LOADING.close(get_tree(), 0)  # zaman aşımı sınırında yetişen peer'ın perdesi hâlâ açık olabilir
-	# Isınmadan maça: herkes KENDİ oyuncusunu spawn'ına ışınlar (_apply_respawn call_local — can/mermi/dayanıklılık dolar)
-	var me: Variant = active_players.get(NetworkManager.get_local_id())
-	if me != null and is_instance_valid(me):
-		var my_id := NetworkManager.get_local_id()
-		var team_id: int = NetworkManager.players.get(my_id, {}).get("team_id", 0)
-		var pos := get_spawn_position(my_id, team_id)
-		if multiplayer.get_peers().is_empty():
-			me._apply_respawn(pos)
-		else:
-			me._apply_respawn.rpc(pos)
-	# Botların yetkilisi host → onları da host ışınlar (aynı yol: _apply_respawn call_local)
+	# Isınmadan maça: YALNIZCA HOST tüm aktif oyuncuları (insan + bot) spawn'ına ışınlar
+	# (_apply_respawn yalnızca host yetkili — istemciler kendi kendine dirilemez/ışınlanamaz)
 	if NetworkManager.is_host():
-		for bid: int in active_players:
-			if not NetworkManager.is_bot(bid):
+		for pid: int in active_players:
+			var pl: Variant = active_players[pid]
+			if pl == null or not is_instance_valid(pl):
 				continue
-			var bot: Variant = active_players[bid]
-			if bot == null or not is_instance_valid(bot):
-				continue
-			var bteam: int = NetworkManager.players.get(bid, {}).get("team_id", 0)
-			var bpos := get_spawn_position(bid, bteam)
-			if multiplayer.get_peers().is_empty():
-				bot._apply_respawn(bpos)
-			else:
-				bot._apply_respawn.rpc(bpos)
+			var pteam: int = NetworkManager.players.get(pid, {}).get("team_id", 0)
+			var ppos := get_spawn_position(pid, pteam)
+			pl.respawn(ppos)
 	# Maç başı karaktere özel tek seferlik güç — Deathmatch'te başlangıç gücü verilmez
 	var powerups := get_tree().current_scene.get_node_or_null("PowerupManager")
 	if not is_deathmatch() and powerups and powerups.has_method("grant_starting_items"):
@@ -756,7 +742,13 @@ func _get_marker_positions(group_name: String) -> Array[Vector3]:
 
 @rpc("authority", "call_local", "reliable")
 func _spawn_objects_rpc(card_positions: PackedVector3Array, door_pos: Vector3) -> void:
+	for old_c in cards.values():
+		if is_instance_valid(old_c):
+			old_c.queue_free()
 	cards.clear()
+	if door_instance and is_instance_valid(door_instance):
+		door_instance.queue_free()
+		door_instance = null
 	for i in card_positions.size():
 		var card: Node = card_scene.instantiate()
 		card.card_id = i
@@ -929,7 +921,7 @@ func handle_card_delivered(team_id: int, winner_peer: int = -1) -> void:
 # ─────────────────────────────────────────────
 
 func handle_player_death(dead_peer_id: int, killer_peer_id: int, method: int = 0) -> void:
-	if not NetworkManager.is_host():
+	if not NetworkManager.is_host() or state != State.IN_GAME or not match_live:
 		return
 	var killer_data: Dictionary = NetworkManager.players.get(killer_peer_id, {})
 	var killing_team: int = killer_data.get("team_id", -1)
@@ -987,19 +979,19 @@ func _announce_kill_rpc(killer_peer_id: int, victim_peer_id: int, method: int) -
 
 
 func _schedule_respawn(dead_peer_id: int) -> void:
+	if not NetworkManager.is_host():
+		return
+	var gen := _session_gen
 	await get_tree().create_timer(3.0).timeout
-	if state != State.IN_GAME:
+	if gen != _session_gen or state != State.IN_GAME or not NetworkManager.is_host():
 		return
 	var player: Node = active_players.get(dead_peer_id)
-	if not is_instance_valid(player):
+	if not is_instance_valid(player) or not player.is_dead:
 		return
 	var player_data: Dictionary = NetworkManager.players.get(dead_peer_id, {})
 	var team_id: int = player_data.get("team_id", 0)
 	var spawn_pos: Vector3 = get_spawn_position(dead_peer_id, team_id)
-	if NetworkManager.is_bot(dead_peer_id) and multiplayer.get_peers().is_empty():
-		player._apply_respawn(spawn_pos)  # host botlarla tek başına: RPC'siz (call_local ile aynı sonuç)
-	else:
-		player.respawn(spawn_pos)
+	player.respawn(spawn_pos)
 
 
 # ─────────────────────────────────────────────
@@ -1017,6 +1009,7 @@ func _on_team_won(team_id: int) -> void:
 ## instant_winner dalı (migration sonrası kesinleşmiş zafer) ortak kullanır. RPC DEĞİL: her peer
 ## kendi yerel kopyasını zaten elindeki bilgiyle (winning_team) çağırır, broadcast'e gerek yok.
 func _apply_end_game(winning_team: int, reason: String = "", winner_peer: int = -1) -> void:
+	match_live = false  # Maç sonu 9 sn beklemede hareket sürer ama hasar, ölüm, skor ve XP kapanır
 	end_reason = reason
 	winning_peer_id = winner_peer
 	# Maç sonu XP'si game_ended'dan ÖNCE (HUD oyun sonu ekranı match_xp'yi gösterir)
@@ -1024,10 +1017,10 @@ func _apply_end_game(winning_team: int, reason: String = "", winner_peer: int = 
 		var local_id := NetworkManager.get_local_id()
 		var won_dm := winner_peer >= 0 and local_id == winner_peer
 		if not _match_xp_closed:
-			_match_xp_closed = true
 			gain_xp(XP_MATCH, "Maç tamamlandı")
 			if won_dm:
 				gain_xp(XP_DM_MVP_1, "1. MVP")
+			_match_xp_closed = true
 		_record_match_stats("win" if won_dm else "loss")
 		_finalize_match_quests("win" if won_dm else "loss", reason, won_dm)
 		state = State.ENDED
@@ -1042,10 +1035,10 @@ func _apply_end_game(winning_team: int, reason: String = "", winner_peer: int = 
 				my_mvp = m
 				break
 		if not _match_xp_closed:
-			_match_xp_closed = true
 			gain_xp(XP_MATCH, "Maç tamamlandı")
 			if not my_mvp.is_empty():
 				gain_xp(int(my_mvp["xp"]), "%d. MVP" % int(my_mvp["rank"]))
+			_match_xp_closed = true
 		# Profil istatistiği: MVP olanlar galibiyet ("win") sayılır
 		_record_match_stats("win" if not my_mvp.is_empty() else "loss")
 		var is_dm_mvp := not my_mvp.is_empty() and int(my_mvp.get("rank", 99)) == 1
@@ -1054,11 +1047,11 @@ func _apply_end_game(winning_team: int, reason: String = "", winner_peer: int = 
 		emit_signal("game_ended", -1)
 		return
 	if not _match_xp_closed:
-		_match_xp_closed = true
 		gain_xp(XP_MATCH, "Maç tamamlandı")
 		var my_team: int = NetworkManager.players.get(NetworkManager.get_local_id(), {}).get("team_id", -1)
 		if my_team >= 0 and my_team == winning_team:
 			gain_xp(XP_WIN, "Zafer")
+		_match_xp_closed = true
 	# İstatistik kaydı game_ended'dan ÖNCE (profil/HUD sinyalde güncel veriyi okuyabilsin)
 	var stats_team: int = NetworkManager.players.get(NetworkManager.get_local_id(), {}).get("team_id", -1)
 	var team_result := "draw" if winning_team == -1 else ("win" if stats_team == winning_team else "loss")
@@ -1171,6 +1164,7 @@ func _end_game_rpc(winning_team: int, reason: String = "", winner_peer: int = -1
 func _return_to_lobby_rpc() -> void:
 	_cleanup_char_select_overlay()
 	state = State.LOBBY
+	match_live = false
 	active_players.clear()
 	player_stats.clear()
 	cards.clear()
@@ -1388,7 +1382,7 @@ func _reset_match_xp(take_snapshot: bool) -> void:
 ## Yerel oyuncuya XP ver (profil kaydedilir). Oyun içinde HUD'da gösterilmez; oyun sonu ekranında
 ## kalem kalem efektlerle sunulur. PowerupManager de çağırır (güç alma, Medic iyileştirme).
 func gain_xp(amount: int, reason: String) -> void:
-	if is_benchmark or amount <= 0:
+	if is_benchmark or amount <= 0 or _match_xp_closed:
 		return
 	if not _match_xp_snapshot_taken:
 		match_start_xp = PROFILE.get_xp()
@@ -1465,7 +1459,7 @@ func _process(delta: float) -> void:
 # ─────────────────────────────────────────────
 
 func on_player_disconnected(peer_id: int) -> void:
-	# Kart taşıyıcıysa kartı düşür
+	# Kart taşıyıcıysa kartı düşür (players[peer_id] henüz silinmedi — takım bilgisi okunabilir)
 	if get_cards_held(peer_id) > 0:
 		var player: Node = active_players.get(peer_id)
 		var drop_pos: Vector3 = player.global_position if player and is_instance_valid(player) else Vector3.ZERO
@@ -1475,8 +1469,38 @@ func on_player_disconnected(peer_id: int) -> void:
 	if p and is_instance_valid(p):
 		p.queue_free()
 	active_players.erase(peer_id)
-	_check_last_team_standing()
-	_check_all_loaded()  # yüklerken ayrılan beklenmesin
+	_expected_loaders.erase(peer_id)
+	_loaded_peers.erase(peer_id)
+
+
+## NetworkManager.players.erase(id) SONRASINDA çağrılır: tek takım kaldı, yükleme bekleme ve karakter seçimi kontrolleri
+func on_player_removed_post_erase() -> void:
+	if state == State.IN_GAME:
+		_check_last_team_standing()
+		_check_all_loaded()  # yüklerken ayrılan beklenmesin
+	elif state == State.CHARACTER_SELECT and NetworkManager.is_host():
+		if _has_insufficient_competitors():
+			if multiplayer.get_peers().size() > 0:
+				_return_to_lobby_rpc.rpc()
+			else:
+				_return_to_lobby_rpc()
+			return
+		check_all_characters_selected()
+
+
+func _has_insufficient_competitors() -> bool:
+	if is_deathmatch():
+		var active_peers := 0
+		for pid in NetworkManager.players:
+			if int(NetworkManager.players[pid].get("team_id", -1)) >= 0:
+				active_peers += 1
+		return active_peers <= 1
+	var active_teams: Dictionary = {}
+	for pid in NetworkManager.players:
+		var tid: int = int(NetworkManager.players[pid].get("team_id", -1))
+		if tid >= 0:
+			active_teams[tid] = true
+	return active_teams.size() <= 1
 
 
 func is_deathmatch() -> bool:
@@ -1837,9 +1861,9 @@ func _check_last_team_standing() -> void:
 	if active_teams.size() == 1:
 		state = State.ENDED
 		if multiplayer.get_peers().size() > 0:
-			_end_game_rpc.rpc(active_teams.keys()[0])
+			_end_game_rpc.rpc(active_teams.keys()[0], "last_standing")
 		else:
-			_end_game_rpc(active_teams.keys()[0])
+			_end_game_rpc(active_teams.keys()[0], "last_standing")
 
 
 # ─────────────────────────────────────────────
@@ -1867,6 +1891,7 @@ func get_migration_state() -> Dictionary:
 	var door_pos := Vector3.ZERO
 	if door_instance and is_instance_valid(door_instance):
 		door_pos = door_instance.global_position
+	gstate["match_live"] = match_live
 	gstate["time_left"] = match_time_left
 	gstate["scores"]   = TeamManager.scores.duplicate()
 	gstate["card_positions"] = card_positions
@@ -1925,10 +1950,11 @@ func restore_from_migration(mig: Dictionary) -> void:
 	winning_peer_id = -1
 	end_reason = ""
 	_timer_sync_left = TIMER_SYNC_INTERVAL
+	var was_live: bool = bool(mig.get("match_live", true))
 	if is_timed_match():
 		match_time_left = float(mig.get("time_left", -1.0))
-		if match_time_left < 0.0:
-			match_time_left = -1.0
+		if not was_live or match_time_left <= 0.0:
+			match_time_left = float(NetworkManager.get_match_minutes()) * 60.0
 	else:
 		match_time_left = -1.0
 	# Skorları geri yükle
@@ -1969,10 +1995,20 @@ func restore_from_migration(mig: Dictionary) -> void:
 		return
 	_spawn_local_player()
 	LOADING.close(get_tree(), MAP_SETTLE_FRAMES)
+	# Isınma / geri sayım sırasında host düştüyse başlangıç güçleri ve görev toplayıcısı henüz açılmamıştı
+	if not was_live:
+		if not is_benchmark and not EVENT_COLLECTOR.is_active():
+			_begin_quest_match()
+		var powerups := get_tree().current_scene.get_node_or_null("PowerupManager")
+		if not is_deathmatch() and powerups and powerups.has_method("grant_starting_items"):
+			powerups.grant_starting_items()
 	if NetworkManager.is_host():
-		# Kart ve kapıyı kaydedilen pozisyona spawn et (süreli maçta kart/kapı yok)
+		# Kart ve kapıyı geri yükle; ısınmadan geçildiyse veya kart kaydı boşsa taze kart/kapı doğur (softlock önlemi)
 		if not is_timed_match():
-			_spawn_objects_rpc.rpc(_pending_card_positions, _pending_door_pos)
+			if not was_live or _pending_card_positions.is_empty():
+				_spawn_card_and_door()
+			else:
+				_spawn_objects_rpc.rpc(_pending_card_positions, _pending_door_pos)
 		else:
 			_send_match_timer()
 	emit_signal("game_started")

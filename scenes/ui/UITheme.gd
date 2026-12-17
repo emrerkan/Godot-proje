@@ -21,15 +21,15 @@
 class_name UITheme
 extends RefCounted
 
-# ── Palet (v2 "Sis & Cam" — BF1 etkisi: saydam koyu cam paneller, beyaz ince kenar/köşe, beyaz metin) ──
+# ── Palet (v2 "Sis & Cam" — WCAG AA kontrastlı koyu cam paneller, beyaz ince kenar/köşe, beyaz metin) ──
 const BG        := Color(0.045, 0.052, 0.06)           # soğuk duman grisi-siyah
-const SURFACE   := Color(0.06, 0.07, 0.08, 0.58)       # saydam cam panel (arka plan sezilir)
-const SURFACE_2 := Color(0.11, 0.125, 0.14, 0.62)
-const SURFACE_3 := Color(0.17, 0.19, 0.21, 0.7)
-const BORDER    := Color(1, 1, 1, 0.16)                # ince beyaz kenar
-const FRAME     := Color(1, 1, 1, 0.85)                # köşe braketleri (beyaz)
+const SURFACE   := Color(0.055, 0.065, 0.078, 0.76)    # cam panel (aydınlık zeminde de AA kontrast korur)
+const SURFACE_2 := Color(0.10, 0.115, 0.135, 0.80)
+const SURFACE_3 := Color(0.16, 0.18, 0.205, 0.86)
+const BORDER    := Color(1, 1, 1, 0.22)                # ince beyaz kenar
+const FRAME     := Color(1, 1, 1, 0.88)                # köşe braketleri (beyaz)
 const TEXT      := Color(0.96, 0.97, 0.98)             # beyaz
-const TEXT_DIM  := Color(0.68, 0.72, 0.76)             # soğuk gri
+const TEXT_DIM  := Color(0.78, 0.82, 0.86)             # okunaklı soğuk gri (WCAG AA+)
 const ACCENT    := Color(1.0, 0.68, 0.25)              # sodyum kehribarı — AZ: birincil buton + en önemli bilgi
 const ACCENT_TEXT := Color(0.1, 0.065, 0.02)
 const SIGNAL    := Color(0.45, 0.95, 0.68)             # fosfor — istihbarat/bilgi
@@ -98,38 +98,47 @@ static func _apply_scaling(root: Window) -> void:
 
 
 static func _static_init() -> void:
-	# Keskin yazı: tam hinting (glifler piksel ızgarasına oturur) + alt piksel konumlandırma kapalı
-	# (ölçeklenmiş UI'da kesirli glif konumları yazıyı yumuşatıyordu)
-	var base: Font = ThemeDB.fallback_font
-	if base is FontFile:
-		var f := (base as FontFile).duplicate() as FontFile
+	# Keskin yazı: gerçek ağırlıklı taktik sans-serif (Bahnschrift/Segoe UI/Inter) + sentetik embolden = 0
+	var fallback_base: Font = ThemeDB.fallback_font
+	if fallback_base is FontFile:
+		var f := (fallback_base as FontFile).duplicate() as FontFile
 		_make_crisp(f)
-		base = f
-	font_regular = base
+		fallback_base = f
+
+	var sans_names := PackedStringArray(["Bahnschrift", "Segoe UI", "Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", "sans-serif"])
+	font_regular = _make_sys_font(sans_names, 400, fallback_base)
 
 	font_bold = FontVariation.new()
-	font_bold.base_font = font_regular
-	font_bold.variation_embolden = 0.6
-	font_bold.spacing_glyph = 2
+	font_bold.base_font = _make_sys_font(sans_names, 700, fallback_base)
+	font_bold.variation_embolden = 0.0
+	font_bold.spacing_glyph = 1
 
 	font_title = FontVariation.new()
-	font_title.base_font = font_regular
-	font_title.variation_embolden = 1.0
-	font_title.spacing_glyph = 10
+	font_title.base_font = _make_sys_font(sans_names, 800, fallback_base)
+	font_title.variation_embolden = 0.0
+	font_title.spacing_glyph = 8
 
 	font_caps = FontVariation.new()
-	font_caps.base_font = font_regular
-	font_caps.variation_embolden = 0.35
-	font_caps.spacing_glyph = 5
+	font_caps.base_font = _make_sys_font(sans_names, 600, fallback_base)
+	font_caps.variation_embolden = 0.0
+	font_caps.spacing_glyph = 4
 
 	# Sistemde varsa monospace (Windows: Cascadia/Consolas, Linux: DejaVu Sans Mono), yoksa varsayılan font
-	var mono := SystemFont.new()
-	mono.font_names = PackedStringArray(["Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Liberation Mono", "Courier New", "monospace"])
-	mono.font_weight = 600
-	mono.fallbacks = [font_regular]
-	mono.hinting = TextServer.HINTING_NORMAL
-	mono.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	font_mono = mono
+	font_mono = _make_sys_font(
+		PackedStringArray(["Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Liberation Mono", "Courier New", "monospace"]),
+		600,
+		fallback_base
+	)
+
+
+static func _make_sys_font(names: PackedStringArray, weight: int, fallback: Font) -> SystemFont:
+	var sf := SystemFont.new()
+	sf.font_names = names
+	sf.font_weight = weight
+	sf.fallbacks = [fallback]
+	sf.hinting = TextServer.HINTING_NORMAL
+	sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	return sf
 
 
 static func _make_crisp(f: FontFile) -> void:

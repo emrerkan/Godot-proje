@@ -6,11 +6,11 @@
 extends "res://scenes/ui/SharpViewport.gd"
 
 const FLOOR_LOGO_SHADER := preload("res://scenes/ui/MenuFloorLogo.gdshader")
-const STEEL_DIFFUSE := preload("res://asset model/haritalar/Map0_Labirent_v3/textures/hospital_brushed_steel_1k_Diffuse.png")
-const STEEL_ARM := preload("res://asset model/haritalar/Map0_Labirent_v3/textures/hospital_brushed_steel_1k_arm.png")
-const STEEL_NORMAL := preload("res://asset model/haritalar/Map0_Labirent_v3/textures/hospital_brushed_steel_1k_nor_gl.png")
-const BLOOD_DECAL := preload("res://asset model/haritalar/Map0_Labirent_v3/textures/decal_blood_trail_Diffuse.png")
-const SCORCH_DECAL := preload("res://asset model/haritalar/Map0_Labirent_v3/textures/decal_scorch_crater_Diffuse.png")
+const STEEL_DIFFUSE := preload("res://asset model/haritalar/shared_textures/hospital_brushed_steel_1k_Diffuse.png")
+const STEEL_ARM := preload("res://asset model/haritalar/shared_textures/hospital_brushed_steel_1k_arm.png")
+const STEEL_NORMAL := preload("res://asset model/haritalar/shared_textures/hospital_brushed_steel_1k_nor_gl.png")
+const BLOOD_DECAL := preload("res://asset model/haritalar/shared_textures/decal_blood_trail_Diffuse.png")
+const SCORCH_DECAL := preload("res://asset model/haritalar/shared_textures/decal_scorch_crater_Diffuse.png")
 
 const FLOOR_LOGO_POS := Vector3(-6.95, 0.0, -4.35)
 

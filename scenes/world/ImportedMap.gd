@@ -300,7 +300,7 @@ func _build_collisions(n: Node) -> void:
 		if _convex_props and _has_keyword(String(n.name), CONVEX_KEYWORDS) and not _has_keyword(String(n.name), CONVEX_EXCLUDE):
 			(n as MeshInstance3D).create_convex_collision(true, true)   # dolu, sadeleştirilmiş gövde — içine girilemez
 		else:
-			(n as MeshInstance3D).create_trimesh_collision()   # StaticBody3D çocuğu, layer 1 (oyuncu + mermi)
+			_create_optimized_trimesh(n as MeshInstance3D)   # StaticBody3D çocuğu, layer 1 (yüksek poligonlu arazi/duvarlarda sadeleştirilmiş LOD trimesh)
 	elif _water_floor and n is MeshInstance3D and (n as MeshInstance3D).mesh and _has_keyword(String(n.name), WATER_KEYWORDS):
 		# Güvenlik zemini (MAPS "water_floor"): kenar duvarının kısmi hücrelerden (gemi gövdesi/rampa yanı) sızan oyuncu
 		# sonsuza düşmesin, suya basar ve zıplayarak rıhtıma çıkar. Sadece oyuncu katmanı — tarama/mermi görmez.
@@ -312,6 +312,67 @@ func _build_collisions(n: Node) -> void:
 	for c in n.get_children():
 		if not (c is StaticBody3D):
 			_build_collisions(c)
+
+
+## Yüksek poligonlu görsel arazi/duvarlarda (>3000 üçgen) Jolt fizik motoruna tam çözünürlüklü
+## trimesh vermek yerine Godot LOD sadeleştirmesiyle ~%25–30 yoğunluklu çarpışma şekli üretir.
+const TRIMESH_SIMPLIFY_THRESHOLD := 3000
+const TRIMESH_TARGET_RATIO := 0.30
+
+func _create_optimized_trimesh(mi: MeshInstance3D) -> void:
+	var m := mi.mesh
+	if m == null:
+		return
+	var total_tris := 0
+	for s in m.get_surface_count():
+		var arr := m.surface_get_arrays(s)
+		if arr.size() > Mesh.ARRAY_INDEX and arr[Mesh.ARRAY_INDEX] is PackedInt32Array and (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
+			total_tris += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+		elif arr.size() > Mesh.ARRAY_VERTEX and arr[Mesh.ARRAY_VERTEX] is PackedVector3Array:
+			total_tris += (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+	if total_tris <= TRIMESH_SIMPLIFY_THRESHOLD:
+		mi.create_trimesh_collision()
+		return
+	var target_tris := maxi(2500, int(float(total_tris) * TRIMESH_TARGET_RATIO))
+	var faces := PackedVector3Array()
+	for s in m.get_surface_count():
+		var arr := m.surface_get_arrays(s)
+		if arr.size() <= Mesh.ARRAY_VERTEX or not (arr[Mesh.ARRAY_VERTEX] is PackedVector3Array):
+			continue
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		if verts.is_empty():
+			continue
+		var has_idx: bool = arr.size() > Mesh.ARRAY_INDEX and arr[Mesh.ARRAY_INDEX] is PackedInt32Array and not (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty()
+		if not has_idx:
+			faces.append_array(verts)
+			continue
+		var im := ImporterMesh.new()
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr)
+		im.generate_lods(35.0, 60.0, [])
+		var best_idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var surf_target := maxi(800, int(float(best_idx.size() / 3) * TRIMESH_TARGET_RATIO))
+		for l in im.get_surface_lod_count(0):
+			var li: PackedInt32Array = im.get_surface_lod_indices(0, l)
+			if li.is_empty():
+				continue
+			var l_tris := li.size() / 3
+			if l_tris <= surf_target and (best_idx.size() / 3 > surf_target or l_tris > best_idx.size() / 3):
+				best_idx = li
+		var base := faces.size()
+		faces.resize(base + best_idx.size())
+		for k in best_idx.size():
+			faces[base + k] = verts[best_idx[k]]
+	if faces.size() < 3 or (faces.size() / 3) >= total_tris:
+		mi.create_trimesh_collision()
+		return
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	var body := StaticBody3D.new()
+	body.name = "%s_col" % mi.name
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	mi.add_child(body)
 
 
 func _compute_bounds(n: Node) -> AABB:

@@ -286,9 +286,10 @@ func _relax_timeout(id: int) -> void:
 func _on_peer_disconnected(id: int) -> void:
 	var left_name: String = players.get(id, {}).get("name", "")
 	_pw_fail_counts.erase(id)
-	# Oyun sırasında ayrılan oyuncunun düğümünü/kartını players.erase(id) ÖNCESİNDE temizle (takım bilgisi korunur)
+	# 1) Önce ayrılan oyuncunun sahnedeki düğümünü/kartını temizle (kart düşürme takım bilgisini players'tan okur)
 	if GameManager.state == GameManager.State.IN_GAME:
 		GameManager.on_player_disconnected(id)
+	# 2) Oyuncuyu listeden sil — tek-takım / yükleme-bekleme / karakter-seçimi kontrolleri bundan SONRA çalışmalı
 	players.erase(id)
 	if multiplayer.is_server() and peer_addresses.erase(id) and multiplayer.get_peers().size() > 0:
 		_sync_peer_addresses.rpc(peer_addresses)
@@ -298,8 +299,8 @@ func _on_peer_disconnected(id: int) -> void:
 		_broadcast_player_list()
 		if not left_name.is_empty():
 			_chat_system("%s odadan ayrıldı", [left_name])
-	if GameManager.state == GameManager.State.CHARACTER_SELECT and multiplayer.is_server():
-		GameManager.check_all_characters_selected()
+	# 3) players.erase(id) sonrası oyun durumu kontrolleri (tek takım kaldı, yükleme bekleme, karakter seçimi)
+	GameManager.on_player_removed_post_erase()
 
 
 func _on_connected_to_server() -> void:

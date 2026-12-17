@@ -33,7 +33,13 @@ var _draft_note: Label
 var _save_btn: Button
 var _settings_modal: Control
 var _settings_card: Control
+var _settings_body: VBoxContainer
 var _blur_mat: ShaderMaterial
+
+var _margin: MarginContainer
+var _root_box: VBoxContainer
+var _team_row: HBoxContainer
+var _right_col: VBoxContainer
 
 const MENU_BACKGROUND := preload("res://scenes/ui/MenuBackground3D.gd")
 const MENU_OVERLAY := preload("res://scenes/ui/MenuOverlay.gdshader")
@@ -97,40 +103,34 @@ func _build_ui() -> void:
 	overlay.material = om
 	add_child(overlay)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 60)
-	margin.add_theme_constant_override("margin_right", 60)
-	margin.add_theme_constant_override("margin_top", 43)
-	margin.add_theme_constant_override("margin_bottom", 37)
-	add_child(margin)
+	_margin = MarginContainer.new()
+	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_margin)
 
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 27)
-	margin.add_child(root)
+	_root_box = VBoxContainer.new()
+	_margin.add_child(_root_box)
 
-	root.add_child(_build_header())
+	_root_box.add_child(_build_header())
 
 	# Takım kartları: içerik kadar yükseklik (slot sayısı = takım boyutu) — boş alan alt bölüme kalır
-	var team_row := HBoxContainer.new()
-	team_row.add_theme_constant_override("separation", 23)
-	root.add_child(team_row)
+	_team_row = HBoxContainer.new()
+	_root_box.add_child(_team_row)
 	for i in range(NetworkManager.TEAM_COUNT):
-		team_row.add_child(_build_team_card(i))
+		_team_row.add_child(_build_team_card(i))
 
 	# Alt bölüm: sol altta kompakt sohbet, sağ altta takımsızlar + hazır/başlat (ortası 3D arka plana açık)
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 23)
 	bottom.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(bottom)
+	_root_box.add_child(bottom)
 
 	_chat = ChatBox.new()
 	_chat.mode = ChatBox.Mode.LOBBY
-	# Oda içerisinde chatleşme boyutu
-	_chat.custom_minimum_size = Vector2(850, 525)
+	# Kalan dikey alanı doldurur; sabit yüksekliğe zorlamaz (%120 UI ölçeğinde ve 5v5v5v5'te taşmayı önler)
+	_chat.custom_minimum_size = Vector2(560, 180)
 	_chat.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_chat.size_flags_vertical = Control.SIZE_SHRINK_END
+	_chat.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bottom.add_child(_chat)
 
 	var mid_spacer := Control.new()
@@ -138,20 +138,56 @@ func _build_ui() -> void:
 	mid_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_child(mid_spacer)
 
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 14)
-	right.custom_minimum_size = Vector2(550, 0)
-	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom.add_child(right)
+	_right_col = VBoxContainer.new()
+	_right_col.add_theme_constant_override("separation", 14)
+	_right_col.custom_minimum_size = Vector2(520, 0)
+	_right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_right_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(_right_col)
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.add_child(fill)
-	right.add_child(_build_unassigned_strip())
-	right.add_child(_build_bottom_bar())
+	_right_col.add_child(fill)
+	_right_col.add_child(_build_unassigned_strip())
+	_right_col.add_child(_build_bottom_bar())
 
 	# Ayarlar penceresi en üstte (⚙ ile açılır, arka plan bulanıklaşır)
 	_build_settings_modal()
+	_fit_layout()
+	get_viewport().size_changed.connect(_fit_layout)
+
+
+## Tüm UI ölçeklerinde (%80–%120) ve ekran boyutlarında lobi + ayar modalının taşmamasını sağlar
+func _fit_layout() -> void:
+	if _margin == null:
+		return
+	var vp := get_viewport_rect().size
+	var compact := vp.y < 980.0
+	var side := 44 if compact else 60
+	_margin.add_theme_constant_override("margin_left", side)
+	_margin.add_theme_constant_override("margin_right", side)
+	_margin.add_theme_constant_override("margin_top", 26 if compact else 43)
+	_margin.add_theme_constant_override("margin_bottom", 22 if compact else 37)
+	_root_box.add_theme_constant_override("separation", 16 if compact else 27)
+	_team_row.add_theme_constant_override("separation", 16 if compact else 23)
+	if _chat != null:
+		_chat.custom_minimum_size = Vector2(clampf(vp.x * 0.44, 480.0, 850.0), 180.0)
+	if _right_col != null:
+		_right_col.custom_minimum_size = Vector2(clampf(vp.x * 0.34, 480.0, 550.0), 0.0)
+	_fit_settings_card()
+
+
+func _fit_settings_card() -> void:
+	if _settings_card == null:
+		return
+	var vp := get_viewport_rect().size
+	var target_w := minf(733.0, maxf(480.0, vp.x - 64.0))
+	var max_h := maxf(400.0, vp.y - 64.0)
+	var body_h := _settings_body.get_combined_minimum_size().y if _settings_body != null else 560.0
+	# Başlık + ayırıcı + alt butonlar + panel iç boşluğu (~235 px)
+	var target_h := minf(body_h + 235.0, max_h)
+	_settings_card.custom_minimum_size = Vector2(target_w, target_h)
+	_settings_card.reset_size()
 
 
 func _build_header() -> Control:
@@ -266,9 +302,9 @@ func _build_team_card(team_id: int) -> Control:
 	# Slotlar (kompakt — kart yüksekliği slot sayısı kadar)
 	var slots_margin := MarginContainer.new()
 	for side: String in ["left", "right"]:
-		slots_margin.add_theme_constant_override("margin_" + side, 13)
-	slots_margin.add_theme_constant_override("margin_top", 13)
-	slots_margin.add_theme_constant_override("margin_bottom", 13)
+		slots_margin.add_theme_constant_override("margin_" + side, 10)
+	slots_margin.add_theme_constant_override("margin_top", 10)
+	slots_margin.add_theme_constant_override("margin_bottom", 10)
 	box.add_child(slots_margin)
 	var slots := VBoxContainer.new()
 	slots.add_theme_constant_override("separation", 7)
@@ -386,6 +422,7 @@ func _open_settings() -> void:
 	if _chat != null:
 		_chat.enabled = false
 	_settings_modal.visible = true
+	_fit_settings_card()
 	_settings_card.pivot_offset = _settings_card.size * 0.5
 	_settings_card.modulate.a = 0.0
 	_settings_card.scale = Vector2(0.96, 0.96)
@@ -446,68 +483,81 @@ func _build_settings_panel() -> Control:
 	head.add_child(close_x)
 	box.add_child(HSeparator.new())
 
+	# Kaydırılabilir ayar gövdesi (%120 UI ölçeğinde 900 px yüksekliğe sığsın; başlık ve KAYDET sabit kalır)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(scroll)
+
+	_settings_body = VBoxContainer.new()
+	_settings_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_settings_body.add_theme_constant_override("separation", 12)
+	scroll.add_child(_settings_body)
+
 	# Harita
 	_map_option = OptionButton.new()
 	for m: Dictionary in NetworkManager.MAPS:
 		var mx := NetworkManager.get_map_max_team(m["id"])
 		_map_option.add_item(m["name"] if mx >= NetworkManager.TEAM_SIZE_MAX else tr("%s  (en fazla %s)") % [tr(m["name"]), NetworkManager.get_format_text(mx)])
 	_map_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	box.add_child(_setting_row("HARİTA", _map_option))
+	_settings_body.add_child(_setting_row("HARİTA", _map_option))
 
 	# Takım boyutu: 2v2v2v2 … 5v5v5v5
 	_size_option = OptionButton.new()
 	for s in range(NetworkManager.TEAM_SIZE_MIN, NetworkManager.TEAM_SIZE_MAX + 1):
 		_size_option.add_item(tr("%s  (%d oyuncu)") % [NetworkManager.get_format_text(s), s * NetworkManager.TEAM_COUNT])
 	_size_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	box.add_child(_setting_row("FORMAT", _size_option))
+	_settings_body.add_child(_setting_row("FORMAT", _size_option))
 
 	# Oyun modu: takımlı / ölüm maçı
 	_play_mode_option = OptionButton.new()
 	_play_mode_option.add_item(tr("TAKIMLI"))
 	_play_mode_option.add_item(tr("ÖLÜM MAÇI"))
 	_play_mode_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	box.add_child(_setting_row("OYUN MODU", _play_mode_option))
+	_settings_body.add_child(_setting_row("OYUN MODU", _play_mode_option))
 
 	# Oyun türü: kartlı / süreli + süre/kart
 	_mode_option = OptionButton.new()
 	_mode_option.add_item(tr("KARTLI"))
 	_mode_option.add_item(tr("SÜRELİ"))
 	_mode_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	box.add_child(_setting_row("OYUN TÜRÜ", _mode_option))
+	_settings_body.add_child(_setting_row("OYUN TÜRÜ", _mode_option))
 	_minutes_spin = NUMBER_STEPPER.new()
 	_minutes_spin.min_value = NetworkManager.MATCH_MINUTES_MIN
 	_minutes_spin.max_value = NetworkManager.MATCH_MINUTES_MAX
 	_minutes_spin.fmt = "%d dk"
 	_minutes_spin.snap = 5   # düğmeler 5'er dk (elle yazım serbest)
 	_minutes_spin.value = NetworkManager.MATCH_MINUTES_DEFAULT
-	_minutes_spin.control_height = 56.0
+	_minutes_spin.control_height = 50.0
 	_minutes_spin.value_changed.connect(func(_v: int) -> void: _update_draft_ui())
 	_minutes_row = _setting_row("SÜRE", _minutes_spin)
-	box.add_child(_minutes_row)
+	_settings_body.add_child(_minutes_row)
 	# Kart sayısı: yalnız kartlı modda görünür (SÜRE satırıyla aynı yerde, biri görünürken öbürü gizli)
 	_cards_option = NUMBER_STEPPER.new()
 	_cards_option.min_value = NetworkManager.CARD_COUNT_MIN
 	_cards_option.max_value = NetworkManager.CARD_COUNT_MAX
 	_cards_option.fmt = "%d kart"
 	_cards_option.value = NetworkManager.CARD_COUNT_MIN
-	_cards_option.control_height = 56.0
+	_cards_option.control_height = 50.0
 	_cards_option.value_changed.connect(func(_v: int) -> void: _update_draft_ui())
 	_cards_row = _setting_row("KART SAYISI", _cards_option)
-	box.add_child(_cards_row)
+	_settings_body.add_child(_cards_row)
 
 	# Silah: normal / sadece bıçak
 	_weapon_option = OptionButton.new()
 	_weapon_option.add_item(tr("NORMAL"))
 	_weapon_option.add_item(tr("SADECE BIÇAK"))
 	_weapon_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	box.add_child(_setting_row("SİLAH", _weapon_option))
+	_settings_body.add_child(_setting_row("SİLAH", _weapon_option))
 
 	# Bot zorluğu (NetworkManager.BOT_DIFFICULTIES sırasıyla: easy / medium / hard)
 	_bot_diff_option = OptionButton.new()
 	for d: String in NetworkManager.BOT_DIFFICULTIES:
 		_bot_diff_option.add_item(tr(BOT_DIFF_NAMES[d]))
 	_bot_diff_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	box.add_child(_setting_row("BOTLAR", _bot_diff_option))
+	_settings_body.add_child(_setting_row("BOTLAR", _bot_diff_option))
 
 	# Özel güç: normal / sınırsız (B) / kapalı
 	_power_mode_option = OptionButton.new()
@@ -515,14 +565,14 @@ func _build_settings_panel() -> Control:
 		_power_mode_option.add_item(tr(POWER_MODE_NAMES[pm]))
 	_power_mode_option.tooltip_text = "Normal: yerde doğar · Sınırsız: B ile seç (bekleme süreli) · Kapalı: güç yok"
 	_power_mode_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	box.add_child(_setting_row("ÖZEL GÜÇ", _power_mode_option))
+	_settings_body.add_child(_setting_row("ÖZEL GÜÇ", _power_mode_option))
 
 	# Şifre: mevcut durum + (host) yeni şifre yaz VEYA kaldır işaretle
 	_pw_status = UITheme.label("", 22, UITheme.TEXT)
-	box.add_child(_setting_row("ŞİFRE", _pw_status))
+	_settings_body.add_child(_setting_row("ŞİFRE", _pw_status))
 	_pw_row = HBoxContainer.new()
 	_pw_row.add_theme_constant_override("separation", 10)
-	box.add_child(_pw_row)
+	_settings_body.add_child(_pw_row)
 	var pw_pad := Control.new()  # kontrol sütunuyla hizala (başlık sütunu + satır boşluğu − bu satırın boşluğu)
 	pw_pad.custom_minimum_size = Vector2(SETTING_CAPTION_W + 17.0 - 10.0, 0)
 	_pw_row.add_child(pw_pad)
@@ -756,7 +806,7 @@ func _refresh_settings() -> void:
 	var pow_mode := NetworkManager.get_power_mode()
 	var pow_tag := ("  ·  " + tr("SINIRSIZ GÜÇ")) if pow_mode == "unlimited" \
 		else (("  ·  " + tr("ÖZEL GÜÇ KAPALI")) if pow_mode == "off" else "")
-	_settings_summary.text = "%s  ·  %s%s%s%s" % [NetworkManager.get_format_text(), tr(String(NetworkManager.get_map_info()["name"])).to_upper(),
+	_settings_summary.text = "%s  ·  %s%s%s%s" % [NetworkManager.get_format_text(), UITheme.upper_tr(tr(String(NetworkManager.get_map_info()["name"]))),
 		("  ·  " + tr("🔒 ŞİFRELİ")) if has_pw else "",
 		("  ·  " + tr("SADECE BIÇAK")) if NetworkManager.get_weapon_mode() == "knife" else "",
 		pow_tag]
@@ -789,7 +839,7 @@ func _build_player_slot(peer_id: int, data: Dictionary, team_color: Color, is_me
 
 	var slot := PanelContainer.new()
 	slot.custom_minimum_size = Vector2(0, 50)
-	var st := UITheme.style(Color(1, 1, 1, 0.04), 13, Color.TRANSPARENT, 0, 13, 5)
+	var st := UITheme.style(Color(1, 1, 1, 0.04), 13, Color.TRANSPARENT, 0, 10, 5)
 	if is_me:
 		st.bg_color = Color(team_color, 0.14)
 		st.border_color = Color(team_color, 0.55)
@@ -797,7 +847,7 @@ func _build_player_slot(peer_id: int, data: Dictionary, team_color: Color, is_me
 	slot.add_theme_stylebox_override("panel", st)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 13)
+	row.add_theme_constant_override("separation", 8)
 	slot.add_child(row)
 
 	row.add_child(_avatar(player_name, team_color))
@@ -899,11 +949,11 @@ func _enable_slot_buttons(node: Node) -> void:
 
 func _avatar(player_name: String, color: Color) -> Control:
 	var av := PanelContainer.new()
-	av.custom_minimum_size = Vector2(40, 40)
+	av.custom_minimum_size = Vector2(36, 36)
 	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	av.add_theme_stylebox_override("panel", UITheme.style(Color(color, 0.85), 20))
-	var initial := player_name.substr(0, 1).to_upper() if not player_name.is_empty() else "?"
-	var lbl := UITheme.label(initial, 22, Color(0.05, 0.05, 0.08), UITheme.font_bold)
+	av.add_theme_stylebox_override("panel", UITheme.style(Color(color, 0.85), 18))
+	var initial := UITheme.upper_tr(player_name.substr(0, 1)) if not player_name.is_empty() else "?"
+	var lbl := UITheme.label(initial, 20, Color(0.05, 0.05, 0.08), UITheme.font_bold)
 	lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -915,7 +965,7 @@ func _ready_pill(ready_flag: bool) -> Control:
 	var pill := PanelContainer.new()
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var col := UITheme.SUCCESS if ready_flag else UITheme.TEXT_DIM
-	pill.add_theme_stylebox_override("panel", UITheme.style(Color(col, 0.14), 13, Color.TRANSPARENT, 0, 12, 3))
+	pill.add_theme_stylebox_override("panel", UITheme.style(Color(col, 0.14), 13, Color.TRANSPARENT, 0, 8, 3))
 	pill.add_child(UITheme.label("HAZIR" if ready_flag else "BEKLİYOR", 15, col, UITheme.font_caps))
 	return pill
 

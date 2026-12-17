@@ -167,7 +167,7 @@ var _dust: Node3D = null
 const BLOOD_DEDUP_MS := 250         # mermi zaten kan çıkardıysa _sync_health tekrar çıkarmaz
 const SNIPER_EJECT_DELAY := 0.45    # sürgülü: kovan sürgü çekilince
 ## Kamera vuruşları (kullanıcı: ilk değerler 0.3/0.3/0.5 tam ayarda bile fark edilmiyordu → ~3x + kısa sarsıntı)
-const CAM_LUNGE_PUNCH := 1.0        # bıçak hamlesinde kamera itmesi (m)
+const CAM_LUNGE_PUNCH := 0.7        # bıçak hamlesinde kamera itmesi (m)
 const CAM_FLIP_PUNCH := 0.8
 const CAM_FLIP_DIP := 0.6
 const CAM_LAND_DIP := 0.9
@@ -204,6 +204,16 @@ var _flip_dir := Vector3.ZERO  # yatay ilerleme yönü (local)
 var _flip_face_yaw := 0.0      # gövdenin dünya yönü (BackFlip: ilerlemenin tersi)
 var _flip_cooldown := 0.0
 var _space_was_down := false
+
+## Yerde kayarak dash (Ctrl'ye üst üste çift basma, çömelme mekaniği ile birlikte):
+## Tek basıp tutma = normal çömelme; çift basma = DashSlide (ayarlar TestTuning üzerinden canlı değiştirilebilir).
+const ANIM_DASH := &"DashSlide"
+var _ctrl_was_down := false
+var _ctrl_tap_timer := 0.0
+var _dash_timer := 0.0
+var _dash_cooldown := 0.0
+var _dash_dir := Vector3.ZERO
+var _dash_face_yaw := 0.0
 
 ## Bacak yönü / omurga dönüşü (bkz _update_leg_facing)
 const MAX_SPINE_TWIST := 1.92  # ~110°
@@ -327,6 +337,7 @@ var _shimmer_intensity := 0.0
 var _shimmer_fade_t := 0.0
 var _shimmer_fade_from := 0.0
 var _overlay_backup: Dictionary = {}   # MeshInstance3D → önceki material_overlay (SelfVisibility vb.)
+var _self_rim_mat: ShaderMaterial = null
 var _special_fx: GDScript = null
 var _special_fx_checked := false
 var _special_laser: Node3D = null
@@ -369,6 +380,8 @@ func initialize(p_peer_id: int, p_team_id: int, p_character: String = "Visioner"
 		speed *= KNIFE_SPEED_MULT
 	if not TestTuning.character_changed.is_connected(_on_tuning_character_changed):
 		TestTuning.character_changed.connect(_on_tuning_character_changed)
+	if not TestTuning.self_rim_changed.is_connected(_on_tuning_self_rim_changed):
+		TestTuning.self_rim_changed.connect(_on_tuning_self_rim_changed)
 
 	peer_id = p_peer_id
 	team_id = p_team_id
@@ -441,7 +454,7 @@ func initialize(p_peer_id: int, p_team_id: int, p_character: String = "Visioner"
 		add_child(_overhead_cards)
 
 	# Body ışığı sadece yerel oyuncuda — uzak oyuncuların üzerinde hale olmasın
-	body_light.visible = is_local
+	_apply_self_rim_tuning()
 
 	_setup_halo_light()
 
@@ -497,6 +510,10 @@ func _setup_halo_light() -> void:
 
 func _exit_tree() -> void:
 	_lod_remotes.erase(self)
+	if TestTuning.character_changed.is_connected(_on_tuning_character_changed):
+		TestTuning.character_changed.disconnect(_on_tuning_character_changed)
+	if TestTuning.self_rim_changed.is_connected(_on_tuning_self_rim_changed):
+		TestTuning.self_rim_changed.disconnect(_on_tuning_self_rim_changed)
 
 
 ## Statik, tüm uzak oyuncular için TEK sıralama (~4.5 Hz; hangi Player'ın _process'i önce yakalarsa o yapar).
@@ -545,12 +562,33 @@ func _apply_self_rim(node: Node) -> void:
 	# material_overlay: mevcut malzemeyi bozmadan üstüne unshaded bir kenar parıltısı pass'i ekler.
 	# Gerçek ışık değildir, sadece bu client'ta render edilir — zemine/duvara etkisi yok,
 	# diğer oyuncular (kendi sahnelerini kendileri render ettiği için) bunu hiç görmez.
+	if _self_rim_mat == null:
+		_self_rim_mat = ShaderMaterial.new()
+		_self_rim_mat.shader = SELF_RIM_SHADER
 	if node is GeometryInstance3D:
-		var mat := ShaderMaterial.new()
-		mat.shader = SELF_RIM_SHADER
-		(node as GeometryInstance3D).material_overlay = mat
+		(node as GeometryInstance3D).material_overlay = _self_rim_mat
 	for child in node.get_children():
 		_apply_self_rim(child)
+
+
+func _apply_self_rim_tuning() -> void:
+	if not is_local:
+		if body_light != null:
+			body_light.visible = false
+		return
+	if _self_rim_mat != null:
+		_self_rim_mat.set_shader_parameter("rim_color", TestTuning.self_rim_color)
+		_self_rim_mat.set_shader_parameter("rim_power", TestTuning.self_rim_power)
+		_self_rim_mat.set_shader_parameter("rim_strength", TestTuning.self_rim_strength if TestTuning.self_rim_enabled else 0.0)
+	if body_light != null:
+		body_light.visible = not is_dead and TestTuning.body_light_enabled
+		body_light.light_color = TestTuning.body_light_color
+		body_light.light_energy = TestTuning.body_light_energy
+		body_light.omni_range = TestTuning.body_light_range
+
+
+func _on_tuning_self_rim_changed() -> void:
+	_apply_self_rim_tuning()
 
 
 func _disable_shadow_casting(node: Node) -> void:
@@ -641,6 +679,15 @@ func _update_animation(delta: float) -> void:
 			_anim_player.speed_scale = FLIP_ANIM_SPEED
 		return
 
+	# Yerde kayarak dash (çift Ctrl): tam gövde DashSlide oynar
+	if _dash_timer > 0.0:
+		if _anim_player.has_animation(ANIM_DASH):
+			if _anim_player.current_animation != ANIM_DASH:
+				_play_breath("crouch", 0.0, true)
+				_anim_player.play(ANIM_DASH, 0.08)
+			_anim_player.speed_scale = TestTuning.dash_anim_speed
+		return
+
 	# Havada: zıplama klibi bir kez baştan (bitince son karede kalır), inişte normal klibe harmanlanır
 	if _airborne and _anim_player.has_animation(ANIM_JUMP):
 		_was_airborne = true
@@ -708,9 +755,10 @@ func _update_leg_facing(step: Vector3, moving: bool, delta: float) -> void:
 	if _char_mesh == null:
 		return
 	var target := 0.0
-	if _flip != Flip.NONE:
-		# Takla: gövde dünya yönünde sabit (nişan dönse de), omurga bükülmez
-		target = wrapf(_flip_face_yaw - rotation.y, -PI, PI)
+	if _flip != Flip.NONE or _dash_timer > 0.0:
+		# Takla / Dash: gövde hareket yönünde sabit (nişan dönse de), omurga bükülmez
+		var locked_yaw := _flip_face_yaw if _flip != Flip.NONE else _dash_face_yaw
+		target = wrapf(locked_yaw - rotation.y, -PI, PI)
 		target = _leg_yaw + wrapf(target - _leg_yaw, -PI, PI)
 		_leg_yaw = wrapf(lerpf(_leg_yaw, target, 1.0 - exp(-LEG_TURN_SPEED * 2.0 * delta)), -PI, PI)
 		_char_mesh.transform.basis = Basis(Vector3.UP, _leg_yaw) * _mesh_base_basis
@@ -896,7 +944,13 @@ func play_action(action: int) -> void:
 				if not _vis_hidden:
 					_dust_burst(&"lunge", fwd, 1.0)
 				SFX.play_voice(_voice, "lunge_whoosh", -8.0, 0.08)
-				_local_cam_call(&"punch", fwd, CAM_LUNGE_PUNCH)
+				if TestTuning.knife_cam_punch > 0.0:
+					_local_cam_call(&"punch", fwd, TestTuning.knife_cam_punch)
+				if TestTuning.knife_cam_trauma > 0.0:
+					_local_cam_call(&"add_trauma", TestTuning.knife_cam_trauma)
+				var k_rot := Vector3(TestTuning.knife_cam_rot_x, TestTuning.knife_cam_rot_y, TestTuning.knife_cam_rot_z)
+				if k_rot != Vector3.ZERO:
+					_local_cam_call(&"rot_kick", k_rot)
 			if _anim_player.has_animation(ANIM_STAB):
 				_upper.play_once(_anim_player.get_animation(ANIM_STAB), STAB_DURATION)
 			if _hand_rifle:
@@ -981,6 +1035,7 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 	_update_flip_timer(delta)
+	_update_dash_timer(delta)
 	_stab_timer = maxf(_stab_timer - delta, 0.0)
 	if _input_driven:
 		if is_local:
@@ -1266,12 +1321,29 @@ func _handle_local_input(delta: float) -> void:
 	var space_down := _bot_jump if _bot_driven else (not typing and Input.is_physical_key_pressed(KEY_SPACE))
 	var space_pressed := space_down and not _space_was_down
 	_space_was_down = space_down
+	var ctrl_down := false if _bot_driven else (not typing and Input.is_physical_key_pressed(KEY_CTRL))
+	var ctrl_pressed := ctrl_down and not _ctrl_was_down
+	_ctrl_was_down = ctrl_down
+	_ctrl_tap_timer = maxf(_ctrl_tap_timer - delta, 0.0)
 	_flip_cooldown = maxf(_flip_cooldown - delta, 0.0)
+	_dash_cooldown = maxf(_dash_cooldown - delta, 0.0)
+	if ctrl_pressed:
+		if _ctrl_tap_timer > 0.0 and _flip == Flip.NONE and _dash_timer <= 0.0 and _dash_cooldown <= 0.0 \
+				and is_on_floor() and _stab_timer <= 0.0 and not crouch_locked and crouch_stamina >= TestTuning.dash_stamina:
+			_ctrl_tap_timer = 0.0
+			_start_local_dash(dir)
+		else:
+			_ctrl_tap_timer = TestTuning.dash_double_tap_window
 	if _flip != Flip.NONE:
 		move_mode = MoveMode.WALK  # takla havada — çömelme bağışıklığı yok
 		var flip_speed := _flip_speed()
 		velocity.x = _flip_dir.x * flip_speed
 		velocity.z = _flip_dir.z * flip_speed
+	elif _dash_timer > 0.0:
+		move_mode = MoveMode.CROUCH  # yerde kayma boyunca çömelmiş sayılır (üstünden mermi geçer; Ctrl basılı kalırsa çömelmeye devam eder)
+		var dash_speed := _dash_speed()
+		velocity.x = _dash_dir.x * dash_speed
+		velocity.z = _dash_dir.z * dash_speed
 	else:
 		_update_move_mode(dir, typing, delta)
 		var move_speed: float = speed * MOVE_SPEED_MULT[move_mode]
@@ -1296,7 +1368,7 @@ func _handle_local_input(delta: float) -> void:
 			_airborne = false
 			_jump_cooldown = JUMP_COOLDOWN
 		velocity.y = 0.0
-		if space_down and _jump_cooldown <= 0.0 and _flip == Flip.NONE and _flip_cooldown <= 0.0 \
+		if space_down and _jump_cooldown <= 0.0 and _flip == Flip.NONE and _flip_cooldown <= 0.0 and _dash_timer <= 0.0 \
 				and move_mode != MoveMode.CROUCH and not sprint_locked and sprint_stamina >= JUMP_STAMINA:
 			velocity.y = JUMP_VELOCITY
 			_airborne = true
@@ -1339,10 +1411,10 @@ func _handle_local_input(delta: float) -> void:
 		pass   # sadece bıçak: tüfek ateşi yok (sol tık _handle_stab_input'ta)
 	elif special_armed:
 		# Özel silah hazır: sol tık BASIŞI = TEK atış (şarjör/ateş hızından bağımsız); normal tüfek susar
-		if shoot_just and current_weapon and not typing and _flip == Flip.NONE and _stab_timer <= 0.0:
+		if shoot_just and current_weapon and not typing and _flip == Flip.NONE and _dash_timer <= 0.0 and _stab_timer <= 0.0:
 			_fire_special()
 			_shoot_blocked = true   # tuş basılı kalırsa tam otomatik tüfek hemen ateşlemesin
-	elif shoot_pressed and not _shoot_blocked and current_weapon and not typing and _flip == Flip.NONE and _stab_timer <= 0.0:
+	elif shoot_pressed and not _shoot_blocked and current_weapon and not typing and _flip == Flip.NONE and _dash_timer <= 0.0 and _stab_timer <= 0.0:
 		current_weapon.aim_point = _get_shot_aim_point()
 		current_weapon.try_shoot(peer_id, team_id)
 
@@ -1490,7 +1562,7 @@ func _handle_stab_input(delta: float) -> void:
 		_stab_was_down = down
 		if knife_mode and not typing and Input.is_action_pressed("shoot"):
 			pressed = true   # bıçak modu: sol tık (basılı tutunca bekleme bitince tekrar)
-	if pressed and _stab_cooldown <= 0.0 and _flip == Flip.NONE:
+	if pressed and _stab_cooldown <= 0.0 and _flip == Flip.NONE and _dash_timer <= 0.0:
 		_stab_cooldown = KNIFE_STAB_COOLDOWN if knife_mode else STAB_COOLDOWN
 		_stab_pending = STAB_HIT_TIME
 		_stab_lunge = STAB_LUNGE_TIME if not is_trapped else 0.0
@@ -1635,6 +1707,66 @@ func _flip_speed() -> float:
 	return FLIP_DISTANCE[_flip] / ((win.y - win.x) / FLIP_ANIM_SPEED)
 
 
+## Yerde kayarak dash (çift Ctrl): hareket yönüne, duruyorsa nişan yönüne doğru kayar.
+func _start_local_dash(dir: Vector3) -> void:
+	var dash_dir := dir
+	if dash_dir == Vector3.ZERO:
+		var aim_fwd := -global_transform.basis.z
+		dash_dir = Vector3(aim_fwd.x, 0.0, aim_fwd.z).normalized()
+		if dash_dir == Vector3.ZERO:
+			dash_dir = Vector3.FORWARD
+	_dash_dir = dash_dir
+	crouch_stamina = maxf(crouch_stamina - TestTuning.dash_stamina, 0.0)
+	_crouch_delay = STAMINA_REGEN_DELAY
+	if crouch_stamina <= 0.0:
+		crouch_locked = true
+	var face_yaw := atan2(-dash_dir.x, -dash_dir.z)
+	if multiplayer.has_multiplayer_peer() and multiplayer.get_peers().size() > 0:
+		_dash_rpc.rpc(face_yaw)
+	else:
+		_dash_rpc(face_yaw)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _dash_rpc(face_yaw: float) -> void:
+	var s := multiplayer.get_remote_sender_id()
+	if s != 0 and (s != 1 if is_bot else s != peer_id):
+		return
+	if is_dead:
+		return
+	_dash_timer = TestTuning.dash_duration
+	_dash_face_yaw = face_yaw
+	var d := Vector3(-sin(face_yaw), 0.0, -cos(face_yaw))
+	if not _vis_hidden:
+		_dust_burst(&"flip_start", d, 0.85)
+	if _upper:
+		_upper.set_enabled_smooth(false)
+
+
+func _update_dash_timer(delta: float) -> void:
+	if _dash_timer <= 0.0:
+		return
+	_dash_timer = maxf(_dash_timer - delta, 0.0)
+	if _dash_timer <= 0.0:
+		_end_dash()
+
+
+func _end_dash() -> void:
+	_dash_timer = 0.0
+	_dash_cooldown = TestTuning.dash_cooldown
+	if not is_dead and not _vis_hidden:
+		var d := Vector3(-sin(_dash_face_yaw), 0.0, -cos(_dash_face_yaw))
+		_dust_burst(&"flip_end", d, 0.7)
+	if _upper and not is_dead:
+		_upper.set_enabled_smooth(true)
+
+
+func _dash_speed() -> float:
+	var dur := maxf(TestTuning.dash_duration, 0.01)
+	var progress := clampf(1.0 - (_dash_timer / dur), 0.0, 1.0)
+	return (TestTuning.dash_distance / dur) * lerpf(1.4, 0.6, progress)
+
+
 ## Çömelme (Ctrl basılı, en fazla CROUCH_MAX_TIME) önceliklidir; sonra koşu (Shift + hareket, SPRINT_MAX_TIME).
 ## Tükenen dayanıklılık kilitlenir, *_UNLOCK seviyesine dolana kadar o mod kullanılamaz. Bırakınca
 ## STAMINA_REGEN_DELAY sonra dolar. Çömelmesi biten oyuncu otomatik kalkar.
@@ -1731,6 +1863,10 @@ func _reset_stamina() -> void:
 	_jump_cooldown = 0.0
 	_flip = Flip.NONE
 	_flip_cooldown = 0.0
+	_ctrl_was_down = false
+	_ctrl_tap_timer = 0.0
+	_dash_timer = 0.0
+	_dash_cooldown = 0.0
 	_stab_pending = -1.0
 	_stab_timer = 0.0
 	_stab_cooldown = 0.0
@@ -1860,8 +1996,8 @@ func take_damage(amount: float, shooter_peer_id: int, source: int = DAMAGE_BULLE
 		return
 	if amount <= 0.0 or is_nan(amount) or is_inf(amount):
 		return
-	if is_dead or not GameManager.match_live:
-		return  # ısınmada (diğer oyuncuların yüklemesi bekleniyor) hasar yok
+	if is_dead or not GameManager.match_live or GameManager.state != GameManager.State.IN_GAME:
+		return  # ısınmada veya maç sonu bekleme ekranında (State.ENDED) hasar işlemez; hareket sürer
 	if is_spawn_protected():
 		return  # doğma koruması (2.5 sn): görünür kalır ama hiçbir hasar işlemez
 	# Uzak istemciden gelen hasar RPC'sini doğrula (yerel host/bot/bomba/tuzak çağrıları sender == 0)
@@ -1966,6 +2102,7 @@ func _apply_death() -> void:
 	_clear_power_states()   # görünmezlik + hazır özel silah sıfırlanır (cesedin görünmesi için gizlemeler geri alınır)
 	_death_token += 1
 	_end_flip()  # is_dead zaten true → üst gövde katmanı açılmaz
+	_end_dash()
 	_stab_pending = -1.0  # ölürken savrulan bıçak sonradan isabet etmesin
 	_stab_timer = 0.0
 	if _hand_rifle:
@@ -2012,14 +2149,23 @@ func _hide_corpse_later(token: int, wait: float) -> void:
 # ─────────────────────────────────────────────
 
 func respawn(spawn_pos: Vector3) -> void:
-	_apply_respawn.rpc(spawn_pos)
+	if not NetworkManager.is_host():
+		return
+	if multiplayer.get_peers().is_empty():
+		_apply_respawn(spawn_pos)
+	else:
+		_apply_respawn.rpc(spawn_pos)
 
 
 @rpc("any_peer", "call_local", "reliable")
 func _apply_respawn(spawn_pos: Vector3) -> void:
 	var s := multiplayer.get_remote_sender_id()
-	# Host (0/1) her oyuncuyu, insan client ise maç başı ısınma ışınlamasında yalnızca kendi düğümünü respawn edebilir
-	if s not in [0, 1] and (is_bot or s != peer_id):
+	# SADECE host (peer 1; veya call_local / yerel host çağrısı s == 0) respawn ve ışınlama yapabilir.
+	# İstemcilerin kendi düğümünü diriltmesi, tam can/mermi, 2.5 sn ölümsüzlük veya ışınlanma yapması engellenir.
+	if s == 0:
+		if not NetworkManager.is_host():
+			return
+	elif s != 1:
 		return
 	is_dead = false
 	_spawn_invuln_left = SPAWN_INVULN_DURATION
@@ -2048,7 +2194,7 @@ func _apply_respawn(spawn_pos: Vector3) -> void:
 		_upper.set_enabled_smooth(true)
 	collision_shape.disabled = false
 	_update_flashlight_visible()
-	body_light.visible = is_local
+	_apply_self_rim_tuning()
 	card_indicator.visible = false
 	if _overhead_cards:
 		_overhead_cards.visible = false

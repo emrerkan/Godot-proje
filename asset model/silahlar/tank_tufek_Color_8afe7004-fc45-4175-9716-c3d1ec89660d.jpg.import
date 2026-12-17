@@ -3,22 +3,23 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://e8fqogda0tt4"
-path="res://.godot/imported/tank_tufek_Color_8afe7004-fc45-4175-9716-c3d1ec89660d.jpg-f3afcd5a969a1152239288b7915e55cd.ctex"
+path.s3tc="res://.godot/imported/tank_tufek_Color_8afe7004-fc45-4175-9716-c3d1ec89660d.jpg-f3afcd5a969a1152239288b7915e55cd.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "ce9dec78162ee7d11431ae730118e5a7"
+"md5": "570c083dbc673612bfcd4b89c5da7ce6"
 }
 
 [deps]
 
 source_file="res://asset model/silahlar/tank_tufek_Color_8afe7004-fc45-4175-9716-c3d1ec89660d.jpg"
-dest_files=["res://.godot/imported/tank_tufek_Color_8afe7004-fc45-4175-9716-c3d1ec89660d.jpg-f3afcd5a969a1152239288b7915e55cd.ctex"]
+dest_files=["res://.godot/imported/tank_tufek_Color_8afe7004-fc45-4175-9716-c3d1ec89660d.jpg-f3afcd5a969a1152239288b7915e55cd.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=1024
-detect_3d/compress_to=1
+detect_3d/compress_to=0

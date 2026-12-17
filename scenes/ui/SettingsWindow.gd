@@ -21,6 +21,7 @@ var _pages: Dictionary = {}
 var _tab_buttons: Dictionary = {}
 var _blur_mat: ShaderMaterial
 var _card: PanelContainer
+var _embed_wrap: MarginContainer
 var _dirty_lbl: Label
 var _res_option: OptionButton
 var _preset_option: OptionButton
@@ -29,6 +30,8 @@ var _modal_tween: Tween = null
 
 
 func _ready() -> void:
+	if theme == null and UITheme.theme != null:
+		theme = UITheme.theme
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if embedded:
 		visible = true
@@ -44,10 +47,12 @@ func open() -> void:
 	_refresh_all()
 	_show_tab("graphics")
 	if embedded:
+		_fit_layout()
 		return
 	if _modal_tween != null and _modal_tween.is_valid():
 		_modal_tween.kill()
 	visible = true
+	_fit_layout()
 	_card.modulate.a = 0.0
 	var tw := create_tween().set_parallel(true)
 	_modal_tween = tw
@@ -84,15 +89,13 @@ func _build() -> void:
 	box.add_theme_constant_override("separation", 17)
 
 	if embedded:
-		var wrap := MarginContainer.new()
-		wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		wrap.add_theme_constant_override("margin_left", 260)
-		wrap.add_theme_constant_override("margin_right", 260)
-		wrap.add_theme_constant_override("margin_top", 26)
-		wrap.add_theme_constant_override("margin_bottom", 30)
-		add_child(wrap)
-		wrap.add_child(box)
+		_embed_wrap = MarginContainer.new()
+		_embed_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_embed_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_embed_wrap.add_theme_constant_override("margin_top", 26)
+		_embed_wrap.add_theme_constant_override("margin_bottom", 30)
+		add_child(_embed_wrap)
+		_embed_wrap.add_child(box)
 	else:
 		var blur := ColorRect.new()
 		blur.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -189,6 +192,22 @@ func _build() -> void:
 	apply.custom_minimum_size = Vector2(250, 67)
 	apply.pressed.connect(_on_apply)
 	foot.add_child(apply)
+	_fit_layout()
+	get_viewport().size_changed.connect(_fit_layout)
+
+
+## Tüm UI ölçeklerinde (%80–%120) ve ekran boyutlarında ayar modalını / yan boşlukları ekrana sığdırır
+func _fit_layout() -> void:
+	var vp := get_viewport_rect().size
+	if _embed_wrap != null:
+		var side := clampi(int((vp.x - 1360.0) * 0.5), 48, 260)
+		_embed_wrap.add_theme_constant_override("margin_left", side)
+		_embed_wrap.add_theme_constant_override("margin_right", side)
+	if _card != null:
+		var target_w := minf(CARD_SIZE.x, maxf(640.0, vp.x - 64.0))
+		var target_h := minf(CARD_SIZE.y, maxf(480.0, vp.y - 64.0))
+		_card.custom_minimum_size = Vector2(target_w, target_h)
+		_card.reset_size()
 
 
 func _page(parent: Control, builder: Callable) -> Control:

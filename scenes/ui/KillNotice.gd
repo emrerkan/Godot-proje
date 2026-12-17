@@ -1,269 +1,717 @@
-## KillNotice.gd — Öldürünce ekranın orta altında beliren bildirim (HUD kurar).
-##        [kafatası]
-##       oyuncu adı          (beyaz, kalın değil)
-## Kullanıcı kuralları: başlık, "+XP" ve silah ikonu YOK — sadece ölüm ikonu + kurban adı.
-## Yeni öldürme gelirse eskisi anında yenisiyle değişir (birikmez). Sadece görsel.
+## KillNotice.gd — Öldürünce ekranın orta altında beliren taktik kill kartı (HUD kurar).
+## Akış:
+##  1. Alt kenardan Tactical Dark "Sis & Cam" pahlı erişim kartı büyüyerek orta-alta çıkar.
+##  2. Öldürülen oyuncunun adı kartın içine el yazısı animasyonuyla (satır satır + kalem ucu + kıvılcım) yazılır.
+##  3. Kart küçülerek ekranın alt orta kısmına iskambil yelpazesi şeklinde yerleşir (hover yok).
 ## Sınıf adı YOK — HUD preload eder.
-##
-## Tasarım ("Sis & Cam" keskin askeri vurgu — duman/koyu leke YOK):
-##  - Kafatasının arkasından iki yana hızla açılıp sönen ince kızıl yatay darbe çizgisi + ince sekizgen şok halkası.
-##  - 10 adet keskin, ince, kısa ömürlü dikey kıvılcım iğnesi (bulanık hale/duman yok).
-##  - Kurban adı koyu konturlu saf beyaz → her haritada tertemiz okunur.
-##  - Juice: 0 → 1.22 (0.16 sn) → 1.0 (0.10 sn), ~0.55 sn bekleme, 0.7 sn yukarı süzülüp sönme (~1.5 sn).
 
 extends Control
 
-const POP_TIME := 0.14
-const POP_SCALE := 1.42
-const SETTLE_TIME := 0.12
-const HOLD_TIME := 1.05
-const FADE_TIME := 0.65
-const FLOAT_RISE := 54.0
-const TOTAL_TIME := POP_TIME + SETTLE_TIME + HOLD_TIME + FADE_TIME
-const FADE_START := POP_TIME + SETTLE_TIME + HOLD_TIME
+# ── Kart Ölçüleri & Renk Paleti (Card.gd / MenuCards3D.gd ile birebir) ──
+const CARD_W := 170.0
+const CARD_H := 244.0
+const CHAMFER := 14.0
+const CHAMFER_TR := 38.0
 
-const BOTTOM_OFFSET := 182.0     # durum çiplerinin üstünde, alt orta görüş alanında belirgin
-const KILL_RED := Color(0.98, 0.20, 0.18)
-const KILL_HOT := Color(1.0, 0.86, 0.78)
-const SKULL_SIZE := 76.0
+const COL_GLASS := Color(0.055, 0.068, 0.085, 0.88)
+const COL_AMBER := Color(1.0, 0.68, 0.25, 0.96)
+const COL_AMBER_GLOW := Color(1.0, 0.68, 0.25, 0.30)
+const COL_AMBER_SOFT := Color(1.0, 0.72, 0.32, 0.72)
+const COL_TEXT_INK := Color(1.0, 0.965, 0.91, 1.0)
+const COL_TEXT_GLOW := Color(1.0, 0.68, 0.25, 0.45)
+const COL_SPARK_HOT := Color(1.0, 0.96, 0.86, 1.0)
 
-const SPARK_COUNT := 16
-const LINE_HALF_WIDTH := 230.0   # kafatası arkasında iki yana hızla açılan keskin darbe çizgisi (px)
-const LINE_DURATION := 0.52
-const RING_DURATION := 0.44
-const FLASH_DURATION := 0.18
-const EDGE_PULSE_DURATION := 0.30
+# ── Animasyon Zamanlamaları & Ölçekler ──
+const HERO_START_Y := 116.0
+const HERO_START_SCALE := 0.37
+const HERO_PEAK_Y := -130.0
+const HERO_PEAK_SCALE := 0.76
+const HERO_HOLD_Y := -118.0
+const HERO_HOLD_SCALE := 0.71
 
-var _stage: Control
-var _panel: PanelContainer
-var _victim: Label
-var _skull: Control
+const RISE_PEAK_TIME := 0.19
+const RISE_SETTLE_TIME := 0.08
+const UNDERLINE_TIME := 0.14
+const READ_HOLD_TIME := 0.20
+const DOCK_MOVE_TIME := 0.30
+
+const DOCK_SCALE := 0.40
+const DOCK_BOTTOM := 18.0
+const MAX_VISIBLE_CARDS := 7
+const EDGE_FLASH_DURATION := 0.22
+
+static var _hand_font: Font = null
+
 var _fx: Control
-var _tween: Tween = null
+var _cards_layer: Control
 
+var _settled_cards: Array[Control] = []
+var _queue: Array[String] = []
+var _is_animating := false
+var _kill_counter := 0
+var _run_gen := 0
+
+var _edge_flash_t := 99.0
 var _sparks: Array[Dictionary] = []
-var _t := 0.0
-var _active := false
-var _center := Vector2.ZERO
-var _half_w := 90.0
+var _pen_active := false
+var _pen_global_pos := Vector2.ZERO
+var _rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rng.randomize()
+	_ensure_hand_font()
 
 	_fx = Control.new()
 	_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx.z_index = 60
 	_fx.draw.connect(_draw_fx)
 	add_child(_fx)
 
-	_stage = Control.new()
-	_stage.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_stage)
+	_cards_layer = Control.new()
+	_cards_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cards_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_cards_layer)
 
-	_panel = PanelContainer.new()
-	_panel.anchor_left = 0.5
-	_panel.anchor_right = 0.5
-	_panel.anchor_top = 1.0
-	_panel.anchor_bottom = 1.0
-	_panel.offset_top = -BOTTOM_OFFSET
-	_panel.offset_bottom = -BOTTOM_OFFSET
-	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_panel.add_theme_stylebox_override("panel", _plain_style())
-	_panel.modulate.a = 0.0
-	_stage.add_child(_panel)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	_panel.add_child(v)
-
-	_skull = Control.new()
-	_skull.custom_minimum_size = Vector2(SKULL_SIZE, SKULL_SIZE)
-	_skull.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_skull.draw.connect(_draw_skull)
-	v.add_child(_skull)
-
-	_victim = UITheme.label("", 28, Color.WHITE, UITheme.font_bold)
-	_victim.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_victim.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_victim.add_theme_constant_override("outline_size", 6)
-	_victim.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.88))
-	v.add_child(_victim)
-
-	for n: Control in [_panel, v, _skull, _victim]:
-		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	resized.connect(_layout_settled_cards_immediate)
 	set_process(false)
 
 
-func show_kill(victim_name: String) -> void:
-	_victim.text = victim_name
-	if _tween and _tween.is_valid():
-		_tween.kill()
-	_panel.modulate.a = 0.0
-	_panel.scale = Vector2.ONE   # düzen hesabı ve kafatası merkezi ölçek=1 iken ölçülsün
-	_stage.position = Vector2.ZERO
-	_active = false
-	_sparks.clear()
-
-	await get_tree().process_frame
-	if not is_instance_valid(_panel):
+static func _ensure_hand_font() -> void:
+	if _hand_font != null:
 		return
-	_panel.pivot_offset = _panel.size * 0.5
-	# Kafatası merkezi kesin hesap (container global_position gecikmesinden etkilenmez):
-	# panel yatay ortalı, alt kenarı size.y - BOTTOM_OFFSET, üst iç boşluk 6 px
-	_center = Vector2(size.x * 0.5, size.y - BOTTOM_OFFSET - _panel.size.y + 6.0 + SKULL_SIZE * 0.5)
-	_half_w = maxf(_panel.size.x * 0.42, 72.0)
-	_panel.scale = Vector2.ONE * 0.001
-	_panel.modulate.a = 1.0
-	_stage.position = Vector2.ZERO
-	_spawn_sparks()
-	_t = 0.0
-	_active = true
+	var sf := SystemFont.new()
+	sf.font_names = PackedStringArray([
+		"Segoe Script",
+		"Ink Free",
+		"Segoe Print",
+		"Gabriola",
+		"Bradley Hand",
+		"Comic Sans MS",
+		"cursive",
+	])
+	sf.font_weight = 700
+	sf.hinting = TextServer.HINTING_NORMAL
+	if UITheme.font_regular != null:
+		sf.fallbacks = [UITheme.font_regular]
+	_hand_font = sf
+
+
+## Yeni kill bildirimi kuyruğa alınır ve sırayla oynatılır.
+func show_kill(victim_name: String) -> void:
+	var clean := victim_name.strip_edges()
+	if clean.is_empty():
+		clean = "HEDEF"
+	_queue.append(clean)
+	_process_queue()
+
+
+## Maç/raunt başında biriken kill kartlarını temizler.
+func clear_cards() -> void:
+	_run_gen += 1
+	_queue.clear()
+	_is_animating = false
+	_kill_counter = 0
+	_sparks.clear()
+	_edge_flash_t = 99.0
+	_pen_active = false
+	for c: Control in _cards_layer.get_children():
+		c.queue_free()
+	_settled_cards.clear()
+	_fx.queue_redraw()
+	set_process(false)
+
+
+func _process_queue() -> void:
+	if _is_animating or _queue.is_empty():
+		return
+	var next_name: String = _queue.pop_front()
+	_animate_kill_card(next_name, _run_gen)
+
+
+func _animate_kill_card(victim_name: String, gen: int) -> void:
+	_is_animating = true
+	_kill_counter += 1
+
+	_edge_flash_t = 0.0
 	set_process(true)
 	_fx.queue_redraw()
 
-	_tween = create_tween()
-	_tween.tween_property(_panel, "scale", Vector2.ONE * POP_SCALE, POP_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(_panel, "scale", Vector2.ONE, SETTLE_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-	_tween.tween_interval(HOLD_TIME)
-	_tween.tween_property(_stage, "position:y", -FLOAT_RISE, FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	_tween.parallel().tween_property(_panel, "modulate:a", 0.0, FADE_TIME)
+	var card := _KillCard.new()
+	card.setup(victim_name, _kill_counter, _hand_font)
+	card.z_index = 50
+	_cards_layer.add_child(card)
 
+	var fast := 0.68 if not _queue.is_empty() else 1.0
+	var base_x := size.x * 0.5 - CARD_W * 0.5
+	var base_y := size.y - CARD_H
 
-func _process(delta: float) -> void:
-	if not _active:
-		set_process(false)
+	# Başlangıç: alt kenarın altında küçük ve hafif eğik
+	card.position = Vector2(base_x, base_y + HERO_START_Y)
+	card.scale = Vector2.ONE * HERO_START_SCALE
+	card.rotation = deg_to_rad(-5.0)
+	card.modulate.a = 0.0
+
+	# AŞAMA 1: Alt taraftan büyüyerek ekranın orta-altına çıkış + cam parlama geçişi
+	var rise_tw := create_tween()
+	rise_tw.set_parallel(true)
+	rise_tw.tween_property(card, "position", Vector2(base_x, base_y + HERO_PEAK_Y), RISE_PEAK_TIME * fast)\
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	rise_tw.tween_property(card, "scale", Vector2.ONE * HERO_PEAK_SCALE, RISE_PEAK_TIME * fast)\
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	rise_tw.tween_property(card, "rotation", deg_to_rad(1.2), RISE_PEAK_TIME * fast)\
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	rise_tw.tween_property(card, "modulate:a", 1.0, RISE_PEAK_TIME * 0.75 * fast)
+	rise_tw.tween_method(card.set_glint, 0.0, 1.0, 0.52 * fast).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await rise_tw.finished
+	if gen != _run_gen or not is_instance_valid(card):
 		return
-	_t += delta
-	if _t >= TOTAL_TIME:
-		_active = false
-		_sparks.clear()
-		set_process(false)
-	if _t <= FLASH_DURATION + 0.04:
-		_skull.queue_redraw()
+
+	var settle_hero_tw := create_tween()
+	settle_hero_tw.set_parallel(true)
+	settle_hero_tw.tween_property(card, "position", Vector2(base_x, base_y + HERO_HOLD_Y), RISE_SETTLE_TIME * fast)\
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	settle_hero_tw.tween_property(card, "scale", Vector2.ONE * HERO_HOLD_SCALE, RISE_SETTLE_TIME * fast)\
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	settle_hero_tw.tween_property(card, "rotation", 0.0, RISE_SETTLE_TIME * fast)\
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await settle_hero_tw.finished
+	if gen != _run_gen or not is_instance_valid(card):
+		return
+
+	# AŞAMA 2: Satır satır el yazısı animasyonu + kalem ucu + kıvılcımlar
+	var total_write := clampf(float(victim_name.length()) * 0.040, 0.30, 0.58) * fast
+	await _animate_handwriting(card, total_write, gen)
+	if gen != _run_gen or not is_instance_valid(card):
+		return
+
+	# Altına el yazısı çekiş çizgisi
+	var line_tw := create_tween()
+	line_tw.tween_method(card.set_underline, 0.0, 1.0, UNDERLINE_TIME * fast)\
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await line_tw.finished
+	if gen != _run_gen or not is_instance_valid(card):
+		return
+
+	# Kısa okunma beklemesi
+	await get_tree().create_timer(READ_HOLD_TIME * fast).timeout
+	if gen != _run_gen or not is_instance_valid(card):
+		return
+
+	# AŞAMA 3: Küçülerek ekranın alt orta kısmına iskambil yelpazesi şeklinde yerleşme
+	_settled_cards.append(card)
+	_trim_overflow_cards()
+
+	var total := _settled_cards.size()
+	var target_idx := total - 1
+	var target_tf := _compute_dock_transform(target_idx, total)
+
+	# Mevcut kartlar yeni kart için yumuşakça yer açsın
+	_layout_settled_cards_animated(card, DOCK_MOVE_TIME * fast)
+
+	card.z_index = 10 + target_idx
+	var dock_tw := create_tween()
+	dock_tw.set_parallel(true)
+	dock_tw.tween_property(card, "position", target_tf["pos"], DOCK_MOVE_TIME * fast)\
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	dock_tw.tween_property(card, "scale", Vector2.ONE * float(target_tf["scale"]), DOCK_MOVE_TIME * fast)\
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	dock_tw.tween_property(card, "rotation", float(target_tf["rot"]), DOCK_MOVE_TIME * fast)\
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await dock_tw.finished
+	if gen != _run_gen:
+		return
+
+	_is_animating = false
+	_process_queue()
+
+
+func _animate_handwriting(card: _KillCard, total_dur: float, gen: int) -> void:
+	var line_count := card.get_line_count()
+	if line_count <= 0:
+		return
+	var total_chars := maxi(1, card.get_total_chars())
+	_pen_active = true
+	set_process(true)
+
+	for i in line_count:
+		var chars := card.get_line_chars(i)
+		var line_dur := maxf(0.11, total_dur * (float(chars) / float(total_chars)))
+		var elapsed := 0.0
+		var spark_acc := 0.0
+		while elapsed < line_dur:
+			if gen != _run_gen or not is_instance_valid(card):
+				_pen_active = false
+				return
+			var dt := get_process_delta_time()
+			elapsed += dt
+			var p := clampf(elapsed / line_dur, 0.0, 1.0)
+			var eased := 2.0 * p * p if p < 0.5 else 1.0 - pow(-2.0 * p + 2.0, 2.0) * 0.5
+			_pen_global_pos = card.update_line_progress(i, eased, elapsed)
+			_fx.queue_redraw()
+
+			spark_acc += dt
+			if spark_acc >= 0.045 and p > 0.05 and p < 0.96:
+				spark_acc = 0.0
+				_spawn_spark(_pen_global_pos)
+
+			await get_tree().process_frame
+		if gen != _run_gen or not is_instance_valid(card):
+			_pen_active = false
+			return
+		card.finish_line(i)
+
+	_pen_active = false
 	_fx.queue_redraw()
 
 
-func _spawn_sparks() -> void:
-	_sparks.clear()
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	for i in SPARK_COUNT:
-		var ang := rng.randf_range(-PI * 0.92, -PI * 0.08) if i < 10 else rng.randf_range(-PI, PI)
-		var speed := rng.randf_range(85.0, 210.0)
-		_sparks.append({
-			"x": _center.x + rng.randf_range(-_half_w * 0.72, _half_w * 0.72),
-			"y": _center.y + rng.randf_range(-14.0, 20.0),
-			"vx": cos(ang) * speed * 0.55,
-			"vy": -absf(sin(ang)) * speed - 28.0,
-			"len": rng.randf_range(12.0, 26.0),
-			"delay": rng.randf_range(0.0, 0.08),
-			"life": rng.randf_range(0.36, 0.72),
-			"hot": i % 2 == 0,
-		})
+func _trim_overflow_cards() -> void:
+	while _settled_cards.size() > MAX_VISIBLE_CARDS:
+		var oldest: Control = _settled_cards.pop_front()
+		if is_instance_valid(oldest):
+			var tw := create_tween()
+			tw.set_parallel(true)
+			tw.tween_property(oldest, "modulate:a", 0.0, 0.28)
+			tw.tween_property(oldest, "position:y", oldest.position.y + 34.0, 0.28)\
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.chain().tween_callback(oldest.queue_free)
+
+
+func _compute_dock_transform(index: int, total: int) -> Dictionary:
+	var center_idx := float(total - 1) * 0.5
+	var offset := float(index) - center_idx
+	var spread_x := minf(45.0, 240.0 / maxf(float(total), 1.0))
+	var x := size.x * 0.5 - CARD_W * 0.5 + offset * spread_x
+	var arc_y := absf(offset) * absf(offset) * 3.1
+	var y := size.y - CARD_H - (DOCK_BOTTOM - arc_y)
+	var rot := deg_to_rad(offset * 6.5)
+	return {"pos": Vector2(x, y), "scale": DOCK_SCALE, "rot": rot}
+
+
+func _layout_settled_cards_animated(skip_card: Control, dur: float) -> void:
+	var total := _settled_cards.size()
+	for i in total:
+		var c: Control = _settled_cards[i]
+		if not is_instance_valid(c) or c == skip_card:
+			continue
+		var tf := _compute_dock_transform(i, total)
+		c.z_index = 10 + i
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(c, "position", tf["pos"], dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(c, "scale", Vector2.ONE * float(tf["scale"]), dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(c, "rotation", float(tf["rot"]), dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _layout_settled_cards_immediate() -> void:
+	var total := _settled_cards.size()
+	for i in total:
+		var c: Control = _settled_cards[i]
+		if not is_instance_valid(c):
+			continue
+		var tf := _compute_dock_transform(i, total)
+		c.z_index = 10 + i
+		c.position = tf["pos"]
+		c.scale = Vector2.ONE * float(tf["scale"])
+		c.rotation = float(tf["rot"])
+
+
+func _spawn_spark(pos: Vector2) -> void:
+	_sparks.append({
+		"pos": pos,
+		"vel": Vector2(_rng.randf_range(-52.0, 52.0), _rng.randf_range(-95.0, -32.0)),
+		"t": 0.0,
+		"life": _rng.randf_range(0.22, 0.44),
+		"radius": _rng.randf_range(1.6, 3.0),
+		"hot": _rng.randf() > 0.4,
+	})
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	var alive := false
+	if _edge_flash_t < EDGE_FLASH_DURATION:
+		_edge_flash_t += delta
+		alive = true
+
+	var i := _sparks.size() - 1
+	while i >= 0:
+		var sp: Dictionary = _sparks[i]
+		sp["t"] = float(sp["t"]) + delta
+		if float(sp["t"]) >= float(sp["life"]):
+			_sparks.remove_at(i)
+		else:
+			var vel: Vector2 = sp["vel"]
+			sp["pos"] = Vector2(sp["pos"]) + vel * delta
+			sp["vel"] = vel * (1.0 - minf(1.0, delta * 3.8))
+			alive = true
+		i -= 1
+
+	_fx.queue_redraw()
+	if not alive and not _pen_active:
+		set_process(false)
 
 
 func _draw_fx() -> void:
-	if not _active:
-		return
-	var stage_dy := _stage.position.y
-	var c := _center + Vector2(0.0, stage_dy)
-
-	# 0. Alt ekran kenarında kısa kızıl çevresel darbe parıltısı (göz nişangahtayken bile vuruşu hissettirir)
-	if _t < EDGE_PULSE_DURATION:
-		var eu := _t / EDGE_PULSE_DURATION
-		var ea := (1.0 - eu) * (1.0 - eu) * 0.24
-		var band_h := 96.0
+	# 1. Alt ekran kenarında kısa kehribar parıltısı
+	if _edge_flash_t < EDGE_FLASH_DURATION:
+		var u := _edge_flash_t / EDGE_FLASH_DURATION
+		var a := (1.0 - u) * (1.0 - u) * 0.22
+		var band_h := 110.0
 		var y0 := size.y - band_h
-		var pts := PackedVector2Array([Vector2(0, y0), Vector2(size.x, y0), Vector2(size.x, size.y), Vector2(0, size.y)])
-		var c0 := Color(KILL_RED, 0.0)
-		var c1 := Color(KILL_RED, ea)
+		var pts := PackedVector2Array([
+			Vector2(0.0, y0), Vector2(size.x, y0),
+			Vector2(size.x, size.y), Vector2(0.0, size.y),
+		])
+		var c0 := Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.0)
+		var c1 := Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, a)
 		_fx.draw_polygon(pts, PackedColorArray([c0, c0, c1, c1]))
 
-	# 1. Keskin yatay kızıl + sıcak beyaz darbe çizgisi (merkezden iki yana hızla açılır)
-	if _t < LINE_DURATION:
-		var u := _t / LINE_DURATION
-		var ease_u := 1.0 - pow(1.0 - u, 3.0)
-		var half := LINE_HALF_WIDTH * ease_u
-		var a := (1.0 - smoothstep(0.28, 1.0, u))
-		var left := c - Vector2(half, 0.0)
-		var right := c + Vector2(half, 0.0)
-		_fx.draw_line(left, right, Color(KILL_RED, a * 0.35), 9.0, true)
-		_fx.draw_line(left, right, Color(KILL_RED, a * 0.85), 3.6, true)
-		_fx.draw_line(c - Vector2(half * 0.62, 0.0), c + Vector2(half * 0.62, 0.0), Color(KILL_HOT, a * 0.95), 2.0, true)
-
-	# 2. Çift sekizgen şok halkası (birincil yoğun + ikincil hızlı dış halka)
-	if _t < RING_DURATION:
-		var ru := _t / RING_DURATION
-		var re := 1.0 - (1.0 - ru) * (1.0 - ru)
-		var rad1 := lerpf(SKULL_SIZE * 0.32, SKULL_SIZE * 1.28, re)
-		var ra1 := (1.0 - ru) * 0.92
-		_draw_oct_ring(c, rad1, Color(KILL_RED, ra1), 3.2)
-		var rad2 := lerpf(SKULL_SIZE * 0.45, SKULL_SIZE * 1.72, pow(re, 0.85))
-		var ra2 := (1.0 - ru) * 0.55
-		_draw_oct_ring(c, rad2, Color(KILL_HOT, ra2), 1.8)
-
-	# 3. İnce keskin kıvılcım iğneleri
-	var global_k := 1.0 - smoothstep(FADE_START, TOTAL_TIME, _t)
+	# 2. Kalem ucundan sıçrayan sıcak kıvılcımlar
 	for sp: Dictionary in _sparks:
-		var lt: float = _t - float(sp["delay"])
-		if lt <= 0.0:
-			continue
-		var life: float = sp["life"]
-		if lt >= life:
-			continue
-		var u := lt / life
-		var drag := 1.0 - 0.5 * u
-		var pos := Vector2(float(sp["x"]) + float(sp["vx"]) * lt * drag,
-			float(sp["y"]) + float(sp["vy"]) * lt * drag + stage_dy)
-		var a := (1.0 - u) * global_k * 0.95
-		var seg := float(sp["len"]) * (1.0 - 0.5 * u)
-		var col: Color = KILL_HOT if bool(sp["hot"]) else KILL_RED
-		_fx.draw_line(pos, pos + Vector2(0.0, seg), Color(col, a), 2.2, true)
+		var u := float(sp["t"]) / float(sp["life"])
+		var a := (1.0 - u) * 0.95
+		var r := float(sp["radius"]) * (1.0 - u * 0.65)
+		var pos: Vector2 = sp["pos"]
+		var col: Color = COL_SPARK_HOT if bool(sp["hot"]) else COL_AMBER
+		_fx.draw_circle(pos, r * 2.1, Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, a * 0.28))
+		_fx.draw_circle(pos, r, Color(col.r, col.g, col.b, a))
 
 
-func _draw_oct_ring(c: Vector2, rad: float, col: Color, width: float) -> void:
-	var oct := PackedVector2Array()
-	for k in 9:
-		var a := PI * 0.125 + float(k % 8) * (TAU / 8.0)
-		oct.append(c + Vector2(cos(a), sin(a)) * rad)
-	_fx.draw_polyline(oct, col, width, true)
+	# 3. Yazım sırasında parlayan kalem ucu (kartın ve metnin üstünde)
+	if _pen_active:
+		_fx.draw_circle(_pen_global_pos, 9.0, Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.28))
+		_fx.draw_circle(_pen_global_pos, 4.4, COL_AMBER)
+		_fx.draw_circle(_pen_global_pos, 2.3, Color.WHITE)
 
 
-func _plain_style() -> StyleBoxEmpty:
-	var sb := StyleBoxEmpty.new()
-	sb.content_margin_left = 48
-	sb.content_margin_right = 48
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
-	return sb
+# ═════════════════════════════════════════════════════════════════════════════
+#  İç Sınıf: Tekil Tactical Dark Kill Kartı
+	# 3. Yazım sırasında parlayan kalem ucu (kartın ve metnin üstünde)
+	if _pen_active:
+		_fx.draw_circle(_pen_global_pos, 9.0, Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.28))
+		_fx.draw_circle(_pen_global_pos, 4.4, COL_AMBER)
+		_fx.draw_circle(_pen_global_pos, 2.3, Color.WHITE)
 
 
-## Kafatası (koyu arka kontur + canlı kızıl gövde + ilk 0.18 sn sıcak beyaz darbe parıltısı)
-func _draw_skull() -> void:
-	var s := _skull.size.x / 24.0
-	var w := maxf(2.0, 2.2 * s)
-	var flash := clampf(1.0 - _t / FLASH_DURATION, 0.0, 1.0) if _active else 0.0
-	var col := KILL_RED.lerp(Color.WHITE, flash * 0.72)
-	var head := PackedVector2Array([Vector2(8, 2), Vector2(16, 2), Vector2(21, 7), Vector2(21, 13), Vector2(17, 16),
-		Vector2(17, 20), Vector2(7, 20), Vector2(7, 16), Vector2(3, 13), Vector2(3, 7)])
-	for i in head.size():
-		head[i] *= s
-	var outline := head.duplicate()
-	outline.append(outline[0])
-	# Koyu dış çerçeve → aydınlık ve karanlık her zeminde anında seçilir
-	_skull.draw_polyline(outline, Color(0.0, 0.0, 0.0, 0.85), w + 4.5, true)
-	_skull.draw_colored_polygon(head, Color(col, 0.42))
-	_skull.draw_polyline(outline, col, w, true)
-	# Göz çukurları
-	_skull.draw_rect(Rect2(Vector2(6.5, 8) * s, Vector2(4, 4) * s), col)
-	_skull.draw_rect(Rect2(Vector2(13.5, 8) * s, Vector2(4, 4) * s), col)
-	# Burun
-	_skull.draw_colored_polygon(PackedVector2Array([Vector2(12, 12.5) * s, Vector2(13.3, 14.8) * s, Vector2(10.7, 14.8) * s]), col)
-	# Dişler
-	for x: float in [10.0, 12.0, 14.0]:
-		_skull.draw_line(Vector2(x, 17) * s, Vector2(x, 20) * s, col, maxf(1.2, 1.7 * s))
+# ═════════════════════════════════════════════════════════════════════════════
+class _KillCard extends Control:
+	var _kill_no := 1
+	var _time_str := ""
+	var _lines: Array[String] = []
+	var _line_clips: Array[Control] = []
+	var _line_labels: Array[Label] = []
+	var _line_full_widths: Array[float] = []
+	var _text_root: Control
+
+	var _glint_t := -1.0
+	var _underline_t := 0.0
+
+	var _outer_poly: PackedVector2Array
+	var _outer_loop: PackedVector2Array
+	var _inner_loop: PackedVector2Array
+	var _shadow_poly: PackedVector2Array
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(CARD_W, CARD_H)
+		size = Vector2(CARD_W, CARD_H)
+		pivot_offset = Vector2(CARD_W * 0.5, CARD_H) # alt-orta pivot
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_build_polys()
+
+	func _build_polys() -> void:
+		var w := CARD_W
+		var h := CARD_H
+		var c := CHAMFER
+		var tr_c := CHAMFER_TR
+		_outer_poly = PackedVector2Array([
+			Vector2(c, 2.0),
+			Vector2(w - tr_c, 2.0),
+			Vector2(w - 2.0, tr_c),
+			Vector2(w - 2.0, h - c),
+			Vector2(w - c, h - 2.0),
+			Vector2(c, h - 2.0),
+			Vector2(2.0, h - c),
+			Vector2(2.0, c),
+		])
+		_outer_loop = _outer_poly.duplicate()
+		_outer_loop.append(_outer_poly[0])
+
+		_inner_loop = PackedVector2Array([
+			Vector2(c + 3.0, 6.0),
+			Vector2(w - tr_c - 2.0, 6.0),
+			Vector2(w - 6.0, tr_c + 2.0),
+			Vector2(w - 6.0, h - c - 2.0),
+			Vector2(w - c - 2.0, h - 6.0),
+			Vector2(c + 2.0, h - 6.0),
+			Vector2(6.0, h - c - 2.0),
+			Vector2(6.0, c + 2.0),
+		])
+		_inner_loop.append(_inner_loop[0])
+
+		_shadow_poly = PackedVector2Array()
+		for p: Vector2 in _outer_poly:
+			_shadow_poly.append(p + Vector2(0.0, 7.0))
+
+	func setup(victim_name: String, kill_no: int, hand_font: Font) -> void:
+		_kill_no = kill_no
+		var dt := Time.get_time_dict_from_system()
+		_time_str = "%02d:%02d" % [int(dt.get("minute", 0)), int(dt.get("second", 0))]
+		_lines = _split_name_to_lines(victim_name, 8)
+
+		# Satır sayısına göre başlangıç font boyutu + gerçek piksel genişliğine göre taşma önleyici ölçekleme
+		var font_size := 27
+		if _lines.size() >= 3:
+			font_size = 20
+		elif _lines.size() == 2:
+			font_size = 23
+
+		var max_line_w := 124.0
+		var widest := 0.0
+		for line: String in _lines:
+			var sz := hand_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+			widest = maxf(widest, sz.x)
+		if widest > max_line_w and widest > 0.0:
+			font_size = maxi(12, int(floorf(float(font_size) * (max_line_w / widest))))
+
+		# Hafif eğik el yazısı kapsayıcısı (kartın orta alanında)
+		_text_root = Control.new()
+		_text_root.position = Vector2(0.0, 56.0)
+		_text_root.size = Vector2(CARD_W, 118.0)
+		_text_root.pivot_offset = _text_root.size * 0.5
+		_text_root.rotation = deg_to_rad(-4.0)
+		_text_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_text_root)
+
+		var line_h := float(font_size) * 1.24
+		var total_h := line_h * float(_lines.size())
+		var start_y := (_text_root.size.y - total_h) * 0.5
+
+		for idx in _lines.size():
+			var txt: String = _lines[idx]
+			var measured := hand_font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+			var pad_x := 10.0
+			var pad_y := 8.0
+			var full_w := measured.x + pad_x * 2.0
+			var full_h := line_h + pad_y * 2.0
+
+			var clip := Control.new()
+			clip.clip_contents = true
+			clip.position = Vector2((CARD_W - full_w) * 0.5, start_y + float(idx) * line_h - pad_y)
+			clip.size = Vector2(0.0, full_h) # yazıldıkça genişler
+			clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_text_root.add_child(clip)
+
+			var lbl := Label.new()
+			lbl.text = txt
+			lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			lbl.add_theme_font_override("font", hand_font)
+			lbl.add_theme_font_size_override("font_size", font_size)
+			lbl.add_theme_color_override("font_color", COL_TEXT_INK)
+			lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+			lbl.add_theme_constant_override("outline_size", 4)
+			lbl.add_theme_color_override("font_shadow_color", COL_TEXT_GLOW)
+			lbl.add_theme_constant_override("shadow_offset_x", 0)
+			lbl.add_theme_constant_override("shadow_offset_y", 0)
+			lbl.add_theme_constant_override("shadow_outline_size", 6)
+			lbl.position = Vector2(pad_x, pad_y)
+			lbl.size = Vector2(measured.x + 12.0, line_h + 6.0)
+			lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			clip.add_child(lbl)
+
+			_line_clips.append(clip)
+			_line_labels.append(lbl)
+			_line_full_widths.append(full_w)
+
+	func get_line_count() -> int:
+		return _lines.size()
+
+	func get_total_chars() -> int:
+		var total := 0
+		for l: String in _lines:
+			total += l.length()
+		return total
+
+	func get_line_chars(idx: int) -> int:
+		return _lines[idx].length() if idx >= 0 and idx < _lines.size() else 0
+
+	func set_glint(t: float) -> void:
+		_glint_t = t
+		queue_redraw()
+
+	func set_underline(t: float) -> void:
+		_underline_t = clampf(t, 0.0, 1.0)
+		queue_redraw()
+
+	## Aktif satırı soldan sağa açar ve kalem ucunun ekran (global) konumunu döndürür.
+	func update_line_progress(idx: int, eased: float, elapsed: float) -> Vector2:
+		if idx < 0 or idx >= _line_clips.size():
+			return global_position + size * 0.5
+		var clip: Control = _line_clips[idx]
+		var full_w: float = _line_full_widths[idx]
+		var cur_w := full_w * eased
+		clip.size.x = cur_w
+
+		var wobble_y := sin(elapsed * 28.0) * (clip.size.y * 0.12)
+		var pt_in_text_root := Vector2(clip.position.x + maxf(8.0, cur_w - 6.0), clip.position.y + clip.size.y * 0.52 + wobble_y)
+		# _text_root'un hafif -4 derece dönüşünü kart-yerel koordinata çevir
+		var rel := pt_in_text_root - _text_root.pivot_offset
+		var pen_local := _text_root.position + _text_root.pivot_offset + rel.rotated(_text_root.rotation)
+		return get_global_transform() * pen_local
+
+	## Satır bitince clip_contents kapatılır → eğik harf uçlarında sıfır kesilme!
+	func finish_line(idx: int) -> void:
+		if idx < 0 or idx >= _line_clips.size():
+			return
+		var clip: Control = _line_clips[idx]
+		clip.size.x = _line_full_widths[idx]
+		clip.clip_contents = false
+
+	func _draw() -> void:
+		# 1. Yumuşak gölge + füme cam gövde
+		draw_colored_polygon(_shadow_poly, Color(0.0, 0.0, 0.0, 0.45))
+		draw_colored_polygon(_outer_poly, COL_GLASS)
+
+		# 2. Sabit diyagonal cam yansıması (Card.gd shader hissi)
+		var diag := PackedVector2Array([
+			Vector2(18.0, 52.0), Vector2(124.0, 12.0),
+			Vector2(154.0, 46.0), Vector2(18.0, 118.0),
+		])
+		draw_colored_polygon(diag, Color(1.0, 1.0, 1.0, 0.045))
+
+		# 3. Çıkış anı cam parlama süpürmesi
+		if _glint_t >= 0.0 and _glint_t < 1.0:
+			var gx := lerpf(-40.0, CARD_W + 40.0, _glint_t)
+			var ga := sin(_glint_t * PI) * 0.18
+			var g_poly := PackedVector2Array([
+				Vector2(clampf(gx - 18.0, 8.0, CARD_W - 8.0), 14.0),
+				Vector2(clampf(gx + 14.0, 8.0, CARD_W - 8.0), 14.0),
+				Vector2(clampf(gx - 12.0, 8.0, CARD_W - 8.0), CARD_H - 14.0),
+				Vector2(clampf(gx - 42.0, 8.0, CARD_W - 8.0), CARD_H - 14.0),
+			])
+			draw_colored_polygon(g_poly, Color(1.0, 0.88, 0.68, ga))
+
+		# 4. İç kehribar parıltı + ana dış kehribar çerçeve
+		draw_polyline(_inner_loop, COL_AMBER_GLOW, 1.1, true)
+		draw_polyline(_outer_loop, Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.24), 5.4, true)
+		draw_polyline(_outer_loop, COL_AMBER, 2.3, true)
+
+		# 5. Üst-sol imzalı yatay erişim şeridi (MenuCards3D & Card.gd)
+		draw_rect(Rect2(19.0, 17.0, 46.0, 6.5), Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.22))
+		draw_rect(Rect2(20.0, 18.0, 44.0, 4.5), COL_AMBER)
+
+		# 6. Üst meta: K-01 kodu + mini kafatası ikonu
+		var mono_f: Font = UITheme.font_mono if UITheme.font_mono != null else UITheme.font_regular
+		if mono_f != null:
+			draw_string(mono_f, Vector2(16.0, 44.0), "K-%02d" % _kill_no, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, COL_AMBER_SOFT)
+		_draw_mini_skull(Vector2(CARD_W - 24.0, 40.0), 7.5)
+
+		# 7. El yazısı alt çekiş çizgisi (organik hafif kavisli)
+		if _underline_t > 0.0:
+			var steps := 18
+			var max_k := maxi(1, int(ceilf(float(steps) * _underline_t)))
+			var pts := PackedVector2Array()
+			for k in range(max_k + 1):
+				var t := minf(_underline_t, float(k) / float(steps))
+				var ux := lerpf(24.0, CARD_W - 24.0, t)
+				var uy := 178.0 - sin(t * PI) * 5.0 - t * 4.0
+				pts.append(Vector2(ux, uy))
+			if pts.size() >= 2:
+				draw_polyline(pts, Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.32), 5.0, true)
+				draw_polyline(pts, COL_AMBER, 2.1, true)
+
+		# 8. Alt meta: ayırıcı çizgi + ELENDİ + saat
+		draw_line(Vector2(14.0, CARD_H - 30.0), Vector2(CARD_W - 14.0, CARD_H - 30.0), Color(1.0, 1.0, 1.0, 0.12), 1.0, true)
+		if mono_f != null:
+			draw_string(mono_f, Vector2(15.0, CARD_H - 14.0), "ELENDİ", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 1.0, 1.0, 0.54))
+			draw_string(mono_f, Vector2(CARD_W - 15.0 - 34.0, CARD_H - 14.0), _time_str, HORIZONTAL_ALIGNMENT_RIGHT, 34.0, 9, COL_AMBER_SOFT)
+
+	func _draw_mini_skull(center: Vector2, r: float) -> void:
+		var s := r / 10.0
+		var head := PackedVector2Array([
+			Vector2(-4, -9), Vector2(4, -9), Vector2(8, -4), Vector2(8, 2),
+			Vector2(5, 5), Vector2(5, 9), Vector2(-5, 9), Vector2(-5, 5),
+			Vector2(-8, 2), Vector2(-8, -4),
+		])
+		for i in head.size():
+			head[i] = center + head[i] * s
+		var loop := head.duplicate()
+		loop.append(head[0])
+		draw_polyline(loop, COL_AMBER, 1.4, true)
+		draw_circle(center + Vector2(-3.0, -1.5) * s, 1.6 * s, COL_AMBER)
+		draw_circle(center + Vector2(3.0, -1.5) * s, 1.6 * s, COL_AMBER)
+		for tx: float in [-2.0, 0.0, 2.0]:
+			draw_line(center + Vector2(tx, 6.0) * s, center + Vector2(tx, 9.0) * s, COL_AMBER, 1.1, true)
+
+	## Uzun isimleri kart içine sığacak şekilde akıllı 1-3 satıra böler.
+	static func _split_name_to_lines(raw_name: String, max_per_line: int) -> Array[String]:
+		var clean := raw_name.strip_edges()
+		if clean.length() <= max_per_line:
+			return [clean]
+
+		# 1. Boşluk varsa kelimelerden böl
+		if clean.contains(" "):
+			var words := clean.split(" ", false)
+			var lines: Array[String] = []
+			var cur := ""
+			for w: String in words:
+				if cur.is_empty():
+					cur = w
+				elif cur.length() + 1 + w.length() <= max_per_line + 1:
+					cur += " " + w
+				else:
+					lines.append(cur)
+					cur = w
+			if not cur.is_empty():
+				lines.append(cur)
+			var flat: Array[String] = []
+			for l: String in lines:
+				if l.length() > max_per_line + 2:
+					flat.append_array(_chunk_word(l, max_per_line))
+				else:
+					flat.append(l)
+			return flat.slice(0, 3)
+
+		# 2. Alt çizgi / tire varsa ortaya en yakın yerden 2 satıra böl
+		if clean.length() <= max_per_line * 2 + 2:
+			var mid := float(clean.length()) * 0.5
+			var best_idx := -1
+			var best_dist := 999.0
+			for i in range(1, clean.length() - 1):
+				var ch := clean.substr(i, 1)
+				if ch == "_" or ch == "-":
+					var d := absf(float(i) - mid)
+					if d < best_dist:
+						best_dist = d
+						best_idx = i
+			if best_idx != -1:
+				var p1 := clean.substr(0, best_idx + 1)
+				var p2 := clean.substr(best_idx + 1)
+				if p1.length() <= max_per_line + 2 and p2.length() <= max_per_line + 2:
+					return [p1, p2]
+
+			# 3. CamelCase (KızılŞahin, ÇelikYumruk) büyük harf geçişinden böl
+			var uppers := "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"
+			for i in range(2, clean.length() - 1):
+				var ch := clean.substr(i, 1)
+				var prev := clean.substr(i - 1, 1)
+				if uppers.contains(ch) and not uppers.contains(prev):
+					var p1 := clean.substr(0, i)
+					var p2 := clean.substr(i)
+					if p1.length() <= max_per_line + 2 and p2.length() <= max_per_line + 2:
+						return [p1, p2]
+
+		return _chunk_word(clean, max_per_line).slice(0, 3)
+
+	static func _chunk_word(s: String, max_len: int) -> Array[String]:
+		var count := ceili(float(s.length()) / float(max_len))
+		var chunk_sz := ceili(float(s.length()) / float(count))
+		var out: Array[String] = []
+		var i := 0
+		while i < s.length():
+			out.append(s.substr(i, chunk_sz))
+			i += chunk_sz
+		return out

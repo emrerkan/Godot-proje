@@ -49,6 +49,7 @@ var _menu_bg_setting := true
 var _profile_level_lbl: Label
 var _profile_xp_lbl: Label
 var _profile_page: Node
+var _profile_wrap: MarginContainer
 var _nav_profile_badge: PanelContainer = null
 var _quest_shortcut_wrap: MarginContainer = null
 var _quest_shortcut_btn: Button = null
@@ -119,10 +120,10 @@ var _filter_clear_btn: Button
 var _filter_empty: Control              # filtre sonrası oda kalmadı
 
 # Oda kur
+const MAP_PREVIEW_BANNER := preload("res://scenes/ui/MapPreviewBanner.gd")
 var _room_name_input: LineEdit
 var _password_input: LineEdit
-var _map_option: OptionButton
-var _map_limit_lbl: Label           # "EN FAZLA 3v3v3v3" (haritanın sınırı)
+var _map_banner                      # MapPreviewBanner (sinematik harita önizleme)
 var _size_buttons: Array[Button] = []   # 2v2v2v2 … 5v5v5v5 (ButtonGroup)
 var _weapon_buttons: Array[Button] = []   # NORMAL / SADECE BIÇAK (ButtonGroup)
 var _weapon_mode := "normal"
@@ -324,17 +325,17 @@ func _build_ui() -> void:
 	prof_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	prof_scroll.follow_focus = true
 	prof_sec.add_child(prof_scroll)
-	var prof_wrap := MarginContainer.new()
-	prof_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	prof_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prof_wrap.add_theme_constant_override("margin_left", 120)
-	prof_wrap.add_theme_constant_override("margin_right", 120)
-	prof_wrap.add_theme_constant_override("margin_top", 22)
-	prof_wrap.add_theme_constant_override("margin_bottom", 26)
-	prof_scroll.add_child(prof_wrap)
+	_profile_wrap = MarginContainer.new()
+	_profile_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_profile_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_profile_wrap.add_theme_constant_override("margin_top", 22)
+	_profile_wrap.add_theme_constant_override("margin_bottom", 26)
+	prof_scroll.add_child(_profile_wrap)
 	_profile_page = UPGRADE_PAGE.new()
 	_profile_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	prof_wrap.add_child(_profile_page)
+	_profile_wrap.add_child(_profile_page)
+	_fit_profile_wrap()
+	get_viewport().size_changed.connect(_fit_profile_wrap)
 	_sections["profile"] = prof_sec
 
 	# 3) AYARLAR bölümü: modal değil, doğrudan ana ekran üzerinde gömülü SettingsWindow
@@ -677,6 +678,9 @@ func _sync_nav_strip(instant: bool = false) -> void:
 
 
 func _on_settings_applied() -> void:
+	# UI ölçeği değişmiş olabilir → profil kenar boşluğu ve açık modal boyutunu yenile
+	_fit_profile_wrap.call_deferred()
+	_fit_play_card.call_deferred()
 	# "Menü 3D arka planı" değiştiyse arka planı hemen yenile (askerler eklensin/kalksın)
 	var cur := bool(GAME_SETTINGS.get_value("menu_background"))
 	if cur != _menu_bg_setting and _background:
@@ -1163,34 +1167,46 @@ func _build_play_modal() -> void:
 	_play_blur = parts[1]
 
 	_play_card = PanelContainer.new()
-	_play_card.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.9), 23, UITheme.BORDER, 1, 43, 33))
+	_play_card.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.9), 23, UITheme.BORDER, 1, 36, 24))
 	UITheme.add_brackets(_play_card, UITheme.FRAME, 30)
 	(parts[2] as Control).add_child(_play_card)
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 20)
+	box.add_theme_constant_override("separation", 14)
 	_play_card.add_child(box)
 	_play_crumb = UITheme.label("", 20, UITheme.ACCENT, UITheme.font_caps)
 	box.add_child(_modal_head(_play_crumb, _close_play_panel))
 
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.follow_focus = true
+	box.add_child(scroll)
+
 	var pages_box := VBoxContainer.new()
+	pages_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pages_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(pages_box)
+	scroll.add_child(pages_box)
 	_pages["browse"] = _build_browse_page()
 	_pages["create"] = _build_create_page()
 	_pages["code"]   = _build_code_page()
 	for key: String in _pages:
+		(_pages[key] as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(_pages[key] as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL
 		pages_box.add_child(_pages[key])
 
-	_status_lbl = UITheme.label("", 22, UITheme.TEXT_DIM)
-	_status_lbl.custom_minimum_size = Vector2(0, 33)
+	_status_lbl = UITheme.label("", 20, UITheme.TEXT_DIM)
+	_status_lbl.custom_minimum_size = Vector2(0, 26)
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status_lbl)
+	get_viewport().size_changed.connect(_fit_play_card)
 
 
 func _open_play_panel(which: String) -> void:
 	_show_tab(which)
+	_fit_play_card()
 	if _cards_3d:
 		_cards_3d.set_input_blocked(true)
 	if not _play_modal.visible:
@@ -1198,7 +1214,10 @@ func _open_play_panel(which: String) -> void:
 	_update_listening()
 	# İlk alana odak — klavyeyle doğrudan yazılabilsin
 	match which:
-		"create": _room_name_input.grab_focus()
+		"create":
+			if _map_banner:
+				_map_banner.set_drawer_open(false)
+			_room_name_input.grab_focus()
 		"code": _code_input.grab_focus()
 
 
@@ -1313,9 +1332,16 @@ func _build_browse_page() -> Control:
 
 func _build_create_page() -> Control:
 	var page := VBoxContainer.new()
-	page.add_theme_constant_override("separation", 16)
+	page.add_theme_constant_override("separation", 8)
 	# Açıklama satırı ("Odan yerel ağda yayınlanır…") kaldırıldı: oda kuralları satırları eklendikçe pencere 1080'e sığmıyordu
-	page.add_child(UITheme.label("Yeni Oda Kur", 33, UITheme.TEXT, UITheme.font_bold))
+	page.add_child(UITheme.label("Yeni Oda Kur", 26, UITheme.TEXT, UITheme.font_bold))
+
+	# Sinematik harita önizleme banner'ı (üstte: görsel + oklar + nokta şeridi + açılır 11 haritalı çekmece)
+	_map_banner = MAP_PREVIEW_BANNER.new()
+	_map_banner.map_selected.connect(func(_i: int) -> void: _update_size_options())
+	_map_banner.drawer_toggled.connect(func(_open: bool) -> void: _fit_play_card.call_deferred())
+	page.add_child(_map_banner)
+
 	# Oda adı + şifre yan yana (panel kısa kalsın — ekranı kaplamasın)
 	var id_row := HBoxContainer.new()
 	id_row.add_theme_constant_override("separation", 20)
@@ -1336,16 +1362,7 @@ func _build_create_page() -> Control:
 	pw_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	id_row.add_child(pw_field)
 
-	# Harita (tam satır) + format (bölümlü düğmeler). Lobby ODA AYARLARI ile aynı kural: harita takım boyutunu sınırlar
-	_map_option = OptionButton.new()
-	for m: Dictionary in NetworkManager.MAPS:
-		_map_option.add_item(m["name"])
-	_map_option.item_selected.connect(func(_i: int) -> void: _update_size_options())
-	_map_option.custom_minimum_size.y = 73
-	_map_option.clip_text = true
-	_map_limit_lbl = UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps)
-	page.add_child(_caption_field("HARİTA", _map_limit_lbl, _map_option))
-
+	# Format (bölümlü düğmeler). Lobby ODA AYARLARI ile aynı kural: harita takım boyutunu sınırlar
 	var seg := HBoxContainer.new()
 	seg.add_theme_constant_override("separation", 10)
 	var group := ButtonGroup.new()
@@ -1355,7 +1372,7 @@ func _build_create_page() -> Control:
 		b.toggle_mode = true
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size.y = 67
+		b.custom_minimum_size.y = 42
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_override("font", UITheme.font_mono)
 		b.toggled.connect(func(on: bool) -> void:
@@ -1378,7 +1395,7 @@ func _build_create_page() -> Control:
 		pb.toggle_mode = true
 		pb.button_group = pm_group
 		pb.focus_mode = Control.FOCUS_NONE
-		pb.custom_minimum_size.y = 67
+		pb.custom_minimum_size.y = 42
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var pm_id: String = pm_defs[pi][0]
 		pb.toggled.connect(func(on: bool) -> void:
@@ -1388,6 +1405,26 @@ func _build_create_page() -> Control:
 		_play_mode_buttons.append(pb)
 	page.add_child(_caption_field("OYUN MODU", UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps), pm_row,
 		"TAKIMLI: 4 takım halinde mücadele edilir.\nÖLÜM MAÇI: Herkes tek başına savaşır, takım arkadaşı yoktur."))
+
+	# Silah modu: NORMAL / SADECE BIÇAK
+	var weapon_seg := HBoxContainer.new()
+	weapon_seg.add_theme_constant_override("separation", 10)
+	var weapon_group := ButtonGroup.new()
+	for wi in 2:
+		var wb := Button.new()
+		wb.text = "SADECE BIÇAK" if wi == 1 else "NORMAL"
+		wb.toggle_mode = true
+		wb.button_group = weapon_group
+		wb.focus_mode = Control.FOCUS_NONE
+		wb.custom_minimum_size.y = 42
+		wb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wb.toggled.connect(func(on: bool) -> void:
+			if on:
+				_select_weapon("knife" if wi == 1 else "normal"))
+		weapon_seg.add_child(wb)
+		_weapon_buttons.append(wb)
+	page.add_child(_caption_field("SİLAH", UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps), weapon_seg,
+		"NORMAL: Her operatör kendi silahıyla başlar.\nSADECE BIÇAK: Yalnızca yakın dövüş bıçağı kullanılır (Özel Silah gücü kapalıdır)."))
 
 	# Oyun türü: KARTLI / SÜRELİ + süre/kart
 	var mode_row := HBoxContainer.new()
@@ -1400,7 +1437,7 @@ func _build_create_page() -> Control:
 		mb.toggle_mode = true
 		mb.button_group = mode_group
 		mb.focus_mode = Control.FOCUS_NONE
-		mb.custom_minimum_size.y = 67
+		mb.custom_minimum_size.y = 46
 		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var mode_id: String = mode_defs[mi][0]
 		mb.toggled.connect(func(on: bool) -> void:
@@ -1414,7 +1451,7 @@ func _build_create_page() -> Control:
 	_minutes_spin.fmt = "%d dk"
 	_minutes_spin.snap = 5   # düğmeler 5'er dk (elle yazım serbest)
 	_minutes_spin.value = NetworkManager.MATCH_MINUTES_DEFAULT
-	_minutes_spin.control_height = 67.0
+	_minutes_spin.control_height = 46.0
 	_minutes_spin.value_changed.connect(func(v: int) -> void: _match_minutes = v)
 	mode_row.add_child(_minutes_spin)
 	_cards_spin = NUMBER_STEPPER.new()
@@ -1422,31 +1459,11 @@ func _build_create_page() -> Control:
 	_cards_spin.max_value = NetworkManager.CARD_COUNT_MAX
 	_cards_spin.fmt = "%d kart"
 	_cards_spin.value = NetworkManager.CARD_COUNT_MIN
-	_cards_spin.control_height = 67.0
+	_cards_spin.control_height = 46.0
 	_cards_spin.value_changed.connect(func(v: int) -> void: _card_count = v)
 	mode_row.add_child(_cards_spin)
 	page.add_child(_caption_field("OYUN TÜRÜ", UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps), mode_row,
 		"KARTLI: Haritadaki kartları toplayıp çıkış kapısını açan kazanır.\nSÜRELİ: Süre dolduğunda en çok öldürmeye sahip taraf kazanır."))
-
-	# Silah modu: NORMAL / SADECE BIÇAK
-	var weapon_seg := HBoxContainer.new()
-	weapon_seg.add_theme_constant_override("separation", 10)
-	var weapon_group := ButtonGroup.new()
-	for wi in 2:
-		var wb := Button.new()
-		wb.text = "SADECE BIÇAK" if wi == 1 else "NORMAL"
-		wb.toggle_mode = true
-		wb.button_group = weapon_group
-		wb.focus_mode = Control.FOCUS_NONE
-		wb.custom_minimum_size.y = 67
-		wb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		wb.toggled.connect(func(on: bool) -> void:
-			if on:
-				_select_weapon("knife" if wi == 1 else "normal"))
-		weapon_seg.add_child(wb)
-		_weapon_buttons.append(wb)
-	page.add_child(_caption_field("SİLAH", UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps), weapon_seg,
-		"NORMAL: Her operatör kendi silahıyla başlar.\nSADECE BIÇAK: Yalnızca yakın dövüş bıçağı kullanılır (Özel Silah gücü kapalıdır)."))
 
 	# Özel güç modu (Lobby ODA AYARLARI ile aynı; oda kurulduktan sonra da ⚙ ile değişir)
 	var powers_seg := HBoxContainer.new()
@@ -1459,7 +1476,7 @@ func _build_create_page() -> Control:
 		pb.toggle_mode = true
 		pb.button_group = powers_group
 		pb.focus_mode = Control.FOCUS_NONE
-		pb.custom_minimum_size.y = 67
+		pb.custom_minimum_size.y = 46
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var pm_id: String = NetworkManager.POWER_MODES[pi]
 		pb.tooltip_text = tr("B tuşuyla istediğin gücü seç (her gücün kendi bekleme süresi var)") if pm_id == "unlimited" \
@@ -1473,12 +1490,12 @@ func _build_create_page() -> Control:
 		"NORMAL: Haritada rastgele güçler doğar.\nSINIRSIZ: B tuşuyla istediğin gücü seçersin (her gücün kendi bekleme süresi vardır).\nKAPALI: Maçta özel güç kullanılmaz."))
 	_load_room_prefs()
 
-	page.add_child(_spacer(7))
+	page.add_child(_spacer(4))
 	_host_btn = Button.new()
 	_host_btn.text = "ODAYI KUR"
 	_host_btn.theme_type_variation = "PrimaryButton"
-	_host_btn.custom_minimum_size = Vector2(0, 83)
-	_host_btn.add_theme_font_size_override("font_size", 27)
+	_host_btn.custom_minimum_size = Vector2(0, 56)
+	_host_btn.add_theme_font_size_override("font_size", 24)
 	_host_btn.pressed.connect(_on_host_pressed)
 	page.add_child(_host_btn)
 	return page
@@ -1654,7 +1671,7 @@ func _build_room_row(code: String, room: Dictionary) -> Control:
 	info.add_child(chips)
 	chips.add_child(_room_chip("● OYUNDA" if in_game else "● BEKLEMEDE", UITheme.DANGER if in_game else UITheme.SUCCESS))
 	chips.add_child(_room_chip(NetworkManager.get_format_text(team_size), UITheme.ACCENT))
-	chips.add_child(_room_chip(tr(map_name).to_upper(), UITheme.TEXT_DIM))
+	chips.add_child(_room_chip(UITheme.upper_tr(tr(map_name)), UITheme.TEXT_DIM))
 	if str(room.get("weapon_mode", "normal")) == "knife":
 		chips.add_child(_room_chip("SADECE BIÇAK", UITheme.ACCENT))
 	var room_pm := str(room.get("power_mode", ""))
@@ -1899,19 +1916,17 @@ func _select_power_mode(mode: String) -> void:
 
 func _select_size(size: int) -> void:
 	_team_size = size
-	_players_lbl.text = tr("%d OYUNCU") % (size * NetworkManager.TEAM_COUNT)
+	_players_lbl.text = ""
 	var b := _size_buttons[size - NetworkManager.TEAM_SIZE_MIN]
 	if not b.button_pressed:
 		b.set_pressed_no_signal(true)
 
 
-## Seçili haritanın kaldıramadığı formatlar kapanır (ör. Karantina Hastanesi en fazla 2v2v2v2); seçim sığmıyorsa kırpılır
+## Seçili haritanın kaldıramadığı formatlar kapanır (ör. Karantina Hastanesi en fazla 3v3v3v3); seçim sığmıyorsa kırpılır
 func _update_size_options() -> void:
-	var map_max := NetworkManager.get_map_max_team(NetworkManager.MAPS[_map_option.selected]["id"])
+	var map_max := NetworkManager.get_map_max_team(NetworkManager.MAPS[_map_banner.selected]["id"])
 	for i in _size_buttons.size():
 		_size_buttons[i].disabled = NetworkManager.TEAM_SIZE_MIN + i > map_max
-	_map_limit_lbl.text = "" if map_max >= NetworkManager.TEAM_SIZE_MAX \
-		else tr("EN FAZLA %s") % NetworkManager.get_format_text(map_max)
 	_select_size(mini(_team_size, map_max))
 
 
@@ -1920,10 +1935,10 @@ func _load_room_prefs() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
 	var map_id: String = cfg.get_value("room", "map", NetworkManager.MAPS[0]["id"])
-	_map_option.select(0)
+	_map_banner.select(0)
 	for i in NetworkManager.MAPS.size():
 		if NetworkManager.MAPS[i]["id"] == map_id:
-			_map_option.select(i)
+			_map_banner.select(i)
 	_team_size = clampi(int(cfg.get_value("room", "team_size", NetworkManager.TEAM_SIZE_MAX)),
 		NetworkManager.TEAM_SIZE_MIN, NetworkManager.TEAM_SIZE_MAX)
 	var saved_pm := str(cfg.get_value("room", "power_mode", ""))
@@ -2034,15 +2049,44 @@ func _save_name(player_name: String) -> void:
 func _show_tab(which: String) -> void:
 	_play_crumb.text = tr("OYNA  /  %s") % tr(_play_item_text(which))
 	if _current_tab == which:
+		_fit_play_card()
 		return
 	_current_tab = which
 	for key: String in _pages:
 		(_pages[key] as Control).visible = (key == which)
-	_play_card.custom_minimum_size = PLAY_CARD_SIZE[which]
-	_play_card.reset_size()
+	_fit_play_card()
 	_set_status("")
 	if which == "browse":
 		_refresh_room_list()
+
+
+## Oyun modal kartını her UI ölçeğinde (%80–%120) ve ekran boyutunda taşmayacak şekilde sığdırır
+func _fit_play_card() -> void:
+	if _play_card == null or _current_tab.is_empty() or not PLAY_CARD_SIZE.has(_current_tab):
+		return
+	var vp := get_viewport_rect().size
+	var max_w := maxf(480.0, vp.x - 64.0)
+	var max_h := maxf(400.0, vp.y - 64.0)
+	var base_sz: Vector2 = PLAY_CARD_SIZE[_current_tab]
+	var target_w := minf(base_sz.x, max_w)
+	var target_h := minf(base_sz.y, max_h)
+	if base_sz.y <= 0.0:
+		var active_page := _pages.get(_current_tab) as Control
+		var page_h := active_page.get_combined_minimum_size().y if active_page != null else 560.0
+		# Başlık satırı + durum etiketi + panel üst/alt iç boşluğu (~136 px)
+		target_h = minf(page_h + 136.0, max_h)
+	_play_card.custom_minimum_size = Vector2(target_w, target_h)
+	_play_card.reset_size()
+
+
+## PROFİL yan boşluklarını UI ölçeğine (%80–%120) göre ayarlar (%100'de 120 px, %120'de ~60 px)
+func _fit_profile_wrap() -> void:
+	if _profile_wrap == null:
+		return
+	var vp := get_viewport_rect().size
+	var side := clampi(int((vp.x - 1480.0) * 0.5), 32, 120)
+	_profile_wrap.add_theme_constant_override("margin_left", side)
+	_profile_wrap.add_theme_constant_override("margin_right", side)
 
 
 func _play_item_text(key: String) -> String:
@@ -2352,7 +2396,7 @@ func _on_host_pressed() -> void:
 	if r_name.is_empty():
 		r_name = tr("%s'nin Odası") % player_name
 	_save_name(player_name)
-	var map_id: String = NetworkManager.MAPS[_map_option.selected]["id"]
+	var map_id: String = NetworkManager.MAPS[_map_banner.selected]["id"]
 	var size := _team_size
 	_save_room_prefs(map_id, size)
 	_set_busy(true)

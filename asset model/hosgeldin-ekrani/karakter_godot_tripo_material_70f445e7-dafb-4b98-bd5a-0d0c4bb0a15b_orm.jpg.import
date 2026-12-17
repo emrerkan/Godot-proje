@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cl3bydrd37li3"
-path="res://.godot/imported/karakter_godot_tripo_material_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b_orm.jpg-52231b6d26191f69fe941d9b7af15639.ctex"
+path.s3tc="res://.godot/imported/karakter_godot_tripo_material_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b_orm.jpg-52231b6d26191f69fe941d9b7af15639.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "30bce2d223f6f1ac3b9359fdb100bd6d"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://asset model/hosgeldin-ekrani/karakter_godot_tripo_material_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b_orm.jpg"
-dest_files=["res://.godot/imported/karakter_godot_tripo_material_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b_orm.jpg-52231b6d26191f69fe941d9b7af15639.ctex"]
+dest_files=["res://.godot/imported/karakter_godot_tripo_material_70f445e7-dafb-4b98-bd5a-0d0c4bb0a15b_orm.jpg-52231b6d26191f69fe941d9b7af15639.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

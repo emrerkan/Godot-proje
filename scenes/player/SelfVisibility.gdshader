@@ -6,8 +6,8 @@ render_mode unshaded, blend_add, cull_back, depth_draw_never, shadows_disabled;
 // sadece bu mesh'in kendi yüzeyine ek bir unshaded katman çizer.
 
 uniform vec4 rim_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
-uniform float rim_power : hint_range(0.5, 8.0) = 2.2;
-uniform float rim_strength : hint_range(0.0, 2.0) = 0.85;
+uniform float rim_power : hint_range(0.5, 8.0) = 3.0;
+uniform float rim_strength : hint_range(0.0, 2.0) = 0.1;
 
 void fragment() {
 	float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), rim_power);

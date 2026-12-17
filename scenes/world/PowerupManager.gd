@@ -870,8 +870,9 @@ func _use_heal(peer: int, team: int, player: Node, aim: Vector3, m: Dictionary) 
 func _heal(target: Node, amount: float) -> void:
 	if target.is_dead or target.health >= target.max_health:
 		return
-	target.health = minf(target.health + amount, target.max_health)
-	target._sync_health.rpc(target.health)
+	# health'i RPC öncesi değiştirmeyelim ki host'ta da _sync_health(next_hp) içinde diff > 0.0 olsun ve healed sinyali tetiklensin
+	var next_hp: float = minf(target.health + amount, target.max_health)
+	target._sync_health.rpc(next_hp)
 
 
 func _heal_over_time(target: Node, total: float) -> void:

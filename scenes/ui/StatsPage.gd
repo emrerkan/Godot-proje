@@ -198,7 +198,7 @@ func _build_row(c: String) -> Control:
 	h.add_theme_constant_override("separation", 16)
 	row.add_child(h)
 
-	var name_lbl := UITheme.label(c.to_upper(), 22, UITheme.TEXT, UITheme.font_caps)
+	var name_lbl := UITheme.label(UITheme.upper_tr(c), 22, UITheme.TEXT, UITheme.font_caps)
 	name_lbl.custom_minimum_size = Vector2(NAME_W, 0)
 	name_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	name_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED

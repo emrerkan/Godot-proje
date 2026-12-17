@@ -49,6 +49,8 @@ var _punch_x := Vector3.ZERO
 var _punch_v := Vector3.ZERO
 var _dip_x := Vector3.ZERO
 var _dip_v := Vector3.ZERO
+var _rot_x := Vector3.ZERO
+var _rot_v := Vector3.ZERO
 
 var _target: Node3D = null
 var _snapped: bool  = false
@@ -72,7 +74,21 @@ func punch(dir: Vector3, amount: float) -> void:
 	if mult <= 0.0:
 		return
 	# Hız darbesi: tepe ofseti ≈ amount olacak şekilde
-	_punch_v += flat.normalized() * (amount * mult / _spring_peak(PUNCH_OMEGA, PUNCH_ZETA))
+	var omega: float = TestTuning.cam_punch_omega
+	var zeta: float = TestTuning.cam_punch_zeta
+	_punch_v += flat.normalized() * (amount * mult / _spring_peak(omega, zeta))
+
+
+## Bıçak hamlesi vb. için X/Y/Z rotasyon darbesi (derece), yayla geri döner
+func rot_kick(deg: Vector3) -> void:
+	if deg.length_squared() < 0.0001:
+		return
+	var mult := float(preload("res://scenes/settings/GameSettings.gd").get_value("camera_shake"))
+	if mult <= 0.0:
+		return
+	var omega: float = TestTuning.cam_punch_omega
+	var zeta: float = TestTuning.cam_punch_zeta
+	_rot_v += deg * (mult / _spring_peak(omega, zeta))
 
 
 ## İniş: kamera kısa süre oyuncuya doğru (bakış ekseni + biraz aşağı) çöker, ~0.3 sn'de geri yaylanır (amount 0..1)
@@ -103,30 +119,48 @@ static func _spring_peak(omega: float, zeta: float) -> float:
 
 ## Yarı örtük Euler yay adımı (fizik karesinde kararlı)
 func _update_kicks(delta: float) -> void:
-	var acc := -PUNCH_OMEGA * PUNCH_OMEGA * _punch_x - 2.0 * PUNCH_ZETA * PUNCH_OMEGA * _punch_v
+	var p_omega: float = TestTuning.cam_punch_omega
+	var p_zeta: float = TestTuning.cam_punch_zeta
+	var acc := -p_omega * p_omega * _punch_x - 2.0 * p_zeta * p_omega * _punch_v
 	_punch_v += acc * delta
 	_punch_x += _punch_v * delta
 	acc = -DIP_OMEGA * DIP_OMEGA * _dip_x - 2.0 * DIP_ZETA * DIP_OMEGA * _dip_v
 	_dip_v += acc * delta
 	_dip_x += _dip_v * delta
+	acc = -p_omega * p_omega * _rot_x - 2.0 * p_zeta * p_omega * _rot_v
+	_rot_v += acc * delta
+	_rot_x += _rot_v * delta
 	if _punch_x.length_squared() < 1e-6 and _punch_v.length_squared() < 1e-5:
 		_punch_x = Vector3.ZERO
 		_punch_v = Vector3.ZERO
 	if _dip_x.length_squared() < 1e-6 and _dip_v.length_squared() < 1e-5:
 		_dip_x = Vector3.ZERO
 		_dip_v = Vector3.ZERO
+	if _rot_x.length_squared() < 1e-6 and _rot_v.length_squared() < 1e-5:
+		_rot_x = Vector3.ZERO
+		_rot_v = Vector3.ZERO
 
 
 ## _physics_process'ten — kamera physics interpolation açık, dönüş fizik karesinde değişmeli
 func _update_shake(delta: float) -> void:
-	if _trauma <= 0.0:
-		return
-	_trauma = maxf(_trauma - SHAKE_DECAY * delta, 0.0)
-	_shake_t += delta * SHAKE_FREQ
-	var s := _trauma * _trauma
-	h_offset = SHAKE_MAX_OFFSET * s * _noise.get_noise_2d(_shake_t, 0.0)
-	v_offset = SHAKE_MAX_OFFSET * s * _noise.get_noise_2d(_shake_t, 100.0)
-	rotation_degrees = Vector3(TestTuning.camera_pitch, 0.0, SHAKE_MAX_ROLL * s * _noise.get_noise_2d(_shake_t, 200.0))
+	var shake_rot := Vector3.ZERO
+	if _trauma > 0.0:
+		_trauma = maxf(_trauma - TestTuning.cam_shake_decay * delta, 0.0)
+		_shake_t += delta * TestTuning.cam_shake_freq
+		var s := _trauma * _trauma
+		var max_off: float = TestTuning.cam_shake_max_offset
+		var max_rot: Vector3 = TestTuning.cam_shake_max_rot
+		h_offset = max_off * s * _noise.get_noise_2d(_shake_t, 0.0)
+		v_offset = max_off * s * _noise.get_noise_2d(_shake_t, 100.0)
+		shake_rot = Vector3(
+			max_rot.x * s * _noise.get_noise_2d(_shake_t, 300.0),
+			max_rot.y * s * _noise.get_noise_2d(_shake_t, 400.0),
+			max_rot.z * s * _noise.get_noise_2d(_shake_t, 200.0),
+		)
+	elif h_offset != 0.0 or v_offset != 0.0:
+		h_offset = 0.0
+		v_offset = 0.0
+	rotation_degrees = Vector3(TestTuning.camera_pitch, 0.0, 0.0) + shake_rot + _rot_x
 
 
 func _ready() -> void:
@@ -209,8 +243,8 @@ func _clamp_look(p: Vector3) -> Vector3:
 
 
 func _physics_process(delta: float) -> void:
-	_update_shake(delta)
 	if _target == null or not is_instance_valid(_target):
+		_update_shake(delta)
 		return
 	if _limits.is_empty():
 		_fetch_limits()
@@ -221,11 +255,15 @@ func _physics_process(delta: float) -> void:
 		_punch_v = Vector3.ZERO
 		_dip_x = Vector3.ZERO
 		_dip_v = Vector3.ZERO
+		_rot_x = Vector3.ZERO
+		_rot_v = Vector3.ZERO
 		global_position = desired
+		_update_shake(delta)
 		reset_physics_interpolation()
 		_snapped = true
 	else:
 		# Exponential decay lerp — framerate bağımsız, sinematik yumuşaklık
 		_follow_pos = _follow_pos.lerp(desired, 1.0 - exp(-TestTuning.camera_follow_speed * delta))
 		_update_kicks(delta)
+		_update_shake(delta)
 		global_position = _follow_pos + (_punch_x + _dip_x).limit_length(KICK_MAX)

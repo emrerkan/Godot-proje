@@ -8,7 +8,7 @@ extends Control
 
 const ICONS := preload("res://scenes/ui/IconSet.gd")
 const WEAPON_RENDER := preload("res://scenes/ui/WeaponRender.gd")
-const WEAPON_PIC_SIZE := Vector2(270, 90)   # silah resmi (3:1, WeaponRender.RENDER_SIZE ile aynı oran)
+const WEAPON_PIC_SIZE := Vector2(216, 72)   # silah resmi (3:1, WeaponRender.RENDER_SIZE ile aynı oran)
 
 ## Karakterin silahı (Player.WEAPON_CONFIGS sırası; gerçek model adı vermiyoruz)
 const WEAPON_NAMES := {
@@ -19,10 +19,10 @@ const WEAPON_NAMES := {
 	"Sniper": "KESKİN NİŞANCI TÜFEĞİ",
 }
 
-const BAND_WIDTH := 1240.0
-const BAND_HEIGHT := 176.0
+const BAND_WIDTH := 940.0    # 1920'de sol-alt HUD (0..460) ve sağ-alt Minimap (1460..1920) ile çakışmaz
+const BAND_HEIGHT := 158.0
 const BAND_BOTTOM := 44.0
-const RING_SIZE := 112.0
+const RING_SIZE := 96.0
 
 var _emblem_panel: PanelContainer
 var _emblem_style: StyleBoxFlat
@@ -151,19 +151,19 @@ func _process(delta: float) -> void:
 # ─────────────────────────────────────────────
 
 func _build_killer_section() -> Control:
-	var m := _margin(36, 22)
+	var m := _margin(24, 18)
 	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 26)
+	h.add_theme_constant_override("separation", 18)
 	m.add_child(h)
 
 	_emblem_panel = PanelContainer.new()
-	_emblem_panel.custom_minimum_size = Vector2(118, 118)
+	_emblem_panel.custom_minimum_size = Vector2(96, 96)
 	_emblem_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_emblem_style = UITheme.style(Color(1, 1, 1, 0.08), UITheme.RADIUS, UITheme.BORDER, 2, 0, 0)
 	_emblem_panel.add_theme_stylebox_override("panel", _emblem_style)
 	h.add_child(_emblem_panel)
-	_emblem_lbl = UITheme.label("●", 64, UITheme.TEXT)
+	_emblem_lbl = UITheme.label("●", 54, UITheme.TEXT)
 	_emblem_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_emblem_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_emblem_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -173,10 +173,10 @@ func _build_killer_section() -> Control:
 	v.add_theme_constant_override("separation", 4)
 	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(v)
-	_name_lbl = UITheme.label("", 34, UITheme.TEXT, UITheme.font_bold)
+	_name_lbl = UITheme.label("", 30, UITheme.TEXT, UITheme.font_bold)
 	_name_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # oyuncu adı
 	_name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_name_lbl.custom_minimum_size.x = 360
+	_name_lbl.custom_minimum_size.x = 240
 	v.add_child(_name_lbl)
 
 	_duel_row = HBoxContainer.new()
@@ -190,27 +190,27 @@ func _build_killer_section() -> Control:
 
 
 func _build_weapon_section() -> Control:
-	var m := _margin(30, 20)
-	m.custom_minimum_size.x = 340
+	var m := _margin(22, 16)
+	m.custom_minimum_size.x = 280
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 8)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	m.add_child(v)
-	_weapon_name = UITheme.label("", 19, UITheme.TEXT, UITheme.font_caps)
+	_weapon_name = UITheme.label("", 18, UITheme.TEXT, UITheme.font_caps)
 	_weapon_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_weapon_name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	v.add_child(_weapon_name)
 	_weapon_icon_holder = CenterContainer.new()
-	_weapon_icon_holder.custom_minimum_size = Vector2(0, 90)
+	_weapon_icon_holder.custom_minimum_size = Vector2(0, 74)
 	v.add_child(_weapon_icon_holder)
 	return m
 
 
 func _build_respawn_section() -> Control:
-	var m := _margin(30, 14)
-	m.custom_minimum_size.x = 260
+	var m := _margin(22, 12)
+	m.custom_minimum_size.x = 210
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 4)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	m.add_child(v)
 	var cap := UITheme.label("YENİDEN DOĞUŞ", 15, UITheme.TEXT_DIM, UITheme.font_caps)
@@ -221,7 +221,7 @@ func _build_respawn_section() -> Control:
 	_ring.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_ring.draw.connect(_draw_ring)
 	v.add_child(_ring)
-	_count_lbl = UITheme.label("3", 46, UITheme.TEXT, UITheme.font_mono)
+	_count_lbl = UITheme.label("3", 40, UITheme.TEXT, UITheme.font_mono)
 	_count_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_count_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

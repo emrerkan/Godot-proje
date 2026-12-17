@@ -6,6 +6,7 @@
 extends Node
 
 signal camera_changed
+signal self_rim_changed
 signal powerup_changed
 signal character_changed(char_name: String)
 signal powerup_spawn_requested
@@ -25,6 +26,17 @@ signal powerup_spawn_requested
 		hemen_guc_dogur = false
 		if v and is_inside_tree():
 			_request_spawn_powerup()
+
+# ─────────────────────────────────────────────
+# Dash (Çift Ctrl)
+# ─────────────────────────────────────────────
+@export_group("Dash (Çift Ctrl)")
+@export_range(0.1, 0.8, 0.02) var dash_double_tap_window: float = 0.28
+@export_range(0.1, 1.5, 0.05) var dash_duration: float = 0.7
+@export_range(0.5, 15.0, 0.25) var dash_distance: float = 7.9
+@export_range(0.5, 5.0, 0.1) var dash_anim_speed: float = 2.2
+@export_range(0.0, 1.0, 0.05) var dash_stamina: float = 0.25
+@export_range(0.0, 3.0, 0.05) var dash_cooldown: float = 0.4
 
 # ─────────────────────────────────────────────
 # Kamera
@@ -49,6 +61,69 @@ signal powerup_spawn_requested
 	set(v):
 		camera_follow_speed = v
 		_notify_camera()
+
+# ─────────────────────────────────────────────
+# Bıçak & Kamera Sarsıntısı
+# ─────────────────────────────────────────────
+@export_group("Bıçak Kamera Sarsıntısı")
+@export_range(0.0, 3.0, 0.05) var knife_cam_punch: float = 0.7
+@export_range(0.0, 1.0, 0.02) var knife_cam_trauma: float = 0.0
+@export_range(-10.0, 10.0, 0.1) var knife_cam_rot_x: float = 0.0
+@export_range(-10.0, 10.0, 0.1) var knife_cam_rot_y: float = 0.0
+@export_range(-10.0, 10.0, 0.1) var knife_cam_rot_z: float = 0.0
+
+@export_subgroup("Yay & Trauma Detay")
+@export_range(5.0, 40.0, 0.5) var cam_punch_omega: float = 18.0
+@export_range(0.1, 1.5, 0.05) var cam_punch_zeta: float = 0.6
+@export_range(0.0, 2.0, 0.05) var cam_shake_max_offset: float = 0.55
+@export var cam_shake_max_rot: Vector3 = Vector3(0.0, 0.0, 2.5)
+@export_range(0.2, 6.0, 0.1) var cam_shake_decay: float = 1.4
+@export_range(5.0, 60.0, 1.0) var cam_shake_freq: float = 28.0
+
+# ─────────────────────────────────────────────
+# Kendi Karakter Parıltısı (SelfVisibility + BodyLight)
+# ─────────────────────────────────────────────
+@export_group("Kendi Karakter Parıltısı")
+@export var self_rim_enabled: bool = true:
+	set(v):
+		self_rim_enabled = v
+		_notify_self_rim()
+
+@export var self_rim_color: Color = Color(1.0, 1.0, 1.0, 1.0):
+	set(v):
+		self_rim_color = v
+		_notify_self_rim()
+
+@export_range(0.5, 8.0, 0.05) var self_rim_power: float = 3.0:
+	set(v):
+		self_rim_power = v
+		_notify_self_rim()
+
+@export_range(0.0, 2.0, 0.02) var self_rim_strength: float = 0.1:
+	set(v):
+		self_rim_strength = v
+		_notify_self_rim()
+
+@export_subgroup("Gövde Işığı (BodyLight)")
+@export var body_light_enabled: bool = true:
+	set(v):
+		body_light_enabled = v
+		_notify_self_rim()
+
+@export var body_light_color: Color = Color(1.0, 1.0, 1.0, 1.0):
+	set(v):
+		body_light_color = v
+		_notify_self_rim()
+
+@export_range(0.0, 8.0, 0.05) var body_light_energy: float = 2.0:
+	set(v):
+		body_light_energy = v
+		_notify_self_rim()
+
+@export_range(0.5, 8.0, 0.1) var body_light_range: float = 2.0:
+	set(v):
+		body_light_range = v
+		_notify_self_rim()
 
 # ─────────────────────────────────────────────
 # Özel Güçler (Spawn & Süre)
@@ -333,6 +408,11 @@ func _notify_camera() -> void:
 		camera_changed.emit()
 
 
+func _notify_self_rim() -> void:
+	if not _suppress_signals and is_inside_tree():
+		self_rim_changed.emit()
+
+
 func _notify_powerup() -> void:
 	if not _suppress_signals and is_inside_tree():
 		powerup_changed.emit()
@@ -402,10 +482,38 @@ func get_powerup_lifetime() -> Vector2:
 
 func reset_defaults() -> void:
 	_suppress_signals = true
+	dash_double_tap_window = 0.28
+	dash_duration = 0.7
+	dash_distance = 7.9
+	dash_anim_speed = 2.2
+	dash_stamina = 0.25
+	dash_cooldown = 0.4
+
 	camera_fov_deg = 40.0
 	camera_pitch = -50.0
 	camera_base_offset = Vector3(0.0, 10.0, 8.0)
 	camera_follow_speed = 7.0
+
+	knife_cam_punch = 0.7
+	knife_cam_trauma = 0.0
+	knife_cam_rot_x = 0.0
+	knife_cam_rot_y = 0.0
+	knife_cam_rot_z = 0.0
+	cam_punch_omega = 18.0
+	cam_punch_zeta = 0.6
+	cam_shake_max_offset = 0.55
+	cam_shake_max_rot = Vector3(0.0, 0.0, 2.5)
+	cam_shake_decay = 1.4
+	cam_shake_freq = 28.0
+
+	self_rim_enabled = true
+	self_rim_color = Color(1.0, 1.0, 1.0, 1.0)
+	self_rim_power = 3.0
+	self_rim_strength = 0.1
+	body_light_enabled = true
+	body_light_color = Color(1.0, 1.0, 1.0, 1.0)
+	body_light_energy = 2.0
+	body_light_range = 2.0
 
 	powerup_first_spawn_delay = 8.0
 	powerup_spawn_interval_min = 5.0
@@ -432,5 +540,6 @@ func reset_defaults() -> void:
 	_suppress_signals = false
 	if is_inside_tree():
 		camera_changed.emit()
+		self_rim_changed.emit()
 		powerup_changed.emit()
 		character_changed.emit("")

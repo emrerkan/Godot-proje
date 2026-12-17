@@ -1,0 +1,1513 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TACTICAL DARK — Kill Kartı Tasarım Önizleme</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Kalam:wght@400;700&family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0d0f;
+    --surface: rgba(14, 17, 20, 0.80);
+    --surface-2: rgba(25, 29, 34, 0.86);
+    --border: rgba(255, 255, 255, 0.18);
+    --text: #f5f7fa;
+    --text-dim: #9aa5b1;
+    --amber: #ffad40;
+    --amber-glow: rgba(255, 173, 64, 0.45);
+    --danger: #ff3b30;
+    --danger-glow: rgba(255, 59, 48, 0.45);
+    --signal: #73f2ad;
+    --blue-team: #55aaff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', 'Segoe UI', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    position: relative;
+  }
+
+  /* ── Arka Plan: Tactical Dark Gece Arenası Simülasyonu ── */
+  .game-backdrop {
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 55% 45% at 50% 42%, rgba(255, 173, 64, 0.07) 0%, transparent 70%),
+      radial-gradient(circle at 22% 35%, rgba(255, 150, 50, 0.08) 0%, transparent 32%),
+      radial-gradient(circle at 78% 38%, rgba(255, 150, 50, 0.07) 0%, transparent 30%),
+      radial-gradient(ellipse 80% 60% at 50% 100%, rgba(18, 22, 28, 0.92) 0%, #050608 100%);
+    z-index: 0;
+  }
+
+  /* Taktik zemin ızgarası (Ana menüdeki gibi) */
+  .tactical-grid {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 75% 70% at 50% 50%, black 20%, transparent 80%);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* Nişangah */
+  .crosshair {
+    position: fixed;
+    left: 50%;
+    top: 44%;
+    transform: translate(-50%, -50%);
+    width: 28px;
+    height: 28px;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0.55;
+  }
+  .crosshair::before, .crosshair::after {
+    content: '';
+    position: absolute;
+    background: rgba(255, 255, 255, 0.85);
+  }
+  .crosshair::before { left: 50%; top: 0; width: 1.5px; height: 9px; transform: translateX(-50%); box-shadow: 0 19px 0 rgba(255,255,255,0.85); }
+  .crosshair::after { top: 50%; left: 0; height: 1.5px; width: 9px; transform: translateY(-50%); box-shadow: 19px 0 0 rgba(255,255,255,0.85); }
+  .crosshair-dot {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 3px; height: 3px;
+    border-radius: 50%;
+    background: var(--amber);
+    transform: translate(-50%, -50%);
+  }
+
+  /* Kill anı alt kenar parıltısı */
+  .edge-flash {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    height: 130px;
+    pointer-events: none;
+    z-index: 4;
+    opacity: 0;
+    transition: opacity 0.1s ease-out;
+  }
+  .edge-flash.amber {
+    background: linear-gradient(to top, rgba(255, 173, 64, 0.22), transparent);
+  }
+  .edge-flash.red {
+    background: linear-gradient(to top, rgba(255, 59, 48, 0.26), transparent);
+  }
+
+  /* ── Üst Kontrol Paneli (Önizleme & Örnek Seçici) ── */
+  .control-bar {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 50;
+    background: rgba(11, 14, 18, 0.88);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 173, 64, 0.35);
+    clip-path: polygon(0 8px, 8px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px));
+    padding: 14px 16px;
+    width: 360px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+  }
+
+  .control-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .control-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: var(--amber);
+    text-transform: uppercase;
+  }
+  .control-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-dim);
+    background: rgba(255,255,255,0.06);
+    padding: 2px 6px;
+    border-radius: 2px;
+  }
+
+  .section-label {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin: 10px 0 6px;
+  }
+
+  /* Varyasyon Butonları */
+  .variant-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .variant-btn {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--text-dim);
+    padding: 7px 9px;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.18s ease;
+    clip-path: polygon(0 4px, 4px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px));
+  }
+  .variant-btn:hover {
+    background: rgba(255, 173, 64, 0.10);
+    border-color: rgba(255, 173, 64, 0.5);
+    color: var(--text);
+  }
+  .variant-btn.active {
+    background: rgba(255, 173, 64, 0.18);
+    border-color: var(--amber);
+    color: #fff;
+    box-shadow: inset 0 0 12px rgba(255, 173, 64, 0.18);
+  }
+  .variant-btn .v-name {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+  .variant-btn .v-desc {
+    display: block;
+    font-size: 10.5px;
+    color: var(--text-dim);
+    margin-top: 2px;
+    line-height: 1.2;
+  }
+  .variant-btn.active .v-desc { color: #ffd9a0; }
+
+  /* İsim ve Hız satırı */
+  .input-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .tactical-input {
+    flex: 1;
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #fff;
+    padding: 6px 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    outline: none;
+  }
+  .tactical-input:focus { border-color: var(--amber); }
+
+  .mini-toggle {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: var(--text-dim);
+    padding: 0 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .mini-toggle.on { color: var(--signal); border-color: rgba(115, 242, 173, 0.5); }
+
+  /* Ana Aksiyon Butonları */
+  .action-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .btn-kill {
+    flex: 1;
+    background: linear-gradient(135deg, #ffad40 0%, #e07b18 100%);
+    color: #160c02;
+    border: none;
+    padding: 11px 14px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    cursor: pointer;
+    clip-path: polygon(0 6px, 6px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px));
+    box-shadow: 0 0 22px rgba(255, 173, 64, 0.35);
+    transition: transform 0.1s ease, filter 0.15s ease;
+  }
+  .btn-kill:hover { filter: brightness(1.12); }
+  .btn-kill:active { transform: scale(0.96); }
+
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    padding: 0 11px;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-secondary:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255,255,255,0.4); }
+
+  .hint-line {
+    margin-top: 8px;
+    font-size: 11px;
+    color: var(--text-dim);
+    display: flex;
+    justify-content: space-between;
+  }
+  .hint-line kbd {
+    background: rgba(255,255,255,0.1);
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: #fff;
+  }
+
+  /* ── Simüle Oyun İçi HUD Öğeleri ── */
+  .hud-top-center {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .hud-top-center .lbl {
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--text-dim);
+    margin-bottom: 5px;
+  }
+  .hud-card-pips {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+  }
+  .hud-pip {
+    width: 11px;
+    height: 18px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+  }
+  .hud-pip.collected {
+    background: #fff;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.7);
+  }
+
+  /* Sağ Üst Kill Feed */
+  .hud-killfeed {
+    position: fixed;
+    top: 18px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .kf-item {
+    background: rgba(12, 15, 19, 0.82);
+    border: 1px solid rgba(255, 173, 64, 0.42);
+    padding: 5px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    clip-path: polygon(0 5px, 5px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px));
+    animation: kfIn 0.25s ease-out;
+  }
+  @keyframes kfIn {
+    from { opacity: 0; transform: translateX(24px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .kf-killer { color: var(--blue-team); }
+  .kf-victim { color: #ff5c54; }
+  .kf-gun { color: #e2e8f0; font-size: 12px; opacity: 0.85; letter-spacing: 1px; }
+
+  /* Sol Alt Oyuncu Durumu */
+  .hud-bottom-left {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    display: flex;
+    gap: 10px;
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0.88;
+  }
+  .hud-status-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 12px 16px;
+    width: 245px;
+    position: relative;
+  }
+  .hud-status-box::before, .hud-status-box::after {
+    content: '';
+    position: absolute;
+    width: 10px; height: 10px;
+    border-color: rgba(255,255,255,0.75);
+    border-style: solid;
+  }
+  .hud-status-box::before { top: -4px; left: -4px; border-width: 2px 0 0 2px; }
+  .hud-status-box::after { bottom: -4px; right: -4px; border-width: 0 2px 2px 0; }
+  .hud-op-row { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 1.5px; margin-bottom: 8px; }
+  .hud-op-name { color: var(--blue-team); font-weight: 700; }
+  .hud-stats { display: flex; gap: 24px; }
+  .hud-stat-lbl { font-size: 10px; letter-spacing: 1.5px; color: var(--text-dim); }
+  .hud-stat-val { font-family: 'JetBrains Mono', monospace; font-size: 24px; font-weight: 700; line-height: 1.1; }
+  .hud-stat-val span { font-size: 12px; color: var(--text-dim); font-weight: 500; }
+  .hud-hp-bar { height: 4px; background: rgba(255,255,255,0.12); margin-top: 8px; }
+  .hud-hp-fill { height: 100%; width: 92%; background: var(--signal); }
+
+  /* Sağ Alt Minimap */
+  .hud-minimap {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    width: 170px;
+    height: 120px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0.85;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .minimap-inner {
+    width: 86%;
+    height: 80%;
+    border: 1px dashed rgba(255,255,255,0.12);
+    position: relative;
+  }
+  .mm-dot {
+    position: absolute;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--blue-team);
+    box-shadow: 0 0 8px var(--blue-team);
+    top: 38%; left: 32%;
+  }
+  .mm-cone {
+    position: absolute;
+    top: 24%; left: 36%;
+    width: 0; height: 0;
+    border-left: 14px solid rgba(255, 173, 64, 0.25);
+    border-top: 9px solid transparent;
+    border-bottom: 9px solid transparent;
+  }
+
+  /* ══════════════════════════════════════════════════
+     KILL KARTI SAHNESİ & ALT ORTA YERLEŞİM ALANI
+     ══════════════════════════════════════════════════ */
+
+  /* Aktif kartın büyüyüp yazı yazıldığı sahne + yerleştiği alt-orta alan */
+  .kill-stage-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 30;
+    perspective: 1100px;
+  }
+
+  /* Alt orta yerleşim iskelesi (dock) rehberi */
+  .dock-guide {
+    position: fixed;
+    bottom: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: none;
+    z-index: 15;
+  }
+  .dock-label {
+    font-size: 9.5px;
+    letter-spacing: 2.5px;
+    color: rgba(255, 173, 64, 0.52);
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .dock-label.visible { opacity: 1; }
+
+  .dock-count-badge {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--amber);
+    background: rgba(14, 17, 22, 0.9);
+    border: 1px solid rgba(255, 173, 64, 0.55);
+    padding: 2px 9px;
+    z-index: 38;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    clip-path: polygon(0 4px, 4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px));
+  }
+  .dock-count-badge.visible { opacity: 1; }
+
+  /* ── TACTICAL DARK KART BİLEŞENİ (Card.gd & MenuCards3D.gd ile birebir) ── */
+  .tactical-card {
+    position: fixed;
+    left: 50%;
+    bottom: 0;
+    width: 170px;
+    height: 244px;
+    transform-origin: center bottom;
+    will-change: transform, opacity;
+    pointer-events: none;
+    filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.72));
+  }
+
+  .tactical-card.settled {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .card-svg-frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  /* Cam parlama geçişi */
+  .card-glint-wrap {
+    position: absolute;
+    inset: 2px;
+    clip-path: polygon(
+      14px 0%,
+      calc(100% - 38px) 0%,
+      100% 38px,
+      100% calc(100% - 14px),
+      calc(100% - 14px) 100%,
+      14px 100%,
+      0% calc(100% - 14px),
+      0% 14px
+    );
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .card-glint {
+    position: absolute;
+    top: -30%;
+    left: -130%;
+    width: 75%;
+    height: 170%;
+    background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.16) 48%, rgba(255, 210, 140, 0.22) 52%, transparent 80%);
+    transform: skewX(-18deg);
+  }
+  .tactical-card.glint-run .card-glint {
+    animation: glintSweep 0.75s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+  }
+  @keyframes glintSweep {
+    from { left: -120%; }
+    to { left: 165%; }
+  }
+
+  /* Kart içi düzen */
+  .card-inner {
+    position: absolute;
+    inset: 0;
+    padding: 20px 14px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  .card-top-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 12px; /* üst kehribar şeridin hemen altı */
+  }
+  .card-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    color: rgba(255, 173, 64, 0.72);
+  }
+  .card-skull-mini {
+    width: 16px;
+    height: 16px;
+    opacity: 0.85;
+  }
+
+  /* El Yazısı İsim Alanı */
+  .handwriting-zone {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin: 4px 0;
+  }
+
+  .handwriting-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: 100%;
+    padding: 2px 4px;
+    transform: rotate(-4deg);
+  }
+
+  .handwriting-line {
+    display: inline-block;
+    max-width: 100%;
+    overflow: visible;
+    text-align: center;
+  }
+
+  .handwriting-text {
+    display: inline-block;
+    white-space: pre;
+    padding: 3px 8px;
+    margin: -3px -8px;
+    font-family: 'Caveat', cursive;
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.08;
+    color: #fff6e8;
+    text-shadow: 0 0 12px rgba(255, 173, 64, 0.55), 0 2px 4px rgba(0, 0, 0, 0.9);
+    clip-path: inset(-12px 100% -12px -12px);
+    will-change: clip-path;
+  }
+
+  /* Varyasyonlara göre el yazısı stilleri */
+  .theme-crimson .handwriting-text {
+    font-family: 'Kalam', cursive;
+    font-size: 24px;
+    color: #ff564e;
+    text-shadow: 0 0 14px rgba(255, 59, 48, 0.65), 0 2px 4px rgba(0,0,0,0.95);
+  }
+  .theme-etch .handwriting-text {
+    font-family: 'Permanent Marker', 'Caveat', cursive;
+    font-size: 21px;
+    letter-spacing: 0.3px;
+    color: #ffe2a8;
+    text-shadow: 0 0 16px rgba(255, 190, 80, 0.95), 0 0 3px #fff;
+  }
+  .theme-minimal .handwriting-text {
+    font-family: 'Caveat', cursive;
+    font-size: 28px;
+    color: #ffffff;
+    text-shadow: 0 0 10px rgba(255, 255, 255, 0.45), 0 2px 4px rgba(0,0,0,0.9);
+  }
+
+  /* Kalem / Kazıma Ucu Işığı */
+  .pen-tip {
+    position: absolute;
+    top: 50%;
+    left: 0%;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 12px 4px var(--amber), 0 0 22px 6px rgba(255, 173, 64, 0.5);
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .theme-crimson .pen-tip {
+    background: #ffd4d0;
+    box-shadow: 0 0 12px 4px var(--danger), 0 0 22px 6px rgba(255, 59, 48, 0.55);
+  }
+
+  /* El yazısı alt çizgisi (SVG stroke animasyonu) */
+  .hand-underline {
+    width: 82%;
+    height: 14px;
+    margin-top: -2px;
+    overflow: visible;
+  }
+  .hand-underline path {
+    fill: none;
+    stroke: var(--amber);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-dasharray: 160;
+    stroke-dashoffset: 160;
+    filter: drop-shadow(0 0 4px rgba(255, 173, 64, 0.7));
+  }
+  .theme-crimson .hand-underline path {
+    stroke: #ff453a;
+    filter: drop-shadow(0 0 5px rgba(255, 59, 48, 0.8));
+  }
+
+  .card-bottom-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid rgba(255, 255, 255, 0.10);
+    padding-top: 7px;
+  }
+  .card-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 1.4px;
+    color: rgba(255, 255, 255, 0.52);
+  }
+  .card-time {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    color: rgba(255, 173, 64, 0.65);
+  }
+
+  /* Kıvılcım / Mürekkep Partikülleri */
+  .spark-dot {
+    position: fixed;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 45;
+  }
+
+  /* Aktif Varyasyon Açıklama Şeridi (Sağ Altta Minimap Üstünde) */
+  .info-toast {
+    position: fixed;
+    bottom: 152px;
+    right: 20px;
+    width: 240px;
+    background: rgba(11, 14, 18, 0.82);
+    border-left: 3px solid var(--amber);
+    padding: 9px 12px;
+    font-size: 12px;
+    color: var(--text-dim);
+    z-index: 15;
+    line-height: 1.35;
+  }
+  .info-toast strong { color: #fff; display: block; margin-bottom: 2px; font-size: 13px; }
+</style>
+</head>
+<body>
+
+  <!-- Arka Plan -->
+  <div class="game-backdrop"></div>
+  <div class="tactical-grid"></div>
+  <div class="crosshair"><div class="crosshair-dot"></div></div>
+  <div class="edge-flash" id="edgeFlash"></div>
+
+  <!-- Üst-Orta Simüle HUD (Kartlar) -->
+  <div class="hud-top-center">
+    <div class="lbl">KARTLAR</div>
+    <div class="hud-card-pips">
+      <div class="hud-pip collected"></div>
+      <div class="hud-pip collected"></div>
+      <div class="hud-pip"></div>
+    </div>
+  </div>
+
+  <!-- Sağ-Üst Simüle Kill Feed -->
+  <div class="hud-killfeed" id="killFeed"></div>
+
+  <!-- Sol-Alt Simüle Oyuncu HUD -->
+  <div class="hud-bottom-left">
+    <div class="hud-status-box">
+      <div class="hud-op-row">
+        <span class="hud-op-name">VISIONER</span>
+        <span style="color: var(--text-dim);">● MAVİ TAKIM</span>
+      </div>
+      <div class="hud-stats">
+        <div>
+          <div class="hud-stat-lbl">CAN</div>
+          <div class="hud-stat-val">105<span>/105</span></div>
+        </div>
+        <div>
+          <div class="hud-stat-lbl">MERMİ</div>
+          <div class="hud-stat-val">28<span>/28</span></div>
+        </div>
+      </div>
+      <div class="hud-hp-bar"><div class="hud-hp-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Sağ-Alt Simüle Minimap -->
+  <div class="hud-minimap">
+    <div class="minimap-inner">
+      <div class="mm-cone"></div>
+      <div class="mm-dot"></div>
+    </div>
+  </div>
+
+  <!-- Seçili Örnek Açıklaması -->
+  <div class="info-toast" id="variantInfo">
+    <strong>Örnek 1: İskambil Yelpazesi</strong>
+    Alt ortada hafif yelpaze şeklinde dizilir. Sodyum kehribarı çerçeve + sıcak el yazısı imzası.
+  </div>
+
+  <!-- Kontrol Paneli -->
+  <div class="control-bar">
+    <div class="control-header">
+      <span class="control-title">Kill Kartı Önizleme</span>
+      <span class="control-badge">TACTICAL DARK</span>
+    </div>
+
+    <div class="section-label">Tasarım Örnekleri (Varyasyon Seç)</div>
+    <div class="variant-grid" id="variantGrid">
+      <button class="variant-btn active" data-variant="fan">
+        <span class="v-name">1. Kehribar Yelpaze</span>
+        <span class="v-desc">Klasik kart + iskambil yelpazesi</span>
+      </button>
+      <button class="variant-btn" data-variant="crimson">
+        <span class="v-name">2. Kızıl Mürekkep</span>
+        <span class="v-desc">Kırmızı imza + yatay sıra</span>
+      </button>
+      <button class="variant-btn" data-variant="etch">
+        <span class="v-name">3. Lazer Kazıma</span>
+        <span class="v-desc">Kıvılcımlı kazıma + kompakt deste</span>
+      </button>
+      <button class="variant-btn" data-variant="minimal">
+        <span class="v-name">4. Minimal Vitrin</span>
+        <span class="v-desc">Temiz beyaz yazı + ince alt raf</span>
+      </button>
+    </div>
+
+    <div class="section-label">Kurban İsmi (Boş = Rastgele)</div>
+    <div class="input-row">
+      <input type="text" class="tactical-input" id="customName" placeholder="Örn: Gölge_88" maxlength="24" />
+      <button class="mini-toggle on" id="soundToggle" title="Sentez ses efekti">SES: AÇIK</button>
+    </div>
+
+    <div class="action-row">
+      <button class="btn-kill" id="btnKill">☠ ADAM ÖLDÜR</button>
+      <button class="btn-secondary" id="btnMulti" title="Art arda 3 kill simüle et">×3</button>
+      <button class="btn-secondary" id="btnClear" title="Kartları temizle">TEMİZLE</button>
+    </div>
+
+    <div class="hint-line">
+      <span>Hızlı test: <kbd>SPACE</kbd> tuşu</span>
+      <span>×3 ile seri kill kuyruğu</span>
+    </div>
+  </div>
+
+  <!-- Alt Orta Yerleşim Etiketi -->
+  <div class="dock-guide">
+    <div class="dock-label" id="dockLabel">ELENEN HEDEFLER</div>
+  </div>
+  <div class="dock-count-badge" id="dockCountBadge"></div>
+
+  <!-- Kill Kartlarının Canlandığı Katman -->
+  <div class="kill-stage-layer" id="stageLayer"></div>
+
+<script>
+(() => {
+  const NAMES = [
+    "Gölge_88", "KızılŞahin_TR", "Bozkurt_TR", "Hayalet_07",
+    "ÇelikYumruk_34", "Fırtına", "Sniper_Ömer", "KaranlıkAvcı",
+    "Akrep_34", "Valkür", "Kuzgun_Operatör", "Sancak_X", "DemirPençe"
+  ];
+  const WEAPONS = ["M4A1-S", "AWP", "BIÇAK", "MP5-SD", "DEAGLE"];
+
+  const VARIANT_META = {
+    fan: {
+      title: "Örnek 1: Kehribar Yelpaze",
+      desc: "Oyundaki füme cam + kehribar erişim kartı. İsim sıcak el yazısıyla yazılıp alt ortada iskambil yelpazesi gibi yerleşir.",
+      themeClass: "theme-amber",
+      edgeColor: "amber",
+      borderHex: "#ffad40",
+      rimGlow: "rgba(255, 173, 64, 0.35)",
+      dockScale: 0.40,
+      dockBottom: 18,
+      maxVisible: 7
+    },
+    crimson: {
+      title: "Örnek 2: Kızıl Mürekkep",
+      desc: "Kill anında kart kenarı kızılötesi kırmızı parlar, kurbanın adı kırmızı mürekkeple yazılıp yatay sırada yerini alır.",
+      themeClass: "theme-crimson",
+      edgeColor: "red",
+      borderHex: "#ff5a4f",
+      rimGlow: "rgba(255, 59, 48, 0.36)",
+      dockScale: 0.37,
+      dockBottom: 16,
+      maxVisible: 6
+    },
+    etch: {
+      title: "Örnek 3: Lazer Kazıma",
+      desc: "İsim cam yüzeye kıvılcımlar çıkararak kazınır. Alt ortada sıkı üst üste binen taktik deste + toplam kill sayacı oluşturur.",
+      themeClass: "theme-etch",
+      edgeColor: "amber",
+      borderHex: "#ffc15e",
+      rimGlow: "rgba(255, 193, 94, 0.42)",
+      dockScale: 0.38,
+      dockBottom: 20,
+      maxVisible: 5
+    },
+    minimal: {
+      title: "Örnek 4: Minimal Vitrin",
+      desc: "Çatışma görüşünü kapatmamak için kartlar çok daha kompakt küçülür ve alt kenara ince bir şerit halinde dizilir.",
+      themeClass: "theme-minimal",
+      edgeColor: "amber",
+      borderHex: "#ffad40",
+      rimGlow: "rgba(255, 173, 64, 0.25)",
+      dockScale: 0.30,
+      dockBottom: 12,
+      maxVisible: 8
+    }
+  };
+
+  let currentVariant = "fan";
+  let soundEnabled = true;
+  let killCounter = 0;
+  let settledCards = []; // { el, name, id }
+  let killQueue = [];
+  let isAnimatingHero = false;
+  let nameIndex = 0;
+
+  const stageLayer = document.getElementById("stageLayer");
+  const killFeed = document.getElementById("killFeed");
+  const edgeFlash = document.getElementById("edgeFlash");
+  const dockLabel = document.getElementById("dockLabel");
+  const dockCountBadge = document.getElementById("dockCountBadge");
+  const variantInfo = document.getElementById("variantInfo");
+  const customNameInput = document.getElementById("customName");
+  const soundToggle = document.getElementById("soundToggle");
+
+  // ── Web Audio API: Hafif Sentez Kill & Kalem Çizik Sesi ──
+  let audioCtx = null;
+  function getAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playKillSound() {
+    if (!soundEnabled) return;
+    const ctx = getAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Derin taktik kill confirm "bong"
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(68, now + 0.18);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+
+    // Metalik kart çıkış tıkırtısı
+    const osc2 = ctx.createOscillator();
+    const g2 = ctx.createGain();
+    osc2.type = "sine";
+    osc2.frequency.setValueAtTime(1180, now);
+    osc2.frequency.exponentialRampToValueAtTime(620, now + 0.06);
+    g2.gain.setValueAtTime(0.08, now);
+    g2.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    osc2.connect(g2).connect(ctx.destination);
+    osc2.start(now);
+    osc2.stop(now + 0.08);
+  }
+
+  function playScratchSound(durationSec) {
+    if (!soundEnabled) return;
+    const ctx = getAudio();
+    if (!ctx) return;
+    const bufferSize = Math.floor(ctx.sampleRate * durationSec);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      // Kesikli kalem/kazıma dokusu
+      const t = i / ctx.sampleRate;
+      const pulse = 0.55 + 0.45 * Math.sin(t * 48);
+      data[i] = (Math.random() * 2 - 1) * 0.18 * pulse;
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = currentVariant === "etch" ? 3600 : 2100;
+    filter.Q.value = 2.8;
+
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.06);
+    gain.gain.linearRampToValueAtTime(0.08, now + durationSec * 0.8);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+
+    noise.connect(filter).connect(gain).connect(ctx.destination);
+    noise.start(now);
+  }
+
+  function playSettleSound() {
+    if (!soundEnabled) return;
+    const ctx = getAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.09);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  // Uzun isimleri kart içine sığacak şekilde akıllı satırlara böl
+  function splitNameToLines(name, maxPerLine = 8) {
+    const clean = name.trim();
+    if (clean.length <= maxPerLine) return [clean];
+
+    // Boşluk varsa kelimelerden böl
+    if (clean.includes(" ")) {
+      const words = clean.split(/\s+/);
+      const lines = [];
+      let cur = "";
+      for (const w of words) {
+        if (!cur) {
+          cur = w;
+        } else if ((cur + " " + w).length <= maxPerLine + 1) {
+          cur += " " + w;
+        } else {
+          lines.push(cur);
+          cur = w;
+        }
+      }
+      if (cur) lines.push(cur);
+      // Hâlâ çok uzun tek bir parça varsa onu da böl
+      return lines.flatMap(l => l.length > maxPerLine + 2 ? chunkWord(l, maxPerLine) : [l]).slice(0, 3);
+    }
+
+    // Alt çizgi / tire varsa ortalara yakın yerden böl
+    const sepMatch = [...clean.matchAll(/[_-]/g)];
+    if (sepMatch.length > 0 && clean.length <= maxPerLine * 2 + 2) {
+      const mid = clean.length / 2;
+      let best = sepMatch[0].index;
+      for (const m of sepMatch) {
+        if (Math.abs(m.index - mid) < Math.abs(best - mid)) best = m.index;
+      }
+      const p1 = clean.slice(0, best + 1);
+      const p2 = clean.slice(best + 1);
+      if (p1.length > 0 && p2.length > 0 && p1.length <= maxPerLine + 2 && p2.length <= maxPerLine + 2) {
+        return [p1, p2];
+      }
+    }
+
+    // Büyük harf geçişi (CamelCase: KızılŞahin, ÇelikYumruk) varsa oradan böl
+    const camelIdx = clean.slice(2, -1).search(/[A-ZÇĞİÖŞÜ]/);
+    if (camelIdx !== -1 && clean.length <= maxPerLine * 2 + 2) {
+      const cut = camelIdx + 2;
+      const p1 = clean.slice(0, cut);
+      const p2 = clean.slice(cut);
+      if (p1.length <= maxPerLine + 2 && p2.length <= maxPerLine + 2) {
+        return [p1, p2];
+      }
+    }
+
+    return chunkWord(clean, maxPerLine).slice(0, 3);
+  }
+
+  function chunkWord(str, maxLen) {
+    const count = Math.ceil(str.length / maxLen);
+    const size = Math.ceil(str.length / count);
+    const out = [];
+    for (let i = 0; i < str.length; i += size) {
+      out.push(str.slice(i, i + size));
+    }
+    return out;
+  }
+
+  // ── Kart SVG & DOM Oluşturucu (Card.gd geometrisiyle birebir) ──
+  function buildCardElement(victimName, killNo, variantKey) {
+    const meta = VARIANT_META[variantKey];
+    const card = document.createElement("div");
+    card.className = `tactical-card ${meta.themeClass}`;
+    const uid = `cg_${killNo}_${Math.floor(Math.random() * 9999)}`;
+
+    // 170x244 viewBox — üst-sağ geniş pah (38px), diğer köşeler 14px pah
+    const pts = "14,2 132,2 168,38 168,230 156,242 14,242 2,230 2,14";
+    const innerPts = "17,6 130,6 164,40 164,228 154,238 16,238 6,228 6,16";
+
+    const nowStr = new Date().toLocaleTimeString("tr-TR", { minute: "2-digit", second: "2-digit" });
+    const maxChars = variantKey === "etch" ? 7 : 8;
+    const lines = splitNameToLines(victimName, maxChars);
+    const linesHtml = lines
+      .map(line => `<div class="handwriting-line"><span class="handwriting-text">${escapeHtml(line)}</span></div>`)
+      .join("");
+
+    card.innerHTML = `
+      <svg class="card-svg-frame" viewBox="0 0 170 244" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="glass_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#141a22" stop-opacity="0.90"/>
+            <stop offset="52%" stop-color="#0d1117" stop-opacity="0.86"/>
+            <stop offset="100%" stop-color="#191612" stop-opacity="0.92"/>
+          </linearGradient>
+          <linearGradient id="diag_${uid}" x1="0%" y1="0%" x2="100%" y2="80%">
+            <stop offset="32%" stop-color="#ffffff" stop-opacity="0"/>
+            <stop offset="48%" stop-color="#ffffff" stop-opacity="0.09"/>
+            <stop offset="62%" stop-color="#ffffff" stop-opacity="0"/>
+          </linearGradient>
+          <filter id="glow_${uid}" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="2.4" result="blur"/>
+            <feMerge>
+              <feMergeNode in="blur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+        </defs>
+
+        <!-- Füme cam gövde -->
+        <polygon points="${pts}" fill="url(#glass_${uid})" />
+        <!-- Diyagonal cam yansıması (Card.gd shader gibi) -->
+        <polygon points="${pts}" fill="url(#diag_${uid})" />
+        <!-- İç ince kehribar/kızıl parıltı çizgisi -->
+        <polygon points="${innerPts}" fill="none" stroke="${meta.rimGlow}" stroke-width="1" />
+        <!-- Ana 3D kenar çerçevesi -->
+        <polygon points="${pts}" fill="none" stroke="${meta.borderHex}" stroke-width="2.4" filter="url(#glow_${uid})" />
+        <!-- Üst-sol imzalı yatay erişim şeridi (MenuCards3D & Card.gd) -->
+        <rect x="20" y="18" width="44" height="4.5" rx="1.5" fill="${meta.borderHex}" filter="url(#glow_${uid})" />
+      </svg>
+
+      <div class="card-glint-wrap">
+        <div class="card-glint"></div>
+      </div>
+
+      <div class="card-inner">
+        <div class="card-top-meta">
+          <span class="card-code">K-${String(killNo).padStart(2, "0")}</span>
+          <svg class="card-skull-mini" viewBox="0 0 24 24" fill="none">
+            <path d="M12 3C7.8 3 4.5 6 4.5 9.8C4.5 12 5.6 13.9 7.3 15.1V18.2C7.3 18.8 7.8 19.3 8.4 19.3H15.6C16.2 19.3 16.7 18.8 16.7 18.2V15.1C18.4 13.9 19.5 12 19.5 9.8C19.5 6 16.2 3 12 3Z" stroke="${variantKey === 'crimson' ? '#ff453a' : '#ffad40'}" stroke-width="1.8"/>
+            <circle cx="9.2" cy="10.2" r="1.4" fill="${variantKey === 'crimson' ? '#ff453a' : '#ffad40'}"/>
+            <circle cx="14.8" cy="10.2" r="1.4" fill="${variantKey === 'crimson' ? '#ff453a' : '#ffad40'}"/>
+            <path d="M10 19.3V16.8M12 19.3V16.8M14 19.3V16.8" stroke="${variantKey === 'crimson' ? '#ff453a' : '#ffad40'}" stroke-width="1.5"/>
+          </svg>
+        </div>
+
+        <div class="handwriting-zone">
+          <div class="handwriting-wrap">
+            ${linesHtml}
+            <div class="pen-tip"></div>
+          </div>
+          <svg class="hand-underline" viewBox="0 0 140 16">
+            <path d="M 6,11 Q 45,4 82,8 T 134,5" />
+          </svg>
+        </div>
+
+        <div class="card-bottom-meta">
+          <span class="card-tag">ELENDİ</span>
+          <span class="card-time">${nowStr}</span>
+        </div>
+      </div>
+    `;
+
+    // Satır sayısı ve en uzun satıra göre fontu kart içine tam oturt
+    const longestLine = Math.max(...lines.map(l => l.length));
+    const textEls = card.querySelectorAll(".handwriting-text");
+    let sizePx = variantKey === "etch" ? 21 : (variantKey === "crimson" ? 24 : 30);
+    if (lines.length >= 3) {
+      sizePx = Math.round(sizePx * 0.72);
+    } else if (lines.length === 2) {
+      sizePx = Math.round(sizePx * 0.86);
+    }
+    if (longestLine >= 9) {
+      sizePx = Math.min(sizePx, variantKey === "etch" ? 16 : 21);
+    } else if (longestLine >= 8) {
+      sizePx = Math.min(sizePx, variantKey === "etch" ? 18 : 24);
+    }
+    textEls.forEach(el => { el.style.fontSize = `${sizePx}px`; });
+
+    return card;
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // ── Kıvılcım / Mürekkep Partikülü ──
+  function spawnSpark(x, y, isCrimson) {
+    const dot = document.createElement("div");
+    dot.className = "spark-dot";
+    const size = 2.5 + Math.random() * 3.5;
+    dot.style.width = `${size}px`;
+    dot.style.height = `${size}px`;
+    dot.style.left = `${x}px`;
+    dot.style.top = `${y}px`;
+    dot.style.background = isCrimson
+      ? (Math.random() > 0.4 ? "#ff453a" : "#ffd2cc")
+      : (Math.random() > 0.35 ? "#ffad40" : "#fff5db");
+    dot.style.boxShadow = isCrimson
+      ? "0 0 8px #ff3b30"
+      : "0 0 8px #ffad40";
+    document.body.appendChild(dot);
+
+    const vx = (Math.random() - 0.5) * 70;
+    const vy = -25 - Math.random() * 55;
+    const life = 260 + Math.random() * 240;
+
+    const anim = dot.animate([
+      { transform: "translate(0, 0) scale(1)", opacity: 1 },
+      { transform: `translate(${vx}px, ${vy}px) scale(0.15)`, opacity: 0 }
+    ], { duration: life, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+
+    anim.onfinish = () => dot.remove();
+  }
+
+  // ── Sağ Üst Kill Feed Güncelleme ──
+  function pushKillFeed(victimName) {
+    const weapon = WEAPONS[Math.floor(Math.random() * WEAPONS.length)];
+    const row = document.createElement("div");
+    row.className = "kf-item";
+    row.innerHTML = `<span class="kf-killer">Kobra_42</span><span class="kf-gun">[${weapon}]</span><span class="kf-victim">${escapeHtml(victimName)}</span>`;
+    killFeed.prepend(row);
+    while (killFeed.children.length > 4) {
+      killFeed.lastChild.remove();
+    }
+  }
+
+  // ── Alt Orta Kenar Parıltısı ──
+  function triggerEdgeFlash(colorType) {
+    edgeFlash.className = `edge-flash ${colorType}`;
+    edgeFlash.style.opacity = "1";
+    setTimeout(() => { edgeFlash.style.opacity = "0"; }, 220);
+  }
+
+  // ── Yerleşmiş Kartların Alt Orta Pozisyonlarını Hesapla ──
+  function computeDockTransform(index, total, variantKey) {
+    const meta = VARIANT_META[variantKey];
+    const scale = meta.dockScale;
+    const centerIdx = (total - 1) / 2;
+    const offset = index - centerIdx;
+
+    if (variantKey === "fan") {
+      // İskambil yelpazesi: hafif kavis + açı
+      const spreadX = Math.min(45, 240 / Math.max(total, 1));
+      const x = offset * spreadX;
+      const rot = offset * 6.5;
+      const arcY = Math.abs(offset) * Math.abs(offset) * 3.1;
+      const y = -(meta.dockBottom - arcY);
+      return { x, y, scale, rot, z: 20 + index };
+    }
+
+    if (variantKey === "crimson") {
+      // Temiz yatay sıra
+      const spacing = Math.min(70, 380 / Math.max(total, 1));
+      const x = offset * spacing;
+      const y = -meta.dockBottom;
+      return { x, y, scale, rot: 0, z: 20 + index };
+    }
+
+    if (variantKey === "etch") {
+      // Sıkı üst üste binen taktik deste
+      const spacing = 23;
+      const x = offset * spacing;
+      const rot = offset * 3.2;
+      const y = -meta.dockBottom;
+      return { x, y, scale, rot, z: 20 + index };
+    }
+
+    // Minimal vitrin: çok kompakt, alçak yatay raf
+    const spacing = Math.min(56, 365 / Math.max(total, 1));
+    const x = offset * spacing;
+    const y = -meta.dockBottom;
+    return { x, y, scale, rot: 0, z: 20 + index };
+  }
+
+  function layoutSettledCards() {
+    const meta = VARIANT_META[currentVariant];
+    // Görünür limitin üstündeki en eski kartları yumuşakça kaldır
+    while (settledCards.length > meta.maxVisible) {
+      const oldest = settledCards.shift();
+      oldest.el.style.transition = "transform 0.35s ease, opacity 0.35s ease";
+      oldest.el.style.opacity = "0";
+      oldest.el.style.transform += " translateY(40px) scale(0.5)";
+      setTimeout(() => oldest.el.remove(), 360);
+    }
+
+    const total = settledCards.length;
+    dockLabel.classList.toggle("visible", total > 0);
+
+    if (currentVariant === "etch" && killCounter > 0) {
+      dockCountBadge.textContent = `TOPLAM ELENEN: ${killCounter}`;
+      dockCountBadge.classList.add("visible");
+    } else {
+      dockCountBadge.classList.remove("visible");
+    }
+
+    settledCards.forEach((item, idx) => {
+      const t = computeDockTransform(idx, total, currentVariant);
+      item.baseTransform = `translate(-50%, ${t.y}px) translateX(${t.x}px) scale(${t.scale}) rotate(${t.rot}deg)`;
+      item.el.style.zIndex = String(t.z);
+      item.el.style.transform = item.baseTransform;
+    });
+  }
+
+  // ── 3 AŞAMALI ANA ANİMASYON: ÇIKIŞ+BÜYÜME -> EL YAZISI -> KÜÇÜLÜP YERLEŞME ──
+  async function animateKillCard(victimName) {
+    isAnimatingHero = true;
+    killCounter++;
+    const variantKey = currentVariant;
+    const meta = VARIANT_META[variantKey];
+
+    playKillSound();
+    pushKillFeed(victimName);
+    triggerEdgeFlash(meta.edgeColor);
+
+    const card = buildCardElement(victimName, killCounter, variantKey);
+    card.style.zIndex = "80";
+    // Başlangıç: ekranın altından küçük ve hafif eğik çıkacak
+    card.style.opacity = "0";
+    card.style.transform = "translate(-50%, 160px) scale(0.55) rotateX(26deg) rotateZ(-5deg)";
+    stageLayer.appendChild(card);
+
+    // Gerçek piksel genişliğine göre kart içine taşmayacak şekilde son ince ölçekleme
+    const maxLineW = 124;
+    const allLines = [...card.querySelectorAll(".handwriting-text")];
+    let widest = 0;
+    allLines.forEach(el => { widest = Math.max(widest, el.scrollWidth - 16); });
+    if (widest > maxLineW) {
+      const ratio = maxLineW / widest;
+      allLines.forEach(el => {
+        const curSize = parseFloat(getComputedStyle(el).fontSize);
+        el.style.fontSize = `${Math.max(12, Math.floor(curSize * ratio))}px`;
+      });
+    }
+
+    // Kuyrukta başka kill varsa animasyonu biraz hızlandır
+    const fast = killQueue.length > 0 ? 0.68 : 1.0;
+
+    // AŞAMA 1: Alt taraftan büyüyerek ekranın orta-altına çıkış
+    await nextFrame();
+    card.classList.add("glint-run");
+    const riseAnim = card.animate([
+      { transform: "translate(-50%, 116px) scale(0.37) rotateX(22deg) rotateZ(-5deg)", opacity: 0 },
+      { transform: "translate(-50%, -130px) scale(0.76) rotateX(4deg) rotateZ(1.2deg)", opacity: 1, offset: 0.72 },
+      { transform: "translate(-50%, -118px) scale(0.71) rotateX(0deg) rotateZ(0deg)", opacity: 1 }
+    ], {
+      duration: Math.round(270 * fast),
+      easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+      fill: "forwards"
+    });
+    await riseAnim.finished;
+    card.style.opacity = "1";
+    card.style.transform = "translate(-50%, -118px) scale(0.71) rotateX(0deg) rotateZ(0deg)";
+    riseAnim.cancel();
+
+    // AŞAMA 2: El yazısı ile karakter ismini satır satır yazma
+    const textEls = [...card.querySelectorAll(".handwriting-text")];
+    const penTip = card.querySelector(".pen-tip");
+    const underlinePath = card.querySelector(".hand-underline path");
+
+    const writeMs = Math.round(Math.min(580, Math.max(300, victimName.length * 40)) * fast);
+    playScratchSound(writeMs / 1000);
+    penTip.style.opacity = "1";
+
+    await animateHandwritingLines(textEls, penTip, writeMs, variantKey);
+
+    // Altına el yazısı çekiş çizgisi
+    penTip.style.opacity = "0";
+    const lineAnim = underlinePath.animate([
+      { strokeDashoffset: 160 },
+      { strokeDashoffset: 0 }
+    ], {
+      duration: Math.round(140 * fast),
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      fill: "forwards"
+    });
+    await lineAnim.finished;
+
+    // Kısa okunma beklemesi
+    await sleep(Math.round(200 * fast));
+
+    // AŞAMA 3: Küçülerek ekranın alt orta kısmına yerleşme
+    playSettleSound();
+    const record = { el: card, name: victimName, id: killCounter, baseTransform: "" };
+    settledCards.push(record);
+
+    // Mevcut kartları kaydırırken yeni kartın hedef pozisyonunu al
+    const futureTotal = Math.min(settledCards.length, meta.maxVisible);
+    const targetIdx = futureTotal - 1;
+    const t = computeDockTransform(targetIdx, futureTotal, variantKey);
+    const targetTransform = `translate(-50%, ${t.y}px) translateX(${t.x}px) scale(${t.scale}) rotate(${t.rot}deg)`;
+
+    // Diğer yerleşmiş kartlar yeni kart için yer açsın
+    layoutSettledCards();
+
+    // Yeni kart sahneden alt-orta yuvaya süzülerek küçülsün
+    const settleAnim = card.animate([
+      { transform: "translate(-50%, -118px) scale(0.71) rotate(0deg)" },
+      { transform: targetTransform }
+    ], {
+      duration: Math.round(300 * fast),
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      fill: "forwards"
+    });
+    await settleAnim.finished;
+    card.style.transform = targetTransform;
+    settleAnim.cancel();
+
+    card.classList.add("settled");
+    layoutSettledCards();
+
+    isAnimatingHero = false;
+    processQueue();
+  }
+
+  // Karakter adını satır satır soldan sağa el yazısı gibi aç + kalem ucu & kıvılcım takibi
+  async function animateHandwritingLines(textEls, penTip, totalDurationMs, variantKey) {
+    const totalChars = Math.max(1, textEls.reduce((s, el) => s + el.textContent.length, 0));
+    const wrapEl = penTip.parentElement;
+
+    for (const textEl of textEls) {
+      const lineDur = Math.max(110, Math.round(totalDurationMs * (textEl.textContent.length / totalChars)));
+      await animateSingleLine(textEl, wrapEl, penTip, lineDur, variantKey);
+    }
+  }
+
+  function animateSingleLine(textEl, wrapEl, penTip, durationMs, variantKey) {
+    return new Promise(resolve => {
+      const start = performance.now();
+      let lastSpark = 0;
+
+      function step(now) {
+        const elapsed = now - start;
+        const p = Math.min(1, elapsed / durationMs);
+        const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        const pct = eased * 100;
+
+        textEl.style.clipPath = `inset(-12px ${100 - pct}% -12px -12px)`;
+
+        // Kalem ucunu aktif satırın gerçek konumuna oturt (8px iç boşluğu hesaba kat)
+        const padX = 8;
+        const lineLeft = textEl.offsetLeft + padX;
+        const lineTop = textEl.offsetTop;
+        const lineW = Math.max(1, textEl.offsetWidth - padX * 2);
+        const lineH = textEl.offsetHeight;
+        const wobbleY = Math.sin(elapsed * 0.045) * (lineH * 0.16);
+        penTip.style.left = `${lineLeft + lineW * eased}px`;
+        penTip.style.top = `${lineTop + lineH * 0.52 + wobbleY}px`;
+
+        // Kıvılcım / mürekkep sıçraması
+        const sparkInterval = variantKey === "etch" ? 24 : 50;
+        if (now - lastSpark > sparkInterval && p > 0.04 && p < 0.96) {
+          lastSpark = now;
+          const rect = penTip.getBoundingClientRect();
+          spawnSpark(rect.left + rect.width / 2, rect.top + rect.height / 2, variantKey === "crimson");
+        }
+
+        if (p < 1) {
+          requestAnimationFrame(step);
+        } else {
+          textEl.style.clipPath = "none";
+          resolve();
+        }
+      }
+      requestAnimationFrame(step);
+    });
+  }
+
+  function nextFrame() {
+    return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }
+  function sleep(ms) {
+    return new Promise(r => setTimeout(r, ms));
+  }
+
+  function processQueue() {
+    if (isAnimatingHero || killQueue.length === 0) return;
+    const nextName = killQueue.shift();
+    animateKillCard(nextName);
+  }
+
+  function triggerKill(explicitName) {
+    const typed = customNameInput.value.trim();
+    const name = explicitName || typed || NAMES[nameIndex++ % NAMES.length];
+    killQueue.push(name);
+    processQueue();
+  }
+
+  function clearAllCards() {
+    killQueue = [];
+    killCounter = 0;
+    settledCards.forEach(c => c.el.remove());
+    settledCards = [];
+    dockLabel.classList.remove("visible");
+    dockCountBadge.classList.remove("visible");
+  }
+
+  // ── Olay Dinleyicileri ──
+  document.getElementById("btnKill").addEventListener("click", () => triggerKill());
+
+  document.getElementById("btnMulti").addEventListener("click", () => {
+    triggerKill(NAMES[nameIndex++ % NAMES.length]);
+    setTimeout(() => triggerKill(NAMES[nameIndex++ % NAMES.length]), 120);
+    setTimeout(() => triggerKill(NAMES[nameIndex++ % NAMES.length]), 240);
+  });
+
+  document.getElementById("btnClear").addEventListener("click", clearAllCards);
+
+  soundToggle.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    soundToggle.textContent = soundEnabled ? "SES: AÇIK" : "SES: KAPALI";
+    soundToggle.classList.toggle("on", soundEnabled);
+  });
+
+  document.getElementById("variantGrid").addEventListener("click", (e) => {
+    const btn = e.target.closest(".variant-btn");
+    if (!btn) return;
+    const v = btn.dataset.variant;
+    if (!VARIANT_META[v]) return;
+    currentVariant = v;
+
+    document.querySelectorAll(".variant-btn").forEach(b => b.classList.toggle("active", b === btn));
+    const meta = VARIANT_META[v];
+    variantInfo.innerHTML = `<strong>${meta.title}</strong>${meta.desc}`;
+
+    // Mevcut yerleşmiş kartları yeni düzene göre hemen yeniden diz
+    layoutSettledCards();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && document.activeElement !== customNameInput) {
+      e.preventDefault();
+      triggerKill();
+    }
+  });
+})();
+</script>
+</body>
+</html>

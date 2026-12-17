@@ -12,6 +12,10 @@ signal exploded(pos: Vector3, is_flash: bool)
 const SMOKE_CLOUD := preload("res://scenes/world/SmokeCloud.gd")
 const EXPLOSION_FX := preload("res://scenes/fx/ExplosionFx.gd")
 const SFX := preload("res://scenes/audio/Sfx.gd")
+const MODEL_GRENADE := "res://asset model/PowerUp_Grenade.glb"
+const MODEL_FLASH   := "res://asset model/PowerUp_Flashbang.glb"
+const MODEL_SMOKE   := "res://asset model/PowerUp_Smoke.glb"
+const MODEL_TARGET_SIZE := 0.36
 ## Yerel oyuncu patlamaya bu mesafeden (m) yakınsa yakın patlama sesi (bomba-1), uzaksa uzak ses (bomba-2).
 ## Varsayılan patlama yarıçapı 4 m → 10 m "hemen yanında" sayılır.
 const NEAR_SOUND_DIST := 10.0
@@ -29,8 +33,8 @@ var _color := Color.WHITE
 var _t := 0.0
 var _exploded := false
 
-var _ball: MeshInstance3D
-var _ball_mat: StandardMaterial3D
+var _visual: Node3D
+var _blink_mat: StandardMaterial3D
 var _warn_ring: MeshInstance3D
 var _light: OmniLight3D
 
@@ -45,18 +49,30 @@ func setup(from: Vector3, to: Vector3, flight: float, fuse: float, radius: float
 
 
 func _ready() -> void:
-	_ball = MeshInstance3D.new()
-	var s := SphereMesh.new()
-	s.radius = 0.16
-	s.height = 0.32
-	_ball.mesh = s
-	_ball_mat = StandardMaterial3D.new()
-	_ball_mat.albedo_color = Color(0.55, 0.58, 0.62) if is_flash else (Color(0.3, 0.34, 0.3) if is_smoke else Color(0.12, 0.12, 0.12))
-	_ball_mat.emission_enabled = true
-	_ball_mat.emission = Color(0.75, 0.88, 1.0) if is_flash else (Color(0.6, 0.65, 0.7) if is_smoke else Color(1.0, 0.35, 0.15))
-	_ball_mat.emission_energy_multiplier = 0.5
-	_ball.material_override = _ball_mat
-	add_child(_ball)
+	var em_col := Color(0.75, 0.88, 1.0) if is_flash else (Color(0.6, 0.65, 0.7) if is_smoke else Color(1.0, 0.35, 0.15))
+	_visual = Node3D.new()
+	add_child(_visual)
+
+	_blink_mat = StandardMaterial3D.new()
+	_blink_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_blink_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_blink_mat.albedo_color = Color(em_col.r, em_col.g, em_col.b, 0.0)
+
+	var model_path := MODEL_SMOKE if is_smoke else (MODEL_FLASH if is_flash else MODEL_GRENADE)
+	if not _add_bomb_model(model_path):
+		var ball := MeshInstance3D.new()
+		var s := SphereMesh.new()
+		s.radius = 0.16
+		s.height = 0.32
+		ball.mesh = s
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.55, 0.58, 0.62) if is_flash else (Color(0.3, 0.34, 0.3) if is_smoke else Color(0.12, 0.12, 0.12))
+		mat.emission_enabled = true
+		mat.emission = em_col
+		mat.emission_energy_multiplier = 0.5
+		ball.material_override = mat
+		ball.material_overlay = _blink_mat
+		_visual.add_child(ball)
 
 	_light = OmniLight3D.new()
 	_light.light_color = Color(0.75, 0.88, 1.0) if is_flash else Color(1.0, 0.45, 0.2)
@@ -81,6 +97,46 @@ func _ready() -> void:
 	SFX.play_at(get_tree(), "throw", _from, -8.0, 6.0, 30.0)
 
 
+func _add_bomb_model(path: String) -> bool:
+	if not ResourceLoader.exists(path):
+		return false
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return false
+	var model := scene.instantiate() as Node3D
+	if model == null:
+		return false
+	var wrapper := Node3D.new()
+	wrapper.add_child(model)
+	_visual.add_child(wrapper)
+	var has_bounds := false
+	var bounds := AABB()
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		mi.material_overlay = _blink_mat
+		var local_aabb := _relative_transform(mi, wrapper) * mi.get_aabb()
+		bounds = bounds.merge(local_aabb) if has_bounds else local_aabb
+		has_bounds = true
+	if has_bounds:
+		model.position -= bounds.get_center()
+		var max_ext := maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
+		if max_ext > 0.0001:
+			wrapper.scale = Vector3.ONE * (MODEL_TARGET_SIZE / max_ext)
+	return true
+
+
+static func _relative_transform(node: Node3D, ancestor: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != ancestor:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	if _t < _flight:
@@ -89,7 +145,8 @@ func _process(delta: float) -> void:
 		var p := _from.lerp(_to, k)
 		p.y = lerpf(_from.y, _to.y, k) + sin(k * PI) * 1.6
 		global_position = p
-		_ball.rotation.x += delta * 12.0
+		_visual.rotation.x += delta * 12.0
+		_visual.rotation.z += delta * 4.5
 	elif _t < _flight + _fuse:
 		global_position = _to
 		_warn_ring.visible = not is_flash and not is_smoke
@@ -97,7 +154,7 @@ func _process(delta: float) -> void:
 		# Fitil: giderek hızlanan yanıp sönme
 		var f := (_t - _flight) / _fuse
 		var blink := fmod(_t * lerpf(4.0, 14.0, f), 1.0) > 0.5
-		_ball_mat.emission_energy_multiplier = 4.0 if blink else 0.6
+		_blink_mat.albedo_color.a = 0.55 if blink else 0.0
 		_light.light_energy = 2.5 if blink else 0.5
 		(_warn_ring.material_override as StandardMaterial3D).albedo_color.a = 0.25 + 0.35 * f
 	elif not _exploded:
@@ -114,7 +171,7 @@ func _local_distance() -> float:
 
 func _explode() -> void:
 	_exploded = true
-	_ball.visible = false
+	_visual.visible = false
 	_warn_ring.visible = false
 	# Ses (her peer kendi yerel bombasında — konumlu)
 	if is_smoke:

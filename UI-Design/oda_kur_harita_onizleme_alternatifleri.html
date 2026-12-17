@@ -1,0 +1,1716 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Oda Kur — Harita Önizleyici UI Alternatifleri (Sis &amp; Cam)</title>
+<style>
+  :root {
+    --bg: #080a0d;
+    --surface: rgba(13, 16, 20, 0.88);
+    --surface-solid: #0f1216;
+    --surface-2: rgba(24, 28, 34, 0.85);
+    --surface-3: rgba(36, 42, 50, 0.9);
+    --border: rgba(255, 255, 255, 0.13);
+    --border-strong: rgba(255, 255, 255, 0.3);
+    --text: #f3f6fa;
+    --text-dim: #8c98a6;
+    --text-muted: #5d6774;
+    --accent: #f5a623;
+    --accent-soft: rgba(245, 166, 35, 0.14);
+    --accent-border: rgba(245, 166, 35, 0.55);
+    --signal: #6be8a5;
+    --danger: #ff5b4d;
+    --font-ui: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Code", "Consolas", "JetBrains Mono", monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+  }
+
+  /* ── TOP PROTOTYPE SWITCHER BAR ── */
+  .proto-bar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 54px;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 18px;
+    background: rgba(9, 11, 14, 0.95);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(14px);
+  }
+
+  .proto-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .proto-brand .dot {
+    width: 8px; height: 8px;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    transform: rotate(45deg);
+  }
+  .proto-brand h1 {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .proto-brand span {
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .proto-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .proto-tab {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 7px 13px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  }
+  .proto-tab:hover {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text);
+  }
+  .proto-tab.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: inset 0 0 12px rgba(245, 166, 35, 0.18);
+  }
+
+  .proto-hint {
+    font-size: 11px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .proto-hint kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.16);
+    color: var(--text);
+  }
+
+  /* ── STAGE (SIMULATED GAME MENU BACKGROUND) ── */
+  .stage {
+    position: fixed;
+    inset: 54px 0 0 0;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(ellipse at 25% 35%, rgba(245, 166, 35, 0.11), transparent 52%),
+      radial-gradient(ellipse at 78% 70%, rgba(72, 130, 185, 0.10), transparent 55%),
+      linear-gradient(160deg, #0b0d11 0%, #060709 100%);
+  }
+
+  /* Subtle blurred title watermark behind modals like MainMenu */
+  .stage-watermark {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    padding-left: 7vw;
+    opacity: 0.16;
+    filter: blur(8px);
+    font-size: 110px;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    z-index: 0;
+  }
+
+  /* Full-screen background layer for Alt 3 */
+  .stage-bg-map {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    opacity: 0;
+    transition: opacity 0.45s ease;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .stage-bg-map.visible {
+    opacity: 1;
+  }
+  .stage-bg-map img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: brightness(0.45) contrast(1.06) saturate(1.08);
+    animation: kenBurns 22s ease-in-out infinite alternate;
+  }
+  .stage-bg-map::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, rgba(7, 9, 12, 0.92) 0%, rgba(7, 9, 12, 0.48) 46%, rgba(7, 9, 12, 0.72) 100%),
+      linear-gradient(180deg, rgba(7, 9, 12, 0.5) 0%, transparent 25%, rgba(7, 9, 12, 0.92) 100%);
+  }
+
+  @keyframes kenBurns {
+    0%   { transform: scale(1.03) translate(0%, 0%); }
+    100% { transform: scale(1.11) translate(-1.8%, -1.2%); }
+  }
+
+  /* ── SHARED TACTICAL MODAL SHELL ── */
+  .modal-shell {
+    position: relative;
+    z-index: 10;
+    background: var(--surface);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 6px;
+    backdrop-filter: blur(18px);
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75);
+  }
+  /* Corner L-Brackets like 05_AnaMenu_Oda_Kur_Paneli.png */
+  .corner {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .corner.tl { top: -4px; left: -4px; border-top: 2px solid rgba(255,255,255,0.85); border-left: 2px solid rgba(255,255,255,0.85); }
+  .corner.tr { top: -4px; right: -4px; border-top: 2px solid rgba(255,255,255,0.85); border-right: 2px solid rgba(255,255,255,0.85); }
+  .corner.bl { bottom: -4px; left: -4px; border-bottom: 2px solid rgba(255,255,255,0.85); border-left: 2px solid rgba(255,255,255,0.85); }
+  .corner.br { bottom: -4px; right: -4px; border-bottom: 2px solid rgba(255,255,255,0.85); border-right: 2px solid rgba(255,255,255,0.85); }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .breadcrumb {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  .close-x {
+    width: 28px; height: 28px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 18px;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  .close-x:hover { color: var(--text); background: rgba(255,255,255,0.08); }
+
+  .modal-title {
+    font-size: 22px;
+    font-weight: 700;
+    margin-bottom: 14px;
+    letter-spacing: -0.01em;
+  }
+
+  /* ── SHARED FORM CONTROLS (MATCHING GAME THEME) ── */
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .field-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .field-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .field-meta {
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .field-meta.warn {
+    color: var(--accent);
+  }
+
+  .row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .t-input {
+    width: 100%;
+    height: 38px;
+    padding: 0 12px;
+    background: rgba(8, 10, 13, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 5px;
+    color: var(--text);
+    font-size: 13px;
+    font-family: var(--font-ui);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .t-input:focus {
+    border-color: var(--accent);
+  }
+  .t-input::placeholder { color: var(--text-muted); }
+
+  .seg-group {
+    display: flex;
+    gap: 7px;
+  }
+  .seg-btn {
+    flex: 1;
+    height: 36px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 5px;
+    color: #c7d0da;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    white-space: nowrap;
+  }
+  .seg-btn.mono { font-family: var(--font-mono); font-size: 12px; }
+  .seg-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
+  .seg-btn.active {
+    background: #eef1f5;
+    border-color: #ffffff;
+    color: #0b0d10;
+    box-shadow: 0 0 14px rgba(255, 255, 255, 0.18);
+  }
+  .seg-btn:disabled {
+    opacity: 0.28;
+    cursor: not-allowed;
+    text-decoration: line-through;
+  }
+
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .step-btn {
+    width: 30px; height: 36px;
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 5px;
+    color: var(--text);
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .step-btn:hover { background: rgba(255,255,255,0.08); }
+  .step-val {
+    min-width: 68px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(8, 10, 13, 0.85);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .cta-btn {
+    width: 100%;
+    height: 46px;
+    margin-top: 4px;
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(255, 220, 150, 0.22), transparent 65%),
+      linear-gradient(180deg, rgba(245, 166, 35, 0.18) 0%, rgba(18, 20, 24, 0.95) 100%);
+    border: 1px solid var(--accent);
+    border-radius: 5px;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    box-shadow: 0 0 22px rgba(245, 166, 35, 0.14);
+  }
+  .cta-btn:hover {
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(255, 220, 150, 0.35), transparent 65%),
+      linear-gradient(180deg, rgba(245, 166, 35, 0.32) 0%, rgba(26, 22, 16, 0.95) 100%);
+    box-shadow: 0 0 28px rgba(245, 166, 35, 0.28);
+    transform: translateY(-1px);
+  }
+
+  .form-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  /* ── MAP PREVIEW BOX (REUSABLE) ── */
+  .map-preview-frame {
+    position: relative;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: #07090c;
+  }
+  .map-preview-frame img.preview-photo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.5s ease, opacity 0.25s ease;
+  }
+  .map-preview-frame:hover img.preview-photo {
+    transform: scale(1.04);
+  }
+  .preview-gradient {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(180deg, rgba(7, 9, 12, 0.55) 0%, transparent 35%, rgba(7, 9, 12, 0.92) 100%);
+    pointer-events: none;
+  }
+  .preview-scanlines {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(255,255,255,0.018) 0px,
+      rgba(255,255,255,0.018) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    pointer-events: none;
+  }
+
+  /* Tactical blueprint overlay SVG */
+  .blueprint-layer {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 50% 50%, rgba(20, 48, 66, 0.95), rgba(6, 14, 22, 0.98));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .blueprint-layer.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .blueprint-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(107, 232, 165, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(107, 232, 165, 0.08) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  .blueprint-svg {
+    position: relative;
+    z-index: 2;
+    width: 82%;
+    height: 78%;
+  }
+
+  .preview-top-bar {
+    position: absolute;
+    top: 10px; left: 12px; right: 12px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pill-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: rgba(9, 12, 16, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(8px);
+    color: var(--text);
+  }
+  .pill-badge.amber {
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+  .pill-badge.green {
+    border-color: rgba(107, 232, 165, 0.45);
+    color: var(--signal);
+  }
+
+  .view-toggle {
+    display: inline-flex;
+    background: rgba(9, 12, 16, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    overflow: hidden;
+    backdrop-filter: blur(8px);
+  }
+  .view-toggle button {
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 5px 9px;
+    cursor: pointer;
+    text-transform: uppercase;
+  }
+  .view-toggle button.active {
+    background: var(--accent);
+    color: #0b0d10;
+  }
+
+  .preview-bottom-info {
+    position: absolute;
+    bottom: 12px; left: 14px; right: 14px;
+    z-index: 5;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .preview-map-name {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    line-height: 1.15;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.85);
+  }
+  .preview-map-desc {
+    font-size: 12px;
+    color: #cfd8e3;
+    margin-top: 3px;
+    text-shadow: 0 1px 6px rgba(0,0,0,0.9);
+  }
+
+  /* ── ALTERNATIVE CONTAINERS ── */
+  .alt-view {
+    display: none;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 10;
+    padding: 20px;
+  }
+  .alt-view.active {
+    display: flex;
+  }
+
+  /* =========================================================
+     ALT 1: SPLIT COMMAND PANEL (LEFT SHOWCASE + THUMBS, RIGHT FORM)
+     ========================================================= */
+  .alt1-modal {
+    width: min(1140px, 95vw);
+    max-height: calc(100vh - 86px);
+    padding: 22px 24px;
+    display: flex;
+    flex-direction: column;
+  }
+  .alt1-grid {
+    display: grid;
+    grid-template-columns: 1.18fr 1fr;
+    gap: 24px;
+    min-height: 0;
+    flex: 1;
+  }
+  .alt1-left {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+  }
+  .alt1-hero {
+    height: 270px;
+    flex-shrink: 0;
+  }
+  .thumb-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    overflow-y: auto;
+    padding-right: 4px;
+    max-height: 255px;
+  }
+  .thumb-grid::-webkit-scrollbar { width: 5px; }
+  .thumb-grid::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 3px; }
+
+  .thumb-card {
+    position: relative;
+    height: 76px;
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.14);
+    cursor: pointer;
+    background: #10141a;
+    transition: all 0.14s ease;
+  }
+  .thumb-card img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    filter: brightness(0.75);
+    transition: all 0.18s ease;
+  }
+  .thumb-card:hover img { filter: brightness(0.95); transform: scale(1.05); }
+  .thumb-card:hover { border-color: rgba(255,255,255,0.4); }
+  .thumb-card.active {
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 14px rgba(245, 166, 35, 0.35);
+  }
+  .thumb-card.active img { filter: brightness(1); }
+  .thumb-card .t-cap {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 14px 6px 4px;
+    background: linear-gradient(transparent, rgba(5,7,10,0.94));
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .thumb-card .t-max {
+    position: absolute;
+    top: 4px; right: 4px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: rgba(0,0,0,0.72);
+    color: var(--accent);
+  }
+
+  /* =========================================================
+     ALT 2: CINEMATIC TOP BANNER + COMPACT SINGLE-COLUMN FORM
+     ========================================================= */
+  .alt2-modal {
+    width: min(680px, 94vw);
+    max-height: calc(100vh - 80px);
+    padding: 20px 24px;
+    overflow-y: auto;
+  }
+  .alt2-banner {
+    height: 175px;
+    margin-bottom: 10px;
+  }
+  .banner-nav-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 6;
+    width: 34px; height: 52px;
+    background: rgba(8, 10, 14, 0.72);
+    border: 1px solid rgba(255,255,255,0.22);
+    color: #fff;
+    font-size: 20px;
+    cursor: pointer;
+    border-radius: 4px;
+    backdrop-filter: blur(6px);
+    transition: all 0.14s;
+  }
+  .banner-nav-btn:hover {
+    background: var(--accent);
+    color: #0b0d10;
+    border-color: var(--accent);
+  }
+  .banner-nav-btn.prev { left: 10px; }
+  .banner-nav-btn.next { right: 10px; }
+
+  .alt2-dots {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .dot-strip {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+  }
+  .dot-pip {
+    width: 18px; height: 4px;
+    border-radius: 2px;
+    background: rgba(255,255,255,0.18);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .dot-pip:hover { background: rgba(255,255,255,0.45); }
+  .dot-pip.active {
+    width: 30px;
+    background: var(--accent);
+  }
+  .ghost-btn {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.18);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 5px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .ghost-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .alt2-drawer {
+    display: none;
+    margin-bottom: 12px;
+    padding: 10px;
+    background: rgba(7, 9, 12, 0.9);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 6px;
+  }
+  .alt2-drawer.open { display: block; }
+
+  /* =========================================================
+     ALT 3: AAA FULLSCREEN MAP BACKDROP + FLOATING GLASS + FILMSTRIP
+     ========================================================= */
+  .alt3-layout {
+    width: min(1320px, 96vw);
+    height: calc(100vh - 94px);
+    display: grid;
+    grid-template-columns: 490px 1fr;
+    gap: 28px;
+    align-items: stretch;
+  }
+  .alt3-panel {
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-self: center;
+    max-height: 100%;
+    overflow-y: auto;
+  }
+  .alt3-right {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 14px 0 8px;
+    min-width: 0;
+  }
+  .alt3-briefing {
+    margin-top: auto;
+    margin-bottom: 22px;
+    max-width: 640px;
+  }
+  .alt3-tag-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .alt3-map-title {
+    font-size: 40px;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    line-height: 1.05;
+    text-transform: uppercase;
+    text-shadow: 0 4px 24px rgba(0,0,0,0.85);
+    margin-bottom: 8px;
+  }
+  .alt3-map-sub {
+    font-size: 14px;
+    color: #d3dce6;
+    line-height: 1.5;
+    max-width: 540px;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.9);
+  }
+  .alt3-mini-tactical {
+    margin-top: 14px;
+    width: 210px;
+    height: 120px;
+    border-radius: 6px;
+    border: 1px solid rgba(107, 232, 165, 0.35);
+    background: rgba(6, 16, 24, 0.72);
+    backdrop-filter: blur(8px);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .alt3-mini-tactical span {
+    position: absolute;
+    top: 6px; left: 8px;
+    font-size: 9px;
+    font-family: var(--font-mono);
+    letter-spacing: 0.12em;
+    color: var(--signal);
+  }
+  .filmstrip {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 6px 2px 10px;
+  }
+  .filmstrip::-webkit-scrollbar { height: 6px; }
+  .filmstrip::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 3px; }
+  .film-item {
+    flex: 0 0 148px;
+    height: 86px;
+    position: relative;
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.2);
+    cursor: pointer;
+    transition: all 0.16s ease;
+    background: #0d1015;
+  }
+  .film-item img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    filter: brightness(0.72);
+    transition: all 0.18s;
+  }
+  .film-item:hover { transform: translateY(-3px); border-color: rgba(255,255,255,0.55); }
+  .film-item:hover img { filter: brightness(0.95); }
+  .film-item.active {
+    border: 2px solid var(--accent);
+    transform: translateY(-4px);
+    box-shadow: 0 8px 24px rgba(245, 166, 35, 0.35);
+  }
+  .film-item.active img { filter: brightness(1.05); }
+  .film-item .t-cap {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 16px 7px 5px;
+    background: linear-gradient(transparent, rgba(4,6,9,0.95));
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .film-item .t-max {
+    position: absolute;
+    top: 5px; right: 5px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(0,0,0,0.75);
+    color: var(--accent);
+  }
+
+  /* =========================================================
+     ALT 4: COMPACT FORM + CLICKABLE MAP CARD -> SLIDE-IN GALLERY
+     ========================================================= */
+  .alt4-wrap {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    max-height: calc(100vh - 86px);
+  }
+  .alt4-modal {
+    width: min(560px, 92vw);
+    padding: 22px 24px;
+    transition: transform 0.25s ease;
+  }
+  .map-trigger-card {
+    display: grid;
+    grid-template-columns: 126px 1fr auto;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 12px 8px 8px;
+    background: rgba(9, 12, 16, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .map-trigger-card:hover {
+    border-color: var(--accent);
+    background: rgba(245, 166, 35, 0.07);
+  }
+  .map-trigger-thumb {
+    width: 126px; height: 72px;
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid rgba(255,255,255,0.16);
+  }
+  .map-trigger-thumb img {
+    width: 100%; height: 100%; object-fit: cover;
+  }
+  .map-trigger-info h3 {
+    font-size: 15px; font-weight: 700; margin-bottom: 3px;
+  }
+  .map-trigger-info p {
+    font-size: 11.5px; color: var(--text-dim);
+  }
+  .map-trigger-action {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    padding: 7px 10px;
+    border: 1px solid var(--accent-border);
+    border-radius: 4px;
+    background: var(--accent-soft);
+    white-space: nowrap;
+  }
+
+  .alt4-gallery {
+    width: 520px;
+    max-height: calc(100vh - 96px);
+    padding: 18px 20px;
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .alt4-gallery.open {
+    display: flex;
+  }
+  .filter-chips {
+    display: flex;
+    gap: 6px;
+  }
+  .chip {
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.04);
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .chip.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .alt4-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    overflow-y: auto;
+    padding-right: 4px;
+    max-height: 440px;
+  }
+  .alt4-grid::-webkit-scrollbar { width: 5px; }
+  .alt4-grid::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+  .gallery-card {
+    position: relative;
+    height: 118px;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.16);
+    cursor: pointer;
+    background: #0c1015;
+    transition: all 0.15s;
+  }
+  .gallery-card img {
+    width: 100%; height: 100%; object-fit: cover; filter: brightness(0.8); transition: 0.2s;
+  }
+  .gallery-card:hover img { filter: brightness(1); transform: scale(1.04); }
+  .gallery-card.active {
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 18px rgba(245, 166, 35, 0.35);
+  }
+  .gallery-card .g-cap {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 20px 10px 8px;
+    background: linear-gradient(transparent, rgba(4,6,9,0.96));
+  }
+  .gallery-card .g-name { font-size: 13px; font-weight: 700; }
+  .gallery-card .g-sub { font-size: 10.5px; color: var(--text-dim); }
+  .gallery-card .g-badge {
+    position: absolute;
+    top: 7px; right: 7px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: rgba(0,0,0,0.75);
+    color: var(--accent);
+    border: 1px solid rgba(245,166,35,0.35);
+  }
+
+  /* Toast notification when ODAYI KUR clicked */
+  .toast {
+    position: fixed;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: rgba(14, 18, 22, 0.96);
+    border: 1px solid var(--accent);
+    color: var(--text);
+    padding: 12px 20px;
+    border-radius: 6px;
+    font-size: 13px;
+    z-index: 2000;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.7);
+    transition: transform 0.25s ease;
+    pointer-events: none;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- TOP PROTOTYPE BAR -->
+<header class="proto-bar">
+  <div class="proto-brand">
+    <div class="dot"></div>
+    <h1>Oda Kur · Harita Önizleyici</h1>
+    <span>4 UI Alternatifi (11 Gerçek Harita)</span>
+  </div>
+  <nav class="proto-tabs" id="protoTabs">
+    <button class="proto-tab active" data-alt="1">1 · Bölünmüş Komuta</button>
+    <button class="proto-tab" data-alt="2">2 · Sinematik Banner</button>
+    <button class="proto-tab" data-alt="3">3 · Tam Ekran AAA</button>
+    <button class="proto-tab" data-alt="4">4 · Açılır Galeri</button>
+  </nav>
+  <div class="proto-hint">
+    <span>Harita değiştir:</span>
+    <kbd>←</kbd><kbd>→</kbd>
+    <span>Alternatif:</span>
+    <kbd>1</kbd>-<kbd>4</kbd>
+  </div>
+</header>
+
+<!-- STAGE -->
+<main class="stage">
+  <div class="stage-watermark">DARK</div>
+  <div class="stage-bg-map" id="stageBgMap"><img id="stageBgImg" src="" alt="" /></div>
+
+  <!-- ================= ALT 1: SPLIT COMMAND PANEL ================= -->
+  <section class="alt-view active" id="alt-1">
+    <div class="modal-shell alt1-modal">
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+
+      <div class="modal-header">
+        <div class="breadcrumb">OYNA / ODA KUR</div>
+        <button class="close-x" title="Kapat">✕</button>
+      </div>
+      <div class="modal-title" style="margin-bottom:12px;">Yeni Oda Kur</div>
+
+      <div class="alt1-grid">
+        <!-- LEFT: HERO PREVIEW + 11 THUMBS -->
+        <div class="alt1-left">
+          <div class="map-preview-frame alt1-hero">
+            <img class="preview-photo" id="alt1-img" src="" alt="" />
+            <div class="preview-gradient"></div>
+            <div class="preview-scanlines"></div>
+            <div class="blueprint-layer" id="alt1-bp">
+              <div class="blueprint-grid"></div>
+              <svg class="blueprint-svg" id="alt1-bp-svg" viewBox="0 0 260 150"></svg>
+            </div>
+            <div class="preview-top-bar">
+              <div style="display:flex; gap:6px;">
+                <span class="pill-badge amber" id="alt1-cap">MAX 5v5v5v5 · 20 OYUNCU</span>
+                <span class="pill-badge" id="alt1-biome">GECE · LİMAN</span>
+              </div>
+              <div class="view-toggle" data-toggle-target="alt1">
+                <button class="active" data-mode="photo">3D Görünüm</button>
+                <button data-mode="bp">Kroki</button>
+              </div>
+            </div>
+            <div class="preview-bottom-info">
+              <div>
+                <div class="preview-map-name" id="alt1-name">Gece Konteyner Limanı</div>
+                <div class="preview-map-desc" id="alt1-desc"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-head">
+            <span class="field-label">HARİTA SEÇİMİ (11 HARİTA)</span>
+            <span class="field-meta" id="alt1-index">11 / 11</span>
+          </div>
+          <div class="thumb-grid" id="alt1-thumbs"></div>
+        </div>
+
+        <!-- RIGHT: EXISTING ROOM SETTINGS FORM -->
+        <div class="form-stack" id="alt1-form"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ALT 2: CINEMATIC TOP BANNER ================= -->
+  <section class="alt-view" id="alt-2">
+    <div class="modal-shell alt2-modal">
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+
+      <div class="modal-header">
+        <div class="breadcrumb">OYNA / ODA KUR</div>
+        <button class="close-x" title="Kapat">✕</button>
+      </div>
+      <div class="modal-title" style="margin-bottom:10px;">Yeni Oda Kur</div>
+
+      <!-- TOP CINEMATIC BANNER -->
+      <div class="map-preview-frame alt2-banner">
+        <img class="preview-photo" id="alt2-img" src="" alt="" />
+        <div class="preview-gradient"></div>
+        <div class="preview-scanlines"></div>
+        <div class="blueprint-layer" id="alt2-bp">
+          <div class="blueprint-grid"></div>
+          <svg class="blueprint-svg" id="alt2-bp-svg" viewBox="0 0 260 150"></svg>
+        </div>
+        <button class="banner-nav-btn prev" id="alt2-prev">‹</button>
+        <button class="banner-nav-btn next" id="alt2-next">›</button>
+        <div class="preview-top-bar">
+          <span class="pill-badge amber" id="alt2-cap">MAX 5v5v5v5</span>
+          <div class="view-toggle" data-toggle-target="alt2">
+            <button class="active" data-mode="photo">3D</button>
+            <button data-mode="bp">Kroki</button>
+          </div>
+        </div>
+        <div class="preview-bottom-info" style="padding: 0 38px;">
+          <div>
+            <div class="preview-map-name" id="alt2-name"></div>
+            <div class="preview-map-desc" id="alt2-desc"></div>
+          </div>
+          <span class="pill-badge" id="alt2-biome"></span>
+        </div>
+      </div>
+
+      <div class="alt2-dots">
+        <div class="dot-strip" id="alt2-dots"></div>
+        <button class="ghost-btn" id="alt2-drawer-btn">TÜM HARİTALAR (11) ▾</button>
+      </div>
+
+      <div class="alt2-drawer" id="alt2-drawer">
+        <div class="thumb-grid" id="alt2-thumbs" style="max-height:170px;"></div>
+      </div>
+
+      <div class="form-stack" id="alt2-form"></div>
+    </div>
+  </section>
+
+  <!-- ================= ALT 3: FULLSCREEN AAA BACKDROP ================= -->
+  <section class="alt-view" id="alt-3">
+    <div class="alt3-layout">
+      <!-- LEFT FLOATING GLASS FORM -->
+      <div class="modal-shell alt3-panel">
+        <div class="corner tl"></div><div class="corner tr"></div>
+        <div class="corner bl"></div><div class="corner br"></div>
+        <div class="modal-header">
+          <div class="breadcrumb">OYNA / ODA KUR</div>
+          <button class="close-x" title="Kapat">✕</button>
+        </div>
+        <div class="modal-title">Yeni Oda Kur</div>
+        <div class="form-stack" id="alt3-form"></div>
+      </div>
+
+      <!-- RIGHT MAP BRIEFING + FILMSTRIP -->
+      <div class="alt3-right">
+        <div style="display:flex; justify-content:flex-end;">
+          <span class="pill-badge green">CANLI ATMOSFER ÖNİZLEME</span>
+        </div>
+
+        <div class="alt3-briefing">
+          <div class="alt3-tag-row">
+            <span class="pill-badge amber" id="alt3-cap"></span>
+            <span class="pill-badge" id="alt3-biome"></span>
+            <span class="pill-badge" id="alt3-style"></span>
+          </div>
+          <div class="alt3-map-title" id="alt3-name"></div>
+          <div class="alt3-map-sub" id="alt3-desc"></div>
+
+          <div class="alt3-mini-tactical">
+            <span>TAKTİK KROKİ</span>
+            <svg id="alt3-bp-svg" viewBox="0 0 260 150" style="width:88%;height:82%;margin-top:12px;"></svg>
+          </div>
+        </div>
+
+        <div>
+          <div class="field-head" style="margin-bottom:6px;">
+            <span class="field-label" style="color:#dbe3ec;">HARİTA SEÇ (11 HARİTA)</span>
+            <span class="field-meta" id="alt3-index" style="color:#dbe3ec;"></span>
+          </div>
+          <div class="filmstrip" id="alt3-filmstrip"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ALT 4: COMPACT CARD + SLIDE-IN GALLERY ================= -->
+  <section class="alt-view" id="alt-4">
+    <div class="alt4-wrap">
+      <div class="modal-shell alt4-modal">
+        <div class="corner tl"></div><div class="corner tr"></div>
+        <div class="corner bl"></div><div class="corner br"></div>
+
+        <div class="modal-header">
+          <div class="breadcrumb">OYNA / ODA KUR</div>
+          <button class="close-x" title="Kapat">✕</button>
+        </div>
+        <div class="modal-title">Yeni Oda Kur</div>
+
+        <!-- CLICKABLE MAP TRIGGER CARD -->
+        <div class="field" style="margin-bottom:11px;">
+          <div class="field-head">
+            <span class="field-label">SEÇİLİ HARİTA</span>
+            <span class="field-meta warn" id="alt4-limit"></span>
+          </div>
+          <div class="map-trigger-card" id="alt4-trigger">
+            <div class="map-trigger-thumb">
+              <img id="alt4-thumb-img" src="" alt="" />
+            </div>
+            <div class="map-trigger-info">
+              <h3 id="alt4-name"></h3>
+              <p id="alt4-sub"></p>
+            </div>
+            <div class="map-trigger-action" id="alt4-btn-lbl">DEĞİŞTİR ▸</div>
+          </div>
+        </div>
+
+        <div class="form-stack" id="alt4-form"></div>
+      </div>
+
+      <!-- SLIDE-IN GALLERY WING -->
+      <div class="modal-shell alt4-gallery open" id="alt4-gallery">
+        <div class="corner tl"></div><div class="corner tr"></div>
+        <div class="corner bl"></div><div class="corner br"></div>
+
+        <div class="modal-header" style="margin-bottom:0;">
+          <div class="breadcrumb">HARİTA GALERİSİ (11)</div>
+          <button class="close-x" id="alt4-close-gal" title="Galeriyi Kapat">✕</button>
+        </div>
+
+        <div class="filter-chips" id="alt4-filters">
+          <button class="chip active" data-max="0">TÜMÜ (11)</button>
+          <button class="chip" data-max="5">5v5 (6)</button>
+          <button class="chip" data-max="4">4v4 (4)</button>
+          <button class="chip" data-max="3">3v3 (1)</button>
+        </div>
+
+        <div class="alt4-grid" id="alt4-grid"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── REAL 11 MAPS FROM NetworkManager.gd ──
+const MAPS = [
+  {
+    id: "maze_v3",
+    name: "Labirent",
+    maxTeam: 5,
+    biome: "KARANLIK · KLASİK",
+    style: "YAKIN ÇATIŞMA",
+    desc: "Dar koridorlar, fener ışığıyla keşif ve ani pusu noktalarıyla klasik yüksek gerilim arenası.",
+    img: "../Tanitim_Medya/Ekran_Goruntuleri/08_Labirent_Karanlik_Fener_Kesfi.png",
+    fallback: "linear-gradient(135deg, #1b2029, #090b0f)",
+    seed: 1
+  },
+  {
+    id: "embassy_v3",
+    name: "Elçilik Kompleksi",
+    maxTeam: 4,
+    biome: "GECE · BİNA",
+    style: "TAKTİKSEL",
+    desc: "Avlular, güvenlik kontrol odaları ve çoklu giriş hatlarıyla dengeli takım operasyonları.",
+    img: "../Tanitim_Medya/Ekran_Goruntuleri/12_Elcilik_Kart_Alma_ve_3D_Kart_Gostergesi.png",
+    fallback: "linear-gradient(135deg, #27221b, #0c0e12)",
+    seed: 2
+  },
+  {
+    id: "quantum_v3",
+    name: "Yeraltı Kuantum Labirenti",
+    maxTeam: 5,
+    biome: "NEON · TESİS",
+    style: "HIZLI TEMPO",
+    desc: "Plazma çekirdekleri ve neon geçişlerle çevrili fütüristik yeraltı araştırma merkezi.",
+    img: "../Tanitim_Medya/Ekran_Goruntuleri/11_Kuantum_Gorunmezlik_ve_Ozel_Lazer_Silah.png",
+    fallback: "linear-gradient(135deg, #102a36, #090a14)",
+    seed: 3
+  },
+  {
+    id: "desert_v3",
+    name: "Çöl Kargo Uçağı Enkazı",
+    maxTeam: 5,
+    biome: "ÇÖL · AÇIK ALAN",
+    style: "UZUN MENZİL",
+    desc: "Düşmüş kargo uçağı gövdesi etrafında kum tepeleri, hangarlar ve geniş görüş hatları.",
+    img: "../Tanitim_Medya/Ekran_Goruntuleri/14_Harita_Col_Kargo_Ucagi_Sinematik.png",
+    fallback: "linear-gradient(135deg, #42301b, #14100b)",
+    seed: 4
+  },
+  {
+    id: "desert_v3_1",
+    name: "Çöl İleri Karakolu",
+    maxTeam: 5,
+    biome: "ÇÖL · KARAKOL",
+    style: "ORTA MENZİL",
+    desc: "Sığınaklar, kum torbaları ve radar kulesiyle tahkim edilmiş çöl ileri operasyon üssü.",
+    img: "../Tanitim_Medya/Ekran_Goruntuleri/14_Harita_Col_Kargo_Ucagi_Sinematik.png",
+    fallback: "linear-gradient(135deg, #3c2b19, #120e0a)",
+    seed: 5
+  },
+  {
+    id: "forest_v3",
+    name: "Gece Orman Radar Üssü",
+    maxTeam: 4,
+    biome: "ORMAN · GECE",
+    style: "GİZLİLİK",
+    desc: "Sık ağaç gölgeleri, sisli patikalar ve merkezde yüksek öncelikli radar istasyonu.",
+    img: "../Tanitim_Medya/Ekran_Goruntuleri/15_Harita_Gece_Orman_Ussu_Sinematik.png",
+    fallback: "linear-gradient(135deg, #12291e, #070e0b)",
+    seed: 6
+  },
+  {
+    id: "forest_v3_1",
+    name: "Orman Kereste Kampı",
+    maxTeam: 5,
+    biome: "ORMAN · KAMP",
+    style: "SİPER SAVAŞI",
+    desc: "Tomruk yığınları, ahşap barakalar ve geniş kanat rotalarıyla 20 oyunculu orman çatışması.",
+    img: "../Tanitim_Medya/Ekran_Goruntuleri/15_Harita_Gece_Orman_Ussu_Sinematik.png",
+    fallback: "linear-gradient(135deg, #1b2d20, #090e0a)",
+    seed: 7
+  },
+  {
+    id: "hospital_v3",
+    name: "Karantina Hastanesi",
+    maxTeam: 3,
+    biome: "İÇ MEKAN · GERİLİM",
+    style: "CQB / KÜÇÜK",
+    desc: "Dar acil servis koridorları ve karantina bölmeleriyle yoğun, nefes kesen yakın çatışma.",
+    img: "../Tanitim_Medya/Ekran_Goruntuleri/16_Harita_Karantina_Hastanesi_Sinematik.png",
+    fallback: "linear-gradient(135deg, #212e30, #0a0d0f)",
+    seed: 8
+  },
+  {
+    id: "subway_v3",
+    name: "Yeraltı Metro İstasyonu",
+    maxTeam: 4,
+    biome: "METRO · SİSLİ",
+    style: "KORİDOR",
+    desc: "Hacimsel sis altındaki vagonlar, ray çukurları ve bilet turnikelerinde taktiksel hakimiyet.",
+    img: "../Tanitim_Medya/Ekran_Goruntuleri/10_Metro_Hacimsel_Sis_ve_El_Bombasi.png",
+    fallback: "linear-gradient(135deg, #1f242c, #0a0b0e)",
+    seed: 9
+  },
+  {
+    id: "warehouse_v3",
+    name: "Lojistik Depo Labirenti",
+    maxTeam: 4,
+    biome: "ENDÜSTRİYEL",
+    style: "ÇOKLU ROTA",
+    desc: "Yüksek raf sıraları, yükleme rampaları ve dar kasa geçitleriyle tempolu kart savunması.",
+    img: "../Tanitim_Medya/Ekran_Goruntuleri/09_Depo_4Takim_Catisma_ve_Izli_Mermiler.png",
+    fallback: "linear-gradient(135deg, #2a241d, #0d0c0b)",
+    seed: 10
+  },
+  {
+    id: "port_v3",
+    name: "Gece Konteyner Limanı",
+    maxTeam: 5,
+    biome: "LİMAN · GECE",
+    style: "BÜYÜK ARENA",
+    desc: "Dev konteyner blokları, vinç altları ve rıhtım hatlarıyla 20 kişilik geniş ölçekli operasyon.",
+    img: "../Tanitim_Medya/Ekran_Goruntuleri/13_Depo_Tahliye_Noktasi_Kapi_Kilidi.png",
+    fallback: "linear-gradient(135deg, #132536, #070b10)",
+    seed: 11
+  }
+];
+
+// ── SHARED REACTIVE STATE ──
+const state = {
+  activeAlt: 1,
+  mapIdx: 10, // Gece Konteyner Limanı
+  roomName: "Gece Operasyonu #1",
+  password: "",
+  teamSize: 2,
+  playMode: "team",
+  weapon: "normal",
+  winMode: "cards",
+  cards: 1,
+  minutes: 10,
+  powerMode: "normal",
+  alt4Filter: 0
+};
+
+function currentMap() { return MAPS[state.mapIdx]; }
+function fmtText(s) { return `${s}v${s}v${s}v${s}`; }
+
+// ── PROCEDURAL TACTICAL BLUEPRINT SVG GENERATOR ──
+function renderBlueprint(svgEl, seed) {
+  let rng = seed * 9301 + 49297;
+  const rand = () => { rng = (rng * 9301 + 49297) % 233280; return rng / 233280; };
+  let blocks = "";
+  for (let i = 0; i < 16; i++) {
+    const w = 14 + Math.floor(rand() * 30);
+    const h = 10 + Math.floor(rand() * 22);
+    const x = 22 + Math.floor(rand() * (216 - w));
+    const y = 18 + Math.floor(rand() * (114 - h));
+    blocks += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="rgba(107,232,165,0.12)" stroke="rgba(107,232,165,0.55)" stroke-width="1"/>`;
+  }
+  const spawns = [
+    [22, 22, "#4da6ff"], [238, 22, "#ff5b4d"],
+    [22, 128, "#6be8a5"], [238, 128, "#f5a623"]
+  ].map(([cx, cy, c]) =>
+    `<circle cx="${cx}" cy="${cy}" r="5" fill="${c}" fill-opacity="0.3" stroke="${c}" stroke-width="1.5"/>`
+  ).join("");
+  svgEl.innerHTML = `
+    <rect x="10" y="10" width="240" height="130" fill="none" stroke="rgba(107,232,165,0.45)" stroke-width="1.5" stroke-dasharray="4 3"/>
+    ${blocks}
+    <circle cx="130" cy="75" r="7" fill="rgba(245,166,35,0.25)" stroke="#f5a623" stroke-width="1.5"/>
+    <text x="130" y="78" text-anchor="middle" fill="#f5a623" font-size="8" font-family="monospace" font-weight="bold">K</text>
+    ${spawns}
+  `;
+}
+
+// ── BUILD SHARED ROOM FORM INTO EACH ALTERNATIVE ──
+function buildFormHTML(prefix) {
+  const m = currentMap();
+  const stepperVal = state.winMode === "cards" ? `${state.cards} kart` : `${state.minutes} dk`;
+  return `
+    <div class="row-2">
+      <div class="field">
+        <div class="field-head"><span class="field-label">ODA ADI</span></div>
+        <input class="t-input" data-bind="roomName" value="${state.roomName}" placeholder="Oda adı..." />
+      </div>
+      <div class="field">
+        <div class="field-head"><span class="field-label">ŞİFRE (OPSİYONEL)</span></div>
+        <input class="t-input" type="password" data-bind="password" value="${state.password}" placeholder="Herkese açık" />
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="field-head">
+        <span class="field-label">FORMAT</span>
+        <span class="field-meta">${state.teamSize * 4} OYUNCU${m.maxTeam < 5 ? ` · EN FAZLA ${fmtText(m.maxTeam)}` : ""}</span>
+      </div>
+      <div class="seg-group">
+        ${[2,3,4,5].map(s => `
+          <button class="seg-btn mono ${state.teamSize === s ? "active" : ""}"
+                  data-action="teamSize" data-val="${s}"
+                  ${s > m.maxTeam ? "disabled" : ""}>${fmtText(s)}</button>
+        `).join("")}
+      </div>
+    </div>
+
+    <div class="row-2">
+      <div class="field">
+        <div class="field-head"><span class="field-label">OYUN MODU</span></div>
+        <div class="seg-group">
+          <button class="seg-btn ${state.playMode === "team" ? "active" : ""}" data-action="playMode" data-val="team">TAKIMLI</button>
+          <button class="seg-btn ${state.playMode === "deathmatch" ? "active" : ""}" data-action="playMode" data-val="deathmatch">ÖLÜM MAÇI</button>
+        </div>
+      </div>
+      <div class="field">
+        <div class="field-head"><span class="field-label">SİLAH</span></div>
+        <div class="seg-group">
+          <button class="seg-btn ${state.weapon === "normal" ? "active" : ""}" data-action="weapon" data-val="normal">NORMAL</button>
+          <button class="seg-btn ${state.weapon === "knife" ? "active" : ""}" data-action="weapon" data-val="knife">BIÇAK</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="field-head"><span class="field-label">OYUN TÜRÜ</span></div>
+      <div class="seg-group">
+        <button class="seg-btn ${state.winMode === "cards" ? "active" : ""}" data-action="winMode" data-val="cards">KARTLI</button>
+        <button class="seg-btn ${state.winMode === "timed" ? "active" : ""}" data-action="winMode" data-val="timed">SÜRELİ</button>
+        <div class="stepper">
+          <button class="step-btn" data-action="step" data-val="-1">−</button>
+          <div class="step-val">${stepperVal}</div>
+          <button class="step-btn" data-action="step" data-val="1">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="field-head"><span class="field-label">ÖZEL GÜÇ</span></div>
+      <div class="seg-group">
+        <button class="seg-btn ${state.powerMode === "normal" ? "active" : ""}" data-action="powerMode" data-val="normal">NORMAL</button>
+        <button class="seg-btn ${state.powerMode === "unlimited" ? "active" : ""}" data-action="powerMode" data-val="unlimited">SINIRSIZ</button>
+        <button class="seg-btn ${state.powerMode === "off" ? "active" : ""}" data-action="powerMode" data-val="off">KAPALI</button>
+      </div>
+    </div>
+
+    <button class="cta-btn" data-action="create">ODAYI KUR</button>
+  `;
+}
+
+function attachFormListeners(container) {
+  container.querySelectorAll("[data-action]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const act = btn.dataset.action;
+      const val = btn.dataset.val;
+      if (act === "teamSize") state.teamSize = Number(val);
+      else if (act === "playMode") state.playMode = val;
+      else if (act === "weapon") state.weapon = val;
+      else if (act === "winMode") state.winMode = val;
+      else if (act === "powerMode") state.powerMode = val;
+      else if (act === "step") {
+        const d = Number(val);
+        if (state.winMode === "cards") state.cards = Math.min(3, Math.max(1, state.cards + d));
+        else state.minutes = Math.min(30, Math.max(3, state.minutes + d * 5));
+      } else if (act === "create") {
+        showToast(`Oda kuruluyor: "${state.roomName}" · ${currentMap().name} · ${fmtText(state.teamSize)}`);
+        return;
+      }
+      renderAll();
+    });
+  });
+  container.querySelectorAll("[data-bind]").forEach(inp => {
+    inp.addEventListener("input", e => {
+      state[inp.dataset.bind] = e.target.value;
+    });
+  });
+}
+
+function selectMap(idx) {
+  state.mapIdx = (idx + MAPS.length) % MAPS.length;
+  const maxT = currentMap().maxTeam;
+  if (state.teamSize > maxT) state.teamSize = maxT;
+  renderAll();
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(showToast._tid);
+  showToast._tid = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+// ── RENDER ALL VIEWS ──
+function renderAll() {
+  const m = currentMap();
+  const capText = `MAX ${fmtText(m.maxTeam)} · ${m.maxTeam * 4} OYUNCU`;
+
+  // Forms
+  ["alt1-form", "alt2-form", "alt3-form", "alt4-form"].forEach(id => {
+    const el = document.getElementById(id);
+    el.innerHTML = buildFormHTML(id);
+    attachFormListeners(el);
+  });
+
+  // ALT 1
+  document.getElementById("alt1-img").src = m.img;
+  document.getElementById("alt1-name").textContent = m.name;
+  document.getElementById("alt1-desc").textContent = m.desc;
+  document.getElementById("alt1-cap").textContent = capText;
+  document.getElementById("alt1-biome").textContent = m.biome;
+  document.getElementById("alt1-index").textContent = `${state.mapIdx + 1} / ${MAPS.length}`;
+  renderBlueprint(document.getElementById("alt1-bp-svg"), m.seed);
+  renderThumbs("alt1-thumbs");
+
+  // ALT 2
+  document.getElementById("alt2-img").src = m.img;
+  document.getElementById("alt2-name").textContent = m.name;
+  document.getElementById("alt2-desc").textContent = m.desc;
+  document.getElementById("alt2-cap").textContent = `MAX ${fmtText(m.maxTeam)}`;
+  document.getElementById("alt2-biome").textContent = m.biome;
+  renderBlueprint(document.getElementById("alt2-bp-svg"), m.seed);
+  renderThumbs("alt2-thumbs");
+  const dotsEl = document.getElementById("alt2-dots");
+  dotsEl.innerHTML = MAPS.map((mp, i) =>
+    `<div class="dot-pip ${i === state.mapIdx ? "active" : ""}" title="${mp.name}" data-idx="${i}"></div>`
+  ).join("");
+  dotsEl.querySelectorAll(".dot-pip").forEach(p =>
+    p.addEventListener("click", () => selectMap(Number(p.dataset.idx)))
+  );
+
+  // ALT 3
+  const bgLayer = document.getElementById("stageBgMap");
+  bgLayer.classList.toggle("visible", state.activeAlt === 3);
+  document.getElementById("stageBgImg").src = m.img;
+  document.getElementById("alt3-cap").textContent = capText;
+  document.getElementById("alt3-biome").textContent = m.biome;
+  document.getElementById("alt3-style").textContent = m.style;
+  document.getElementById("alt3-name").textContent = m.name;
+  document.getElementById("alt3-desc").textContent = m.desc;
+  document.getElementById("alt3-index").textContent = `${state.mapIdx + 1} / ${MAPS.length}`;
+  renderBlueprint(document.getElementById("alt3-bp-svg"), m.seed);
+
+  const fs = document.getElementById("alt3-filmstrip");
+  fs.innerHTML = MAPS.map((mp, i) => `
+    <div class="film-item ${i === state.mapIdx ? "active" : ""}" data-idx="${i}" style="background:${mp.fallback}">
+      <img src="${mp.img}" alt="${mp.name}" onerror="this.style.display='none'" />
+      <span class="t-max">${mp.maxTeam}v${mp.maxTeam}</span>
+      <div class="t-cap">${mp.name}</div>
+    </div>
+  `).join("");
+  fs.querySelectorAll(".film-item").forEach(el =>
+    el.addEventListener("click", () => selectMap(Number(el.dataset.idx)))
+  );
+
+  // ALT 4
+  document.getElementById("alt4-thumb-img").src = m.img;
+  document.getElementById("alt4-name").textContent = m.name;
+  document.getElementById("alt4-sub").textContent = `${m.biome} · Max ${fmtText(m.maxTeam)}`;
+  document.getElementById("alt4-limit").textContent = `MAX ${m.maxTeam * 4} OYUNCU`;
+  renderAlt4Gallery();
+}
+
+function renderThumbs(containerId) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = MAPS.map((mp, i) => `
+    <div class="thumb-card ${i === state.mapIdx ? "active" : ""}" data-idx="${i}" style="background:${mp.fallback}">
+      <img src="${mp.img}" alt="${mp.name}" onerror="this.style.display='none'" />
+      <span class="t-max">${mp.maxTeam}v${mp.maxTeam}</span>
+      <div class="t-cap">${mp.name}</div>
+    </div>
+  `).join("");
+  el.querySelectorAll(".thumb-card").forEach(c =>
+    c.addEventListener("click", () => selectMap(Number(c.dataset.idx)))
+  );
+}
+
+function renderAlt4Gallery() {
+  const grid = document.getElementById("alt4-grid");
+  const list = MAPS.map((mp, idx) => ({ mp, idx }))
+    .filter(({ mp }) => state.alt4Filter === 0 || mp.maxTeam === state.alt4Filter);
+
+  grid.innerHTML = list.map(({ mp, idx }) => `
+    <div class="gallery-card ${idx === state.mapIdx ? "active" : ""}" data-idx="${idx}" style="background:${mp.fallback}">
+      <img src="${mp.img}" alt="${mp.name}" onerror="this.style.display='none'" />
+      <span class="g-badge">${fmtText(mp.maxTeam)}</span>
+      <div class="g-cap">
+        <div class="g-name">${mp.name}</div>
+        <div class="g-sub">${mp.biome}</div>
+      </div>
+    </div>
+  `).join("");
+  grid.querySelectorAll(".gallery-card").forEach(c =>
+    c.addEventListener("click", () => selectMap(Number(c.dataset.idx)))
+  );
+}
+
+// ── SWITCH ALTERNATIVES ──
+function switchAlt(n) {
+  state.activeAlt = n;
+  document.querySelectorAll(".proto-tab").forEach(t =>
+    t.classList.toggle("active", Number(t.dataset.alt) === n)
+  );
+  document.querySelectorAll(".alt-view").forEach(v =>
+    v.classList.toggle("active", v.id === `alt-${n}`)
+  );
+  document.getElementById("stageBgMap").classList.toggle("visible", n === 3);
+}
+
+document.querySelectorAll(".proto-tab").forEach(tab =>
+  tab.addEventListener("click", () => switchAlt(Number(tab.dataset.alt)))
+);
+
+// View mode toggles (3D Görünüm vs Kroki)
+document.querySelectorAll(".view-toggle").forEach(group => {
+  const target = group.dataset.toggleTarget;
+  group.querySelectorAll("button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      group.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(`${target}-bp`).classList.toggle("active", btn.dataset.mode === "bp");
+    });
+  });
+});
+
+// Alt 2 navigation & drawer
+document.getElementById("alt2-prev").addEventListener("click", () => selectMap(state.mapIdx - 1));
+document.getElementById("alt2-next").addEventListener("click", () => selectMap(state.mapIdx + 1));
+document.getElementById("alt2-drawer-btn").addEventListener("click", () => {
+  const d = document.getElementById("alt2-drawer");
+  d.classList.toggle("open");
+  document.getElementById("alt2-drawer-btn").textContent =
+    d.classList.contains("open") ? "HARİTA LİSTESİNİ GİZLE ▴" : "TÜM HARİTALAR (11) ▾";
+});
+
+// Alt 4 gallery toggle & filters
+const alt4Gal = document.getElementById("alt4-gallery");
+function toggleAlt4Gallery(force) {
+  alt4Gal.classList.toggle("open", force);
+  document.getElementById("alt4-btn-lbl").textContent =
+    alt4Gal.classList.contains("open") ? "GALERİ AÇIK ◂" : "DEĞİŞTİR ▸";
+}
+document.getElementById("alt4-trigger").addEventListener("click", () => toggleAlt4Gallery());
+document.getElementById("alt4-close-gal").addEventListener("click", () => toggleAlt4Gallery(false));
+document.querySelectorAll("#alt4-filters .chip").forEach(ch => {
+  ch.addEventListener("click", () => {
+    document.querySelectorAll("#alt4-filters .chip").forEach(c => c.classList.remove("active"));
+    ch.classList.add("active");
+    state.alt4Filter = Number(ch.dataset.max);
+    renderAlt4Gallery();
+  });
+});
+
+// Keyboard shortcuts
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowRight") selectMap(state.mapIdx + 1);
+  else if (e.key === "ArrowLeft") selectMap(state.mapIdx - 1);
+  else if (["1","2","3","4"].includes(e.key)) switchAlt(Number(e.key));
+});
+
+renderAll();
+</script>
+</body>
+</html>

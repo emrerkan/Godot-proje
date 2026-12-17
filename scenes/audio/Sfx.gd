@@ -61,6 +61,9 @@ const SYNTH: Array[String] = ["tinnitus", "smoke", "unlock_tick", "unlock_tick_e
 static var _cache: Dictionary = {}   # ad → Array[AudioStream]
 static var _mutex := Mutex.new()
 static var _setup_done := false
+static var _preload_task_id: int = -1
+static var _abort_preload := false
+static var _poll_tree: SceneTree = null
 static var _flat_players: Dictionary = {}   # bus → AudioStreamPlayer (polifonik)
 static var _oneshots := 0
 static var _last_hover_ms := 0
@@ -71,14 +74,90 @@ static func setup(tree: SceneTree) -> void:
 	if _setup_done:
 		return
 	_setup_done = true
-	WorkerThreadPool.add_task(func() -> void:
-		for n: String in FILES:
-			stream(n)
-		for n in SYNTH:
-			stream(n))
-	tree.node_added.connect(func(n: Node) -> void:
-		if n is BaseButton:
-			_hook_button(n as BaseButton))
+	_abort_preload = false
+	_preload_task_id = WorkerThreadPool.add_task(_preload_all)
+	if tree != null:
+		_poll_tree = tree
+		if tree.root != null and not tree.root.tree_exiting.is_connected(shutdown):
+			tree.root.tree_exiting.connect(shutdown, CONNECT_ONE_SHOT)
+		if not tree.process_frame.is_connected(_poll_preload):
+			tree.process_frame.connect(_poll_preload)
+		if not tree.node_added.is_connected(_on_node_added):
+			tree.node_added.connect(_on_node_added)
+
+
+static func _on_node_added(n: Node) -> void:
+	if n is BaseButton:
+		_hook_button(n as BaseButton)
+
+
+static func _poll_preload() -> void:
+	if _preload_task_id == -1:
+		_disconnect_poll()
+		return
+	if WorkerThreadPool.is_task_completed(_preload_task_id):
+		WorkerThreadPool.wait_for_task_completion(_preload_task_id)
+		_preload_task_id = -1
+		_disconnect_poll()
+
+
+static func _disconnect_poll() -> void:
+	if _poll_tree != null and is_instance_valid(_poll_tree):
+		if _poll_tree.process_frame.is_connected(_poll_preload):
+			_poll_tree.process_frame.disconnect(_poll_preload)
+	_poll_tree = null
+
+
+## Kapanışta arka plan ses yükleme görevini temizce bekleyip serbest bırakır (segfault / 0xC0000005 önlemi)
+static func shutdown() -> void:
+	_abort_preload = true
+	if _preload_task_id != -1:
+		WorkerThreadPool.wait_for_task_completion(_preload_task_id)
+		_preload_task_id = -1
+	if _poll_tree != null and is_instance_valid(_poll_tree):
+		if _poll_tree.node_added.is_connected(_on_node_added):
+			_poll_tree.node_added.disconnect(_on_node_added)
+	_disconnect_poll()
+	_mutex.lock()
+	_cache.clear()
+	_mutex.unlock()
+	_flat_players.clear()
+	_setup_done = false
+
+
+static func _preload_all() -> void:
+	for n: String in FILES:
+		if _abort_preload:
+			return
+		_ensure_loaded(n)
+	for n: String in SYNTH:
+		if _abort_preload:
+			return
+		_ensure_loaded(n)
+
+
+static func _ensure_loaded(sound: String) -> Array:
+	_mutex.lock()
+	var existing: Variant = _cache.get(sound, null)
+	_mutex.unlock()
+	if existing is Array and not (existing as Array).is_empty():
+		return existing as Array
+	var loaded: Array = []
+	if FILES.has(sound):
+		for f: String in FILES[sound]:
+			if _abort_preload:
+				break
+			var s: AudioStream = load(DIR + f)
+			if s != null:
+				loaded.append(s)
+	if loaded.is_empty():
+		loaded.append(_to_wav(_synth(sound)))
+	_mutex.lock()
+	if not _cache.has(sound) or (_cache[sound] as Array).is_empty():
+		_cache[sound] = loaded
+	var result: Array = _cache[sound]
+	_mutex.unlock()
+	return result
 
 
 ## Karakterin silah sesi (WEAPON_CONFIGS'e göre): Tank ağır tüfek, Visioner karabina, Runner SMG, Medic yarı otomatik, Sniper sürgülü
@@ -93,20 +172,7 @@ static func shot_for(character: String) -> String:
 
 ## Sesin bir varyantı (kayıtsa rastgele, sentezse tek)
 static func stream(sound: String) -> AudioStream:
-	_mutex.lock()
-	var list: Array = _cache.get(sound, [])
-	_mutex.unlock()
-	if list.is_empty():
-		if FILES.has(sound):
-			for f: String in FILES[sound]:
-				var s: AudioStream = load(DIR + f)
-				if s:
-					list.append(s)
-		if list.is_empty():
-			list.append(_to_wav(_synth(sound)))
-		_mutex.lock()
-		_cache[sound] = list
-		_mutex.unlock()
+	var list: Array = _ensure_loaded(sound)
 	return list.pick_random()
 
 

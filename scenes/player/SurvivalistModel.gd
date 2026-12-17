@@ -109,7 +109,10 @@ func _ready() -> void:
 	for part in ALWAYS_HIDDEN:
 		var n := find_child(part, true, false) as Node3D
 		if n:
+			if n is MeshInstance3D:
+				(n as MeshInstance3D).skeleton = NodePath("")
 			n.visible = false
+			n.queue_free()
 	_setup_idle()
 	# Kimse apply_outfit çağırmazsa bir sonraki karede varsayılan kıyafet
 	_apply_default_outfit.call_deferred()
@@ -190,8 +193,16 @@ func _apply_custom_body(character: String) -> bool:
 			sk.set_bone_rest(i, _original_rests[i])
 		sk.reset_bone_poses()
 	for c in sk.get_children():
-		if c is MeshInstance3D:
-			(c as MeshInstance3D).visible = data.is_empty() and not ALWAYS_HIDDEN.has(str(c.name))
+		if c is MeshInstance3D and not c.is_queued_for_deletion():
+			var mi := c as MeshInstance3D
+			if data.is_empty():
+				mi.visible = not ALWAYS_HIDDEN.has(str(mi.name))
+			else:
+				# Özel karakter gövdesi takıldığında 14 Survivalist alt-mesh'ini (43.950 üçgen)
+				# gizli bırakıp skinning/düğüm yükü taşımamak için iskeletten ayırıp tamamen sil.
+				mi.skeleton = NodePath("")
+				mi.visible = false
+				mi.queue_free()
 	if data.is_empty():
 		return false
 	var body := (data[0] as PackedScene).instantiate() as MeshInstance3D

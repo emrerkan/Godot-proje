@@ -20,11 +20,11 @@ const QUEST_BADGES := preload("res://scenes/ui/QuestRewardBadges.gd")
 const SFX := preload("res://scenes/audio/Sfx.gd")
 const ROLES := {"Tank": "Ön Hat", "Visioner": "Keşif", "Runner": "Hızlı Sızma", "Sniper": "Uzun Menzil", "Medic": "Destek"}
 
-## Ağaç ızgarası (PowerTrees düğüm pos = sütun, satır)
-const NODE_SIZE := Vector2(210, 93)
-const COL_STEP := 263.0
-const ROW_STEP := 137.0
-const TREE_PAD := Vector2(17, 13)
+## Ağaç ızgarası (PowerTrees düğüm pos = sütun, satır) — %120 UI ölçeğinde (1600×900) detay paneliyle yan yana sığar
+const NODE_SIZE := Vector2(196, 88)
+const COL_STEP := 232.0
+const ROW_STEP := 124.0
+const TREE_PAD := Vector2(14, 12)
 
 ## Sade palet: bar dolgusu nötr beyaz, zemin %10 beyaz
 const BAR_FILL := Color(0.93, 0.95, 0.97, 0.92)
@@ -32,8 +32,8 @@ const BAR_BG := Color(1, 1, 1, 0.10)
 const BAR_HEIGHT := 10.0
 const BAR_TWEEN_TIME := 0.35
 const BUY_FLASH := Color(1.35, 1.35, 1.35)
-## Güç ağacı düğüm durumu (kullanıcı isteği): açık yeşil, sırası gelen sarı, henüz sırası gelmeyen kırmızı
-const STATE_COLORS := {"owned": Color(0.40, 0.82, 0.47), "open": Color(0.96, 0.78, 0.30), "locked": Color(0.86, 0.33, 0.30)}
+## Güç ağacı düğüm durumu (Sanat Kitabı uyumlu + renk körlüğü dostu): açık fosfor + tik, sırası gelen kehribar + XP, kilitli nötr gri + kilit ikonu + kesikli hat
+const STATE_COLORS := {"owned": UITheme.SIGNAL, "open": UITheme.ACCENT, "locked": Color(0.56, 0.61, 0.67)}
 ## İkon kutusu feneri (MainMenu ile aynı shader): boşta loş, satır üzerindeyken/odaktayken tam
 const MENU_BEAM := preload("res://scenes/ui/canvas_ui_menu_beam.gdshader")
 const BEAM_IDLE := 0.28
@@ -504,7 +504,7 @@ func _build_char_page(page: VBoxContainer) -> void:
 	page.add_child(chars)
 	var group := ButtonGroup.new()
 	for c: String in PROFILE.CHARACTERS:
-		var b := _tab_button(c.to_upper(), group)
+		var b := _tab_button(UITheme.upper_tr(c), group)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_select.bind(c))
 		chars.add_child(b)
@@ -653,7 +653,7 @@ func _refresh_char(animate_stat: String) -> void:
 	var levels := PROFILE.get_levels(_character)
 	var cost: int = PROFILE.next_cost(_character)
 	var can_afford: bool = PROFILE.get_xp() >= cost
-	_role_lbl.text = "%s  ·  %s" % [_character.to_upper(), tr(String(ROLES.get(_character, ""))).to_upper()]
+	_role_lbl.text = "%s  ·  %s" % [UITheme.upper_tr(_character), UITheme.upper_tr(tr(String(ROLES.get(_character, ""))))]
 
 	for stat: String in PROFILE.STATS:
 		var lv: int = levels[stat]
@@ -757,14 +757,14 @@ func _build_power_page(page: VBoxContainer) -> void:
 	(_tree_buttons[_tree]["btn"] as Button).button_pressed = true
 
 	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 20)
+	body.add_theme_constant_override("separation", 18)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(body)
 
 	# Ağaç
 	var tree_panel := PanelContainer.new()
 	tree_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tree_panel.add_theme_stylebox_override("panel", UITheme.style(Color(1, 1, 1, 0.025), UITheme.RADIUS, UITheme.BORDER, 1, 20, 20))
+	tree_panel.add_theme_stylebox_override("panel", UITheme.style(Color(1, 1, 1, 0.025), UITheme.RADIUS, UITheme.BORDER, 1, 16, 16))
 	body.add_child(tree_panel)
 	var center := CenterContainer.new()
 	tree_panel.add_child(center)
@@ -775,8 +775,8 @@ func _build_power_page(page: VBoxContainer) -> void:
 
 	# Detay
 	var detail := PanelContainer.new()
-	detail.custom_minimum_size = Vector2(483, 0)
-	detail.add_theme_stylebox_override("panel", UITheme.style(Color(1, 1, 1, 0.04), UITheme.RADIUS, UITheme.BORDER, 1, 27, 23))
+	detail.custom_minimum_size = Vector2(400, 0)
+	detail.add_theme_stylebox_override("panel", UITheme.style(Color(1, 1, 1, 0.04), UITheme.RADIUS, UITheme.BORDER, 1, 24, 20))
 	UITheme.add_brackets(detail, UITheme.FRAME, 17)
 	body.add_child(detail)
 	var d := VBoxContainer.new()
@@ -796,7 +796,7 @@ func _build_power_page(page: VBoxContainer) -> void:
 	d.add_child(_d_name)
 	_d_desc = UITheme.label("", 20, UITheme.TEXT_DIM)
 	_d_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_d_desc.custom_minimum_size = Vector2(430, 0)
+	_d_desc.custom_minimum_size = Vector2(340, 0)
 	d.add_child(_d_desc)
 	var sep := HSeparator.new()
 	sep.add_theme_stylebox_override("separator", UITheme.style(UITheme.BORDER, 0))
@@ -897,9 +897,8 @@ func _node_state(n: Dictionary) -> String:
 
 
 func _select_node(node_id: String) -> void:
-	# Kilitli düğümün detayı gösterilmez: önceki adım açılmadan bakılacak bir şey yok
-	if _node_state(POWER_TREES.get_node_def(_tree, node_id)) == "locked":
-		SFX.play_ui(get_tree(), "unlock_reset", -12.0, 1.0)
+	# Kilitli düğümler de önizleme için seçilebilir; satın alma butonu detay panelinde kilitli kalır
+	if POWER_TREES.get_node_def(_tree, node_id).is_empty():
 		return
 	_selected = node_id
 	_refresh_power()
@@ -940,13 +939,13 @@ func _refresh_power() -> void:
 			continue
 		var state := _node_state(n)
 		var selected: bool = n["id"] == _selected
-		# İçi saydam, SADECE çerçeve durum renginde (yeşil/sarı/kırmızı); seçili düğüm kalın çerçeve.
-		# Kilitli düğüm seçilemez (önceki adım açılmadı) → hover'da aydınlanmaz, imleç "yasak".
+		# İçi saydam, çerçeve durum renginde (fosfor / kehribar / nötr kilitli gri); seçili düğüm kalın çerçeve.
+		# Kilitli düğümler de önizleme amacıyla tıklanabilir; görsel ayrım renk + ikon (tik / kilit) + kesikli bağ ile sağlanır.
 		var state_col: Color = STATE_COLORS[state]
-		var border := Color(state_col, 1.0 if selected else (0.85 if state != "locked" else 0.6))
+		var border := Color(state_col, 1.0 if selected else (0.85 if state != "locked" else 0.55))
 		var width := 4 if selected else 2
 		var st := UITheme.style(Color.TRANSPARENT, 0, border, width, 10, 7)
-		var st_hover := st if state == "locked" else UITheme.style(Color.TRANSPARENT, 0, border.lightened(0.3), width, 10, 7)
+		var st_hover := UITheme.style(Color.TRANSPARENT, 0, border.lightened(0.28), width, 10, 7)
 		var btn: Button = nb["btn"]
 		for s: String in ["normal", "pressed", "disabled"]:
 			btn.add_theme_stylebox_override(s, st)
@@ -956,20 +955,22 @@ func _refresh_power() -> void:
 		var status_lbl: Label = nb["status"]
 		(nb["check"] as Control).visible = state == "owned"
 		(nb["lock"] as Control).visible = state == "locked"
-		name_lbl.add_theme_color_override("font_color", UITheme.TEXT if state != "locked" else Color(UITheme.TEXT_DIM, 0.75))
-		btn.mouse_default_cursor_shape = Control.CURSOR_FORBIDDEN if state == "locked" else Control.CURSOR_POINTING_HAND
-		_tint(nb["lock"] as Control, Color(state_col, 0.85))
-		# Açık düğüm: yazı/ikon yok, sadece yeşil çerçeve (kullanıcı isteği) → durum satırı gizli, ad ortada
-		status_lbl.get_parent().visible = state != "owned"
+		_tint(nb["check"] as Control, state_col)
+		name_lbl.add_theme_color_override("font_color", UITheme.TEXT if state != "locked" else Color(UITheme.TEXT_DIM, 0.85))
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_tint(nb["lock"] as Control, Color(state_col, 0.90))
+		# Açık düğümde durum satırı görünür kalır (renk körlüğü için tik ikonu + "AÇIK" etiketi)
+		status_lbl.get_parent().visible = true
 		match state:
 			"owned":
-				status_lbl.text = ""
+				status_lbl.text = tr("AÇIK")
+				status_lbl.add_theme_color_override("font_color", state_col)
 			"open":
 				status_lbl.text = "%d XP" % cost
-				status_lbl.add_theme_color_override("font_color", state_col if xp >= cost else Color(state_col, 0.6))
+				status_lbl.add_theme_color_override("font_color", state_col if xp >= cost else Color(state_col, 0.65))
 			_:
-				status_lbl.text = "KİLİTLİ"
-				status_lbl.add_theme_color_override("font_color", Color(state_col, 0.85))
+				status_lbl.text = tr("KİLİTLİ")
+				status_lbl.add_theme_color_override("font_color", Color(state_col, 0.90))
 	_canvas.queue_redraw()
 	_refresh_detail(owned, cost, xp)
 	var done: int = POWER_TREES.owned_count(owned, _tree)

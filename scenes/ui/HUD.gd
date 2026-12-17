@@ -79,6 +79,9 @@ var _last_unlock := 0.0
 var _kill_feed_root: VBoxContainer
 
 # Sol-alt HUD kümesi (Karakter adı · Kalp · Mermi · Koşu · Çömelme · Fener)
+var _player_card: PanelContainer
+var _player_card_style: StyleBoxFlat
+var _card_heal_tween: Tween
 var _char_lbl: Label
 var _team_chip_lbl: Label
 var _heart_gauge: Control
@@ -93,8 +96,10 @@ var _last_health := -1.0
 # Katmanlar
 var _vignette: TextureRect
 var _hit_flash := 0.0
-var _heal_vignette: TextureRect
-var _heal_flash := 0.0
+var _heal_vignette: ColorRect
+var _heal_pulse_t := -1.0            # 0..HEAL_PULSE_DUR arası aktif; < 0 kapalı
+var _heal_pulse_peak := 0.70         # yeşil yoğunluğu (0.70 = %70)
+var _last_heal_ms := -100000         # HoT ikincil tiklerini ayırt etmek için
 var _blind_rect: ColorRect
 var _blind_alpha := 0.0
 var _blind_hold := 0.0
@@ -158,6 +163,7 @@ func _ready() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.theme = UITheme.theme  # CanvasLayer altında tema root'tan miras alınmaz → doğrudan bağla
 	add_child(_root)
 
 	_setup_vignette()
@@ -246,9 +252,27 @@ func _process(delta: float) -> void:
 		if ratio < 0.35:
 			low = (0.35 - ratio) / 0.35 * (0.75 + 0.25 * sin(Time.get_ticks_msec() / 180.0))
 	_vignette.modulate.a = clampf(maxf(low, _hit_flash), 0.0, 1.0)
-	# Sağlık gücü → yeşil vinyet
-	_heal_flash = maxf(_heal_flash - delta * 0.65, 0.0)   # ~1.5 sn
-	_heal_vignette.modulate.a = _heal_flash
+	# Sağlık gücü → 4 köşede yumuşak çift-nabızlı yeşil vinyet (%70 yoğunluk)
+	if _heal_pulse_t >= 0.0:
+		_heal_pulse_t += delta
+		var p := _heal_pulse_t / HEAL_PULSE_DUR
+		if p >= 1.0:
+			_heal_pulse_t = -1.0
+			_heal_vignette.modulate.a = 0.0
+		else:
+			var env: float
+			if p < 0.12:
+				env = p / 0.12
+			elif p < 0.28:
+				env = lerpf(1.0, 0.52, (p - 0.12) / 0.16)
+			elif p < 0.45:
+				env = lerpf(0.52, 0.85, (p - 0.28) / 0.17)
+			else:
+				var tail := (p - 0.45) / 0.55
+				env = 0.85 * pow(1.0 - tail, 1.8)
+			_heal_vignette.modulate.a = env * _heal_pulse_peak
+	else:
+		_heal_vignette.modulate.a = 0.0
 
 	# Flaş körlüğü: tam beyaz bekler, sonra söner
 	if _blind_hold > 0.0:
@@ -317,9 +341,46 @@ func _unhandled_key_input(event: InputEvent) -> void:
 #  Kurulum
 # ─────────────────────────────────────────────
 
+const HEAL_GLOW_INTENSITY := 0.70    # %70 yeşil yoğunluğu
+const HEAL_PULSE_DUR := 1.65         # çift nabız toplam süresi (sn)
+
 func _setup_vignette() -> void:
 	_vignette = _make_vignette(UITheme.DANGER, 0.55)                # hasar / düşük can
-	_heal_vignette = _make_vignette(Color(0.3, 1.0, 0.45), 0.7)     # sağlık gücü (0.42 fark edilmiyordu)
+	_heal_vignette = _make_corner_heal_vignette()                   # 4 köşeye odaklı yumuşak yeşil parıltı
+
+
+func _make_corner_heal_vignette() -> ColorRect:
+	var sh := Shader.new()
+	sh.code = """
+shader_type canvas_item;
+uniform vec3 glow_color : source_color = vec3(0.133, 0.827, 0.502);
+uniform float corner_alpha = 0.42;
+
+void fragment() {
+	vec2 uv = UV;
+	float d0 = length(uv - vec2(0.0, 0.0));
+	float d1 = length(uv - vec2(1.0, 0.0));
+	float d2 = length(uv - vec2(0.0, 1.0));
+	float d3 = length(uv - vec2(1.0, 1.0));
+	float g = 0.0;
+	g += smoothstep(0.40, 0.0, d0) * smoothstep(0.40, 0.0, d0);
+	g += smoothstep(0.40, 0.0, d1) * smoothstep(0.40, 0.0, d1);
+	g += smoothstep(0.40, 0.0, d2) * smoothstep(0.40, 0.0, d2);
+	g += smoothstep(0.40, 0.0, d3) * smoothstep(0.40, 0.0, d3);
+	float a = clamp(g, 0.0, 1.0) * corner_alpha;
+	COLOR = vec4(glow_color, a);
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	var r := ColorRect.new()
+	r.material = mat
+	r.color = Color.WHITE
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.modulate.a = 0.0
+	_root.add_child(r)
+	return r
 
 
 func _make_vignette(color: Color, edge_alpha: float) -> TextureRect:
@@ -445,9 +506,11 @@ func _setup_player_card() -> void:
 	card.offset_top = -184
 	card.offset_right = 499
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.56), UITheme.RADIUS, UITheme.BORDER, 1, 18, 12))
+	_player_card_style = UITheme.style(Color(UITheme.BG, 0.56), UITheme.RADIUS, UITheme.BORDER, 1, 18, 12)
+	card.add_theme_stylebox_override("panel", _player_card_style)
 	UITheme.add_brackets(card, UITheme.FRAME, 15.0, 2.5, -5.0)
 	_root.add_child(card)
+	_player_card = card
 
 	var body := Control.new()
 	body.custom_minimum_size = Vector2(436, 130)
@@ -1150,7 +1213,7 @@ func _on_local_player_spawned(player: Node) -> void:
 	_on_health_changed(player.health)
 
 	var team_id: int = player.team_id
-	_char_lbl.text = String(player.character_type).to_upper()
+	_char_lbl.text = UITheme.upper_tr(String(player.character_type))
 	_char_lbl.add_theme_color_override("font_color", TeamManager.get_color(team_id))
 	_team_chip_lbl.text = tr("DEATHMATCH · HERKES TEK") if GameManager.is_deathmatch() else (tr("%s TAKIM") % UITheme.team_tag(team_id))
 	_update_objective()
@@ -1189,39 +1252,116 @@ func _on_health_changed(new_health: float) -> void:
 		_heart_gauge.call(&"set_health", new_health, _max_health)
 
 
-func _on_healed(amount: float) -> void:
-	_heal_flash = 1.0
+func _on_healed(_amount: float) -> void:
+	var now_ms := Time.get_ticks_msec()
+	var is_hot_tick := (now_ms - _last_heal_ms) < 1300
+	_last_heal_ms = now_ms
+
+	_heal_pulse_t = 0.0
+	_heal_pulse_peak = HEAL_GLOW_INTENSITY * (0.55 if is_hot_tick else 1.0)
 	_hit_flash = 0.0  # kırmızı flaş yeşili bastırmasın
-	_show_banner(tr("+%d CAN") % int(amount), Color(0.35, 0.95, 0.5))
+
 	if _heart_gauge != null:
 		_heart_gauge.call(&"flash_heal")
-	_spawn_heal_crosses()
+	_flash_player_card_heal()
+	if not is_hot_tick:
+		_spawn_slot_heal_ring()
+		_spawn_heal_crosses()
 
 
-## Ekranda aşağıdan yükselip sönen yeşil ✚ işaretleri (kan efektinin iyileşme karşılığı)
-const HEAL_CROSS_COUNT := 14
-const HEAL_COLOR := Color(0.35, 1.0, 0.5)
+## Sol-alt oyuncu kartı kenar parıltısı + yumuşak yeşil parıltı taraması
+func _flash_player_card_heal() -> void:
+	if _player_card == null or _player_card_style == null:
+		return
+	if _card_heal_tween != null and _card_heal_tween.is_valid():
+		_card_heal_tween.kill()
+	_player_card_style.border_color = Color(0.20, 0.83, 0.60, 0.60 * HEAL_GLOW_INTENSITY)
+	_card_heal_tween = create_tween()
+	_card_heal_tween.tween_property(_player_card_style, "border_color", UITheme.BORDER, 0.65).set_ease(Tween.EASE_OUT)
+
+	# Kart üzerinde soldan sağa geçen ince beyaz-yeşil parıltı şeridi (_root üstünde, PanelContainer düzenini bozmadan)
+	var clip := Control.new()
+	clip.size = _player_card.size
+	clip.global_position = _player_card.global_position
+	clip.clip_contents = true
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(clip)
+
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.35, 1.0, 0.65, 0.0))
+	grad.set_color(1, Color(0.35, 1.0, 0.65, 0.0))
+	grad.add_point(0.5, Color(0.75, 1.0, 0.88, 0.34 * HEAL_GLOW_INTENSITY))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 128
+	tex.height = 4
+	var sweep := TextureRect.new()
+	sweep.texture = tex
+	sweep.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sweep.stretch_mode = TextureRect.STRETCH_SCALE
+	sweep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var w := _player_card.size.x
+	var h := _player_card.size.y
+	sweep.size = Vector2(w * 0.45, h)
+	sweep.position = Vector2(-w * 0.45, 0.0)
+	clip.add_child(sweep)
+	var tw := sweep.create_tween()
+	tw.tween_property(sweep, "position:x", w, 0.68).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(clip.queue_free)
+
+
+## Q güç slotundan dışa yayılan yeşil halka dalgası
+func _spawn_slot_heal_ring() -> void:
+	if _item_slot == null or not _item_slot.visible:
+		return
+	var ring := Panel.new()
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.size = _item_slot.size
+	ring.global_position = _item_slot.global_position
+	ring.pivot_offset = ring.size * 0.5
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0, 0, 0, 0)
+	st.border_color = Color(0.20, 0.83, 0.60, 0.85 * HEAL_GLOW_INTENSITY)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(23)
+	ring.add_theme_stylebox_override("panel", st)
+	_root.add_child(ring)
+
+	ring.scale = Vector2(0.90, 0.90)
+	var tw := ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector2(1.52, 1.52), 0.70).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(ring, "modulate:a", 0.0, 0.70).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(ring.queue_free)
+
+	# Slot üzerinde hafif dokunsal parlama
+	_item_slot.modulate = Color(1.0, 1.25, 1.12)
+	create_tween().tween_property(_item_slot, "modulate", Color.WHITE, 0.30)
+
+
+## Yan kenarlarda aşağıdan yükselip sönen hafif yeşil + kıvılcımları (ortayı kapatmadan)
+const HEAL_CROSS_COUNT := 6
+const HEAL_COLOR := Color(0.43, 0.96, 0.68)
 
 func _spawn_heal_crosses() -> void:
 	var rect := _root.get_rect()
 	for i in HEAL_CROSS_COUNT:
-		var l := UITheme.label("✚", randi_range(30, 67), HEAL_COLOR, UITheme.font_bold)
+		var l := UITheme.label("+", randi_range(20, 30), HEAL_COLOR, UITheme.font_bold)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		l.add_theme_color_override("font_outline_color", Color(0.0, 0.25, 0.08, 0.8))
-		l.add_theme_constant_override("outline_size", 10)
-		# Kenarlara yakın (vinyetle birlikte), ortadaki aksiyonu kapatmadan
-		var side := randf() < 0.5
-		var x := randf_range(0.02, 0.22) if side else randf_range(0.78, 0.98)
-		l.position = Vector2(rect.size.x * x, rect.size.y * randf_range(0.55, 0.95))
+		l.add_theme_color_override("font_outline_color", Color(0.0, 0.25, 0.12, 0.55))
+		l.add_theme_constant_override("outline_size", 4)
+		# Sadece sol/sağ kenar şeritleri (%2..%13 ve %87..%98)
+		var side := (i % 2) == 0
+		var x := randf_range(0.02, 0.13) if side else randf_range(0.87, 0.98)
+		l.position = Vector2(rect.size.x * x, rect.size.y * randf_range(0.32, 0.86))
 		l.modulate.a = 0.0
 		_root.add_child(l)
-		var rise := randf_range(150.0, 317.0)
-		var dur := randf_range(0.9, 1.5)
-		var delay := randf_range(0.0, 0.35)
+		var rise := randf_range(75.0, 135.0)
+		var dur := randf_range(0.95, 1.35)
+		var delay := randf_range(0.0, 0.32)
 		var tw := l.create_tween().set_parallel(true)
 		tw.tween_property(l, "position:y", l.position.y - rise, dur).set_delay(delay).set_ease(Tween.EASE_OUT)
-		tw.tween_property(l, "modulate:a", 0.95, 0.15).set_delay(delay)
-		tw.tween_property(l, "modulate:a", 0.0, dur * 0.6).set_delay(delay + dur * 0.4)
+		tw.tween_property(l, "modulate:a", 0.78 * HEAL_GLOW_INTENSITY, 0.18).set_delay(delay)
+		tw.tween_property(l, "modulate:a", 0.0, dur * 0.65).set_delay(delay + dur * 0.35)
 		tw.chain().tween_callback(l.queue_free)
 
 
@@ -1295,7 +1435,7 @@ func _refresh_scoreboard() -> void:
 		tkills.custom_minimum_size = Vector2(70, 0)
 		hrow.add_child(tkills)
 		for col_text: String in ["K", "Ö"]:
-			var cl := UITheme.label(col_text, 13, UITheme.TEXT_DIM, _sb_caps_font)
+			var cl := UITheme.label(col_text, 15, UITheme.TEXT_DIM, _sb_caps_font)
 			cl.custom_minimum_size = Vector2(26, 0)
 			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			hrow.add_child(cl)
@@ -1326,7 +1466,7 @@ func _refresh_scoreboard() -> void:
 				UITheme.TEXT if is_me else Color(UITheme.TEXT, 0.8), UITheme.font_regular, 15, false)
 			if NetworkManager.is_bot(pid):
 				# Bot satırı: adın yanında küçük soluk "BOT" etiketi
-				var bot_tag := UITheme.label("BOT", 10, UITheme.TEXT_DIM, _sb_caps_font)
+				var bot_tag := UITheme.label("BOT", 14, UITheme.TEXT_DIM, _sb_caps_font)
 				bot_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				score_row.add_child(bot_tag)
 				score_row.move_child(bot_tag, 1)
@@ -1423,7 +1563,7 @@ func _build_deathmatch_scoreboard(local_id: int) -> void:
 		row.add_child(name_lbl)
 
 		if NetworkManager.is_bot(pid):
-			var bot_tag := UITheme.label("BOT", 11, UITheme.TEXT_DIM, _sb_caps_font)
+			var bot_tag := UITheme.label("BOT", 14, UITheme.TEXT_DIM, _sb_caps_font)
 			bot_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(bot_tag)
 
@@ -1451,7 +1591,7 @@ func _build_deathmatch_scoreboard(local_id: int) -> void:
 		elif mvp_map.has(pid):
 			mvp_text = tr("%d. MVP") % int(mvp_map[pid])
 			mvp_col = UITheme.ACCENT
-		var mvp_lbl := UITheme.label(mvp_text, 13, mvp_col, _sb_caps_font)
+		var mvp_lbl := UITheme.label(mvp_text, 15, mvp_col, _sb_caps_font)
 		mvp_lbl.custom_minimum_size = Vector2(82, 0)
 		mvp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(mvp_lbl)
@@ -1522,6 +1662,8 @@ func _on_match_started() -> void:
 	_show_countdown(0)
 	_update_objective()
 	if was_warmup:
+		if _kill_notice and _kill_notice.has_method("clear_cards"):
+			_kill_notice.clear_cards()
 		_show_banner("MAÇ BAŞLADI", UITheme.SUCCESS)
 
 
@@ -1612,7 +1754,7 @@ func _update_objective() -> void:
 			text = tr("TÜM KARTLAR SİZDE")
 			tip = "Kartları çıkışa götürün"
 		elif enemy_all >= 0:
-			text = tr("%s TAKIMI TÜM KARTLARI TOPLADI") % TeamManager.get_team_name(enemy_all).to_upper()
+			text = tr("%s TAKIMI TÜM KARTLARI TOPLADI") % UITheme.upper_tr(TeamManager.get_team_name(enemy_all))
 			tip = "Taşıyıcıları durdur"
 		else:
 			text = tr("KARTLAR")
@@ -1627,11 +1769,11 @@ func _update_objective() -> void:
 		var tid: int = cdata.get("team_id", -1)
 		col = TeamManager.get_color(tid)
 		if GameManager.is_deathmatch():
-			text = tr("KART %s OYUNCUSUNDA") % String(cdata.get("name", "?")).to_upper()
+			text = tr("KART %s OYUNCUSUNDA") % UITheme.upper_tr(String(cdata.get("name", "?")))
 		elif tid == local_team:
 			text = tr("KART TAKIMINDA")
 		else:
-			text = tr("KART %s TAKIMINDA") % TeamManager.get_team_name(tid).to_upper()
+			text = tr("KART %s TAKIMINDA") % UITheme.upper_tr(TeamManager.get_team_name(tid))
 	# Tavsiye çipte yazmaz → sağ ortada, sadece durum değişince
 	if tip != _last_obj_tip:
 		_last_obj_tip = tip
@@ -1817,10 +1959,10 @@ func _on_card_picked_up(carrier_peer_id: int, _carrier_pos: Vector3, carrier_tea
 		if carrier_peer_id == local_id:
 			_show_banner("KARTI ALDIN!", UITheme.SUCCESS)
 		else:
-			var cname: String = String(NetworkManager.players.get(carrier_peer_id, {}).get("name", "?")).to_upper()
+			var cname: String = UITheme.upper_tr(String(NetworkManager.players.get(carrier_peer_id, {}).get("name", "?")))
 			_show_banner(tr("%s KARTI ALDI!") % cname, TeamManager.get_color(carrier_team_id))
 		return
-	var team_name := TeamManager.get_team_name(carrier_team_id).to_upper()
+	var team_name := UITheme.upper_tr(TeamManager.get_team_name(carrier_team_id))
 	# Kendi takımın aldıysa yükselen çan, rakip aldıysa inen uyarı
 	SFX.play_ui(get_tree(), "card_pickup" if carrier_team_id == _get_local_team() else "card_alert", -2.0)
 	var total: int = GameManager.get_card_total()
@@ -1916,7 +2058,7 @@ func _on_door_unlock_changed(ratio: float, unlock_team_id: int) -> void:
 			_unlock_panel.visible = false
 			_update_carrier_bar_position()
 			return
-		var uname: String = String(NetworkManager.players.get(upeer, {}).get("name", "?")).to_upper()
+		var uname: String = UITheme.upper_tr(String(NetworkManager.players.get(upeer, {}).get("name", "?")))
 		text = tr("%s KAPIYI AÇIYOR") % uname
 		col = UITheme.DANGER
 	elif tid == _get_local_team() and GameManager.is_card_carrier(NetworkManager.get_local_id()):
@@ -1926,10 +2068,10 @@ func _on_door_unlock_changed(ratio: float, unlock_team_id: int) -> void:
 		_update_carrier_bar_position()
 		return
 	elif tid == _get_local_team():
-		text = tr("%s TAKIM KAPIYI AÇIYOR") % TeamManager.get_team_name(tid).to_upper()
+		text = tr("%s TAKIM KAPIYI AÇIYOR") % UITheme.upper_tr(TeamManager.get_team_name(tid))
 		col = TeamManager.get_color(tid)
 	else:
-		text = tr("%s TAKIM KAPIYI AÇIYOR") % TeamManager.get_team_name(tid).to_upper()
+		text = tr("%s TAKIM KAPIYI AÇIYOR") % UITheme.upper_tr(TeamManager.get_team_name(tid))
 		col = UITheme.DANGER
 	_unlock_lbl.text = text
 	_unlock_lbl.add_theme_color_override("font_color", col)
@@ -2038,7 +2180,7 @@ func _on_card_dropped(_drop_pos: Vector3, carrier_team_id: int) -> void:
 	if GameManager.is_deathmatch():
 		_show_banner("KART DÜŞTÜ!", UITheme.ACCENT)
 		return
-	var team_name := TeamManager.get_team_name(carrier_team_id).to_upper()
+	var team_name := UITheme.upper_tr(TeamManager.get_team_name(carrier_team_id))
 	var drop_text := tr("%s TAKIM KARTI DÜŞÜRDÜ!") % team_name
 	if GameManager.get_card_total() > 1:
 		drop_text += "  ·  %d/%d" % [GameManager.get_team_cards(carrier_team_id), GameManager.get_card_total()]

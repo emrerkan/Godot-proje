@@ -3,22 +3,23 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://drd55jw7yds81"
-path="res://.godot/imported/sniper_tufek_Color_aff2a76b-7fcf-4a87-9555-93e25e92f9b7.jpg-bca0004cc73fe87dc4972752db8b1228.ctex"
+path.s3tc="res://.godot/imported/sniper_tufek_Color_aff2a76b-7fcf-4a87-9555-93e25e92f9b7.jpg-bca0004cc73fe87dc4972752db8b1228.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
-"md5": "b82990c7ce8ac702bf793978a253ac8e"
+"md5": "3f77c94998c8db8fda36301b2010baaa"
 }
 
 [deps]
 
 source_file="res://asset model/silahlar/sniper_tufek_Color_aff2a76b-7fcf-4a87-9555-93e25e92f9b7.jpg"
-dest_files=["res://.godot/imported/sniper_tufek_Color_aff2a76b-7fcf-4a87-9555-93e25e92f9b7.jpg-bca0004cc73fe87dc4972752db8b1228.ctex"]
+dest_files=["res://.godot/imported/sniper_tufek_Color_aff2a76b-7fcf-4a87-9555-93e25e92f9b7.jpg-bca0004cc73fe87dc4972752db8b1228.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=1024
-detect_3d/compress_to=1
+detect_3d/compress_to=0

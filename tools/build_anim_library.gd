@@ -36,6 +36,8 @@ const MIXAMO_CLIPS := {
 	"res://anims/Backflip.fbx": ["BackFlip", false, true, true],
 	# Bıçaklama (V / sağ tık) — üst gövde aksiyonu, sağ el ~0.5 sn'de ileri saplar
 	"res://anims/Stabbing.fbx": ["Stab", false, true],
+	# Yerde kayarak dash (çift Ctrl) — keep_height: yatay kök hareketi atılır, yere çökme yüksekliği kalır
+	"res://anims/Running Slide.fbx": ["DashSlide", false, true, true],
 }
 
 

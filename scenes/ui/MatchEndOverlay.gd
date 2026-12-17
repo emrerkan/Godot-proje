@@ -338,7 +338,7 @@ func present(winning_team: int, won: bool, team_color: Color, end_reason: String
 				_sub_lbl.text = tr("KAPIYI AÇTIN · MAÇIN MVP'Sİ") if end_reason == "card" else tr("MAÇIN MVP'Sİ")
 				_sub_lbl.add_theme_color_override("font_color", UITheme.ACCENT)
 			elif not dm_mvps.is_empty():
-				var wname: String = String(dm_mvps[0].get("name", "?")).to_upper()
+				var wname: String = UITheme.upper_tr(String(dm_mvps[0].get("name", "?")))
 				_sub_lbl.text = (tr("%s KAPIYI AÇTI") % wname) if end_reason == "card" else (tr("%s KAZANDI") % wname)
 				_sub_lbl.add_theme_color_override("font_color", TeamManager.get_color(int(dm_mvps[0].get("team_id", 0))))
 			else:
