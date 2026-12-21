@@ -19,7 +19,7 @@ const WEAPON_NAMES := {
 	"Sniper": "KESKİN NİŞANCI TÜFEĞİ",
 }
 
-const BAND_WIDTH := 940.0    # 1920'de sol-alt HUD (0..460) ve sağ-alt Minimap (1460..1920) ile çakışmaz
+const BAND_WIDTH := 940.0    # 1920'de 490..1430: Minimap'e değmez; sol-alt oyuncu kartı + güç kutusunu HUD bant açıkken söndürür
 const BAND_HEIGHT := 158.0
 const BAND_BOTTOM := 44.0
 const RING_SIZE := 96.0

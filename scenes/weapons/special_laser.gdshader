@@ -6,7 +6,7 @@
 // son %30'da lineer sönüm (sert bitiş yok); yavaş nefes α 0.45↔0.65 (≤1.2 Hz).
 // Hedef: Forward+/Mobile/Compatibility. Tek geçiş, doku YOK, dallanma yok. Çok oyunculu: oyuncu başına 1 draw call.
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 group_uniforms renk;
 uniform vec4 beam_color : source_color = vec4(1.0, 0.12, 0.12, 1.0);   // INFO[SPECIAL_GUN].color

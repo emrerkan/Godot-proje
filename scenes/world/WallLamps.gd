@@ -22,6 +22,8 @@ const RANGE := 6.5
 const LIGHT_OFFSET := 0.55   # ışık kaynağı duvar yüzünden koridora doğru (m)
 const SHAFT_INTENSITY := 0.16  # huzmenin tam parlaklıktaki yoğunluğu (LightShaft.gdshader)
 const SHAFT_SHADER := preload("res://scenes/world/LightShaft.gdshader")
+const SMOKE_CLOUD := preload("res://scenes/world/SmokeCloud.gd")
+const SHAFT_SMOKE_FADE := 4.0   # 1/sn — sis bombası huzmeyi örtünce sönme / sis dağılınca dönme
 static var _housing_mat: StandardMaterial3D = null
 
 var _lamps: Array[Dictionary] = []
@@ -119,7 +121,7 @@ func _build_lamp(marker: Marker3D, idx: int) -> void:
 
 	_lamps.append({
 		"light": light, "bulb_mat": bulb_mat, "shaft_mat": shaft_mat, "color": color,
-		"kind": kind, "rng": rng, "level": 1.0, "target": 1.0, "timer": rng.randf_range(0.5, 4.0), "burst": 0,
+		"kind": kind, "rng": rng, "level": 1.0, "target": 1.0, "timer": rng.randf_range(0.5, 4.0), "burst": 0, "clear": 1.0,
 	})
 
 
@@ -195,4 +197,7 @@ func _process(delta: float) -> void:
 		var lv: float = L["level"]
 		(L["light"] as OmniLight3D).light_energy = ENERGY * lv * energy_scale
 		(L["bulb_mat"] as StandardMaterial3D).emission_energy_multiplier = (0.2 + 3.0 * lv) * energy_scale
-		(L["shaft_mat"] as ShaderMaterial).set_shader_parameter("intensity", SHAFT_INTENSITY * lv * energy_scale)
+		# Huzmenin orta-alt noktası sisin içinde/arkasındaysa huzme söner (sisteki oyuncunun silueti sızmasın)
+		var smoked := cam != null and SMOKE_CLOUD.hides_from_camera(lt.global_position + Vector3.DOWN * 1.6, cam_pos)
+		L["clear"] = move_toward(float(L["clear"]), 0.0 if smoked else 1.0, SHAFT_SMOKE_FADE * delta)
+		(L["shaft_mat"] as ShaderMaterial).set_shader_parameter("intensity", SHAFT_INTENSITY * lv * energy_scale * float(L["clear"]))

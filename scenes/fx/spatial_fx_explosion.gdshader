@@ -12,8 +12,10 @@ uniform float is_fire = 0.0;           // 1.0 = alev topu, 0.0 = koyu patlama du
 uniform float density = 0.85;
 uniform float emission_floor = 0.22;   // karanlıkta dumanın silueti seçilsin, aşırı parlamasın
 uniform float light_gain = 1.15;
+uniform float light_cap = 0.3;       // ışık kaynağının dibindeki parçacık beyaz nokta gibi parlamasın
 uniform float soft_dist = 0.65;        // zemin/duvar kesişim yumuşatma mesafesi (m)
 uniform float camera_pull = 0.22;
+uniform float fire_energy = 1.4;       // alev emisyonu (2.4 beyaza yakıyordu)
 
 varying float v_age;
 varying vec2 v_off;
@@ -78,12 +80,12 @@ void fragment() {
 	vec3 col = COLOR.rgb * shade;
 
 	ALBEDO = col * (1.0 - is_fire);
-	EMISSION = col * mix(emission_floor, 2.4, is_fire);
+	EMISSION = col * mix(emission_floor, fire_energy, is_fire);
 	ALPHA = clamp(a, 0.0, 1.0);
 }
 
 void light() {
 	// Duman patlama ışığı + oyuncu fenerleriyle hacimli aydınlanır; alev kendi ışığını yayar
 	float wrap = clamp(0.58 + 0.42 * dot(NORMAL, LIGHT), 0.0, 1.0);
-	DIFFUSE_LIGHT += ATTENUATION * LIGHT_COLOR * wrap * light_gain * (1.0 - is_fire) / PI;
+	DIFFUSE_LIGHT += min(ATTENUATION, light_cap) * LIGHT_COLOR * wrap * light_gain * (1.0 - is_fire) / PI;
 }

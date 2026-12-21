@@ -32,9 +32,181 @@ var _middle := -1
 var _thumb := -1
 
 
+## ── Prosedürel hareketler (yalnız görsel; headless'ta hiç çalışmaz) ──
+## Hepsi tutuş ölçüldükten (xf, aim_error, _rel_*) SONRA uygulanır: tüfek `ofset` kadar oynar, iki kol da IK ile
+## tüfeği izler (eller kopmaz). Merminin doğduğu nokta ("BulletMuzzle", bullet_muzzle()) ofsetsiz kalır →
+## seri atışta önceki tepme sonraki mermiyi kaydırmaz. Alev/kovan görünen "Muzzle"/"Eject" marker'larını kullanır.
+## Uzunluklar iskelet uzayında (m); tüfek uzayı: -Z namlu, +Y üst, +X sağ.
+##
+## Geri tepme: karakter → (geri itiş m, namlu kalkışı °, dönüş süresi sn). Her atış baştan başlar, birikmez.
+const RECOIL := {
+	"Runner": Vector3(0.02, 1.0, 0.06), "Visioner": Vector3(0.03, 1.5, 0.08), "Tank": Vector3(0.04, 2.0, 0.10),
+	"Medic": Vector3(0.06, 4.0, 0.16), "Sniper": Vector3(0.12, 9.0, 0.35),
+}
+const RECOIL_LEAN := 0.4         # namlu kalkışının bu kadarı omza (spine_03) yayılır
+const STOCK_PIVOT := Vector3(0.0, 0.02, 0.18)   # tüfek dipçikten (omuzdan) döner
+## Şarjör sırasında tüfeğin duruşu: [ilerleme, geri m, yukarı m, namlu yukarı °, yana yatma ° (+ = sola)]
+## Sesler %0 / %55 / %85'te (Player._play_reload_sounds) → takma ve kurma darbeleri aynı anlara oturur.
+const RELOAD_RIFLE := {
+	# Kısa ve çevik: hemen havaya kalkar, tek hamlede takılır
+	"Runner": [[0.0, 0, 0, 0, 0], [0.12, 0.03, 0.03, 16, 22], [0.50, 0.03, 0.03, 18, 24], [0.55, 0.0, 0.06, 22, 20],
+		[0.66, 0.02, 0.02, 8, 8], [0.85, 0.05, 0.02, 4, 0], [1.0, 0, 0, 0, 0]],
+	"Visioner": [[0.0, 0, 0, 0, 0], [0.16, 0.01, -0.02, -6, 12], [0.50, 0.01, -0.02, -6, 12], [0.55, 0.0, 0.01, -3, 10],
+		[0.66, 0.01, -0.01, -4, 6], [0.85, 0.04, 0.01, 3, 2], [1.0, 0, 0, 0, 0]],
+	# Ağır: yavaşça öne çöker, takılınca sarsılır, sonunda omza oturur
+	"Tank": [[0.0, 0, 0, 0, 0], [0.30, -0.02, -0.10, -20, 8], [0.51, -0.02, -0.11, -22, 10], [0.55, 0.0, -0.05, -15, 6],
+		[0.62, -0.01, -0.09, -18, 6], [0.80, 0.0, -0.06, -10, 2], [0.85, 0.07, -0.03, -4, 0], [0.93, -0.01, -0.03, -4, 0], [1.0, 0, 0, 0, 0]],
+	# Tok: az hareket, keskin iki darbe
+	"Medic": [[0.0, 0, 0, 0, 0], [0.10, 0.01, -0.03, -8, 16], [0.50, 0.01, -0.04, -9, 17], [0.55, 0.0, 0.03, 2, 14],
+		[0.62, 0.01, -0.02, -5, 12], [0.81, 0.01, -0.01, -3, 5], [0.85, 0.07, 0.01, 4, 2], [0.93, 0, 0, 0, 0], [1.0, 0, 0, 0, 0]],
+	# Sürgü açılır → mermiler yukarıdan bastırılır → sürgü kapanır
+	"Sniper": [[0.0, 0, 0, 0, 0], [0.10, 0.03, -0.05, 6, -10], [0.20, 0.0, -0.08, 2, 14], [0.46, 0.0, -0.08, 2, 14],
+		[0.50, 0.0, -0.10, 0, 14], [0.54, 0.0, -0.08, 2, 14], [0.62, 0.0, -0.10, 0, 14], [0.68, 0.0, -0.08, 2, 12],
+		[0.80, 0.03, -0.04, 6, -8], [0.86, -0.01, -0.03, 3, -8], [1.0, 0, 0, 0, 0]],
+}
+## Sol avucun tüfekteki hedefi, "Eject" noktasına göre: [ilerleme, ağırlık, x, y, z]. Ağırlık 0 → klip (kemer/yelek hareketi)
+const LEFT_MAG := [[0.0, 0, -0.03, -0.13, -0.05], [0.08, 1, -0.03, -0.13, -0.05], [0.15, 1, -0.06, -0.27, -0.02],
+	[0.24, 0, -0.06, -0.27, -0.02], [0.42, 0, -0.06, -0.28, -0.02], [0.50, 1, -0.05, -0.24, -0.03], [0.55, 1, -0.03, -0.13, -0.05],
+	[0.62, 1, -0.03, -0.13, -0.05], [0.76, 1, -0.08, 0.02, -0.03], [0.80, 1, -0.07, 0.02, -0.03], [0.85, 1, -0.07, 0.02, 0.07],
+	[0.95, 0, -0.07, 0.02, 0.0], [1.0, 0, 0, 0, 0]]
+const LEFT_ROUNDS := [[0.0, 0, -0.03, 0.12, 0], [0.42, 0, -0.03, 0.14, 0], [0.47, 1, -0.03, 0.12, 0], [0.50, 1, -0.03, 0.05, 0],
+	[0.55, 1, -0.03, 0.12, 0], [0.62, 1, -0.03, 0.05, 0], [0.67, 1, -0.03, 0.11, 0], [0.76, 0, -0.03, 0.10, -0.05], [1.0, 0, 0, 0, 0]]
+## Sniper sürgüsü, sağ el: [zaman, el sürgüde 0..1, sürgü geride 0..1]. Şarjörde zaman = ilerleme.
+const BOLT_RELOAD := [[0.0, 0, 0], [0.05, 1, 0], [0.11, 1, 1], [0.17, 0, 1], [0.74, 0, 1], [0.79, 1, 1], [0.86, 1, 0], [0.94, 0, 0], [1.0, 0, 0]]
+## Atıştan sonra (sn, atış anından): sürgü tam gerideyken kovan düşer (Player.SNIPER_EJECT_DELAY 0.45)
+const BOLT_SHOT := [[0.28, 0, 0], [0.38, 1, 0], [0.47, 1, 1], [0.54, 1, 1], [0.64, 1, 0], [0.78, 0, 0]]
+const BOLT_SHOT_RIFLE := [[0.28, 0, 0, 0, 0], [0.40, 0.0, -0.02, 3, -8], [0.48, 0.03, -0.02, 6, -10], [0.64, -0.01, -0.02, 2, -8], [0.78, 0, 0, 0, 0]]
+const BOLT_SHOT_END := 0.78
+const BOLT_POINT := Vector3(0.05, 0.02, 0.05)   # "Eject"e göre sürgü kolu
+const BOLT_TRAVEL := 0.10
+const MOTION_CANCEL := 0.10      # bıçak / ölüm: hareket bu sürede söner
+const HOLD_OUT := 0.14           # tek elden iki elle tutuşa dönüş (giriş anında: son tutuş zaten sürekli)
+enum Motion { NONE, RELOAD, BOLT, TOSS }
+
+## Ölü: tüfek sağ elde kalır (iki elle hizalama düşen kolların arasında savuruyordu). Player ölüm/respawn'da yazar.
+var one_hand := false
+## UpperBodyLayer — takla/dash/ölümde (katman ağırlığı 0) prosedürel hareket de söner. Atanmazsa 1 sayılır.
+var layer: Node = null
+var _visual := false             # headless değil
+var _motion: int = Motion.NONE
+var _motion_t := 0.0
+var _motion_dur := 0.0
+var _motion_w := 0.0             # iptalde 1 → 0
+var _motion_cancel := false
+var _motion_rows: Array = []     # RELOAD_RIFLE / BOLT_SHOT_RIFLE satırları
+var _motion_left: Array = []
+var _motion_bolt: Array = []
+var _recoil := Vector3.ZERO
+var _recoil_t := 0.0
+var _hold_w := 0.0               # 1 = tüfek tek elde (şarjörde sağ, bomba atarken sol)
+var _hold_left := false
+var _rel_to_left := Transform3D.IDENTITY
+var _muzzle_base: Marker3D = null
+var _muzzle_local := Vector3.ZERO
+var _muzzle_moved := false
+var _eject_local := Vector3(0.0, 0.06, -0.1)
+var _spine3 := -1
+var _arm_r := Vector2i(-1, -1)   # (üst kol, ön kol)
+var _arm_l := Vector2i(-1, -1)
+var _seg_i := 0                  # _seek'in bulduğu tablo aralığı
+var _seg_f := 0.0
+
+
+## Merminin doğduğu marker: tepme/şarjör ofseti OLMADAN namlu ağzı (tüfeğin çocuğu → görünürlüğü birlikte)
+func bullet_muzzle() -> Node3D:
+	if _muzzle_base == null and rifle != null:
+		var tip := rifle.get_node_or_null("Muzzle") as Node3D
+		if tip == null:
+			return null
+		_muzzle_local = tip.position
+		_muzzle_base = Marker3D.new()
+		_muzzle_base.name = "BulletMuzzle"
+		_muzzle_base.position = _muzzle_local
+		rifle.add_child(_muzzle_base)
+	return _muzzle_base
+
+
+## Atış (her peer)
+func kick(character: String) -> void:
+	if not _visual:
+		return
+	_recoil = RECOIL.get(character, RECOIL["Visioner"])
+	_recoil_t = 0.0
+
+
+## Sniper: her atıştan sonra sürgü çek-it
+func start_bolt() -> void:
+	if _motion == Motion.RELOAD and not _motion_cancel:
+		return
+	_start_motion(Motion.BOLT, BOLT_SHOT_END, BOLT_SHOT_RIFLE, [], BOLT_SHOT)
+
+
+func start_reload(character: String, duration: float) -> void:
+	var sniper := character == "Sniper"
+	_start_motion(Motion.RELOAD, duration, RELOAD_RIFLE.get(character, RELOAD_RIFLE["Visioner"]),
+			LEFT_ROUNDS if sniper else LEFT_MAG, BOLT_RELOAD if sniper else [])
+
+
+## Bomba atarken tüfek sol elde kalır (sağ elle savrulmaz)
+func start_toss(duration: float) -> void:
+	_start_motion(Motion.TOSS, duration, [], [], [])
+
+
+## Bıçak / ölüm / takla: süren hareketi yumuşakça bırak
+func cancel_motion() -> void:
+	_motion_cancel = true
+	_recoil = Vector3.ZERO
+
+
+func _start_motion(kind: int, duration: float, rows: Array, left: Array, bolt: Array) -> void:
+	if not _visual:
+		return
+	_motion = kind
+	_motion_t = 0.0
+	_motion_dur = maxf(duration, 0.05)
+	_motion_w = 1.0
+	_motion_cancel = false
+	_motion_rows = rows
+	_motion_left = left
+	_motion_bolt = bolt
+
+
+func _advance_motion(delta: float) -> void:
+	if _motion == Motion.NONE:
+		return
+	if _motion_cancel:
+		_motion_w = move_toward(_motion_w, 0.0, delta / MOTION_CANCEL)
+	else:
+		_motion_t += delta
+	if _motion_w <= 0.0 or _motion_t >= _motion_dur:
+		_motion = Motion.NONE
+
+
+## Tablo araması (satır[0] = zaman/ilerleme) → _col ile sütun okunur; kare başına tahsis yok
+func _seek(rows: Array, x: float) -> void:
+	_seg_i = 0
+	while _seg_i < rows.size() - 2 and x > float(rows[_seg_i + 1][0]):
+		_seg_i += 1
+	var a := float(rows[_seg_i][0])
+	var b := float(rows[_seg_i + 1][0])
+	_seg_f = smoothstep(0.0, 1.0, clampf((x - a) / maxf(b - a, 0.0001), 0.0, 1.0))
+
+
+func _col(rows: Array, c: int) -> float:
+	return lerpf(float(rows[_seg_i][c]), float(rows[_seg_i + 1][c]), _seg_f)
+
+
 func _ready() -> void:
+	_visual = DisplayServer.get_name() != "headless"
+	bullet_muzzle()
+	var ej := rifle.get_node_or_null("Eject") as Node3D if rifle != null else null
+	if ej != null:
+		_eject_local = Vector3(0.0, ej.position.y, ej.position.z)
 	var sk := get_skeleton()
 	if sk:
+		_spine3 = sk.find_bone("spine_03")
+		_arm_r = Vector2i(sk.find_bone("upperarm_r"), sk.find_bone("lowerarm_r"))
+		_arm_l = Vector2i(sk.find_bone("upperarm_l"), sk.find_bone("lowerarm_l"))
 		_grip = sk.find_bone(GRIP_BONE)
 		_support = sk.find_bone(SUPPORT_BONE)
 		_mid1_r = sk.find_bone("middle_01_r")
@@ -71,6 +243,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	var sk := get_skeleton()
 	if sk == null or rifle == null or _grip < 0 or _support < 0:
 		return
+	_advance_motion(delta)
 	if knife_only and knife:
 		_knife_time = maxf(_knife_time - delta, 0.0)
 		aim_error = 0.0
@@ -97,7 +270,15 @@ func _process_modification_with_delta(delta: float) -> void:
 	var d := to_support.length()
 	var xf: Transform3D
 	aim_valid = false
-	if d > VALID_HAND_DIST.x and d < VALID_HAND_DIST.y:
+	var hold := _visual and _has_rel and (one_hand or (not _motion_cancel and (_motion == Motion.RELOAD or _motion == Motion.TOSS)))
+	if hold:
+		_hold_left = _motion == Motion.TOSS and not one_hand
+		_hold_w = 1.0
+	else:
+		_hold_w = move_toward(_hold_w, 0.0, delta / HOLD_OUT)
+	if _hold_w >= 1.0:
+		xf = _one_hand_grip(sk, hand)
+	elif d > VALID_HAND_DIST.x and d < VALID_HAND_DIST.y:
 		# Kabza (0, 0, 0) sağ avuçta, el kundağı (0, fg_y, -d*cos_a) tam sol avuç içinde olacak şekilde kapalı form hizalama
 		var dir := to_support / d
 		var up_hint := Vector3.UP if absf(dir.dot(Vector3.UP)) <= 0.95 else Vector3.FORWARD
@@ -109,9 +290,13 @@ func _process_modification_with_delta(delta: float) -> void:
 		var fwd := dir * cos_a - chord_up * sin_a
 		var y_axis := dir * sin_a + chord_up * cos_a
 		xf = Transform3D(Basis(x_axis, y_axis, -fwd), grip_pos)
-		_rel_to_hand = hand.affine_inverse() * xf
-		_has_rel = true
-		if aim_node:
+		if _hold_w > 0.0:
+			xf = xf.interpolate_with(_one_hand_grip(sk, hand), smoothstep(0.0, 1.0, _hold_w))
+		else:
+			_rel_to_hand = hand.affine_inverse() * xf
+			_rel_to_left = sk.get_bone_global_pose(_support).affine_inverse() * xf
+			_has_rel = true
+		if aim_node and _hold_w <= 0.0:
 			var rifle_fwd := sk.global_transform.basis * fwd
 			var aim_fwd := -aim_node.global_transform.basis.z
 			var a := Vector2(aim_fwd.x, aim_fwd.z)
@@ -125,7 +310,109 @@ func _process_modification_with_delta(delta: float) -> void:
 	else:
 		return
 	# rifle iskeletin çocuğu → iskelet uzayı = rifle'ın yerel uzayı
-	rifle.transform = xf
+	if _visual and (_recoil_t < _recoil.z or (_motion != Motion.NONE and not _motion_rows.is_empty())):
+		_apply_offsets(sk, xf, hand, delta)
+	else:
+		rifle.transform = xf
+		if _muzzle_moved:
+			_muzzle_moved = false
+			_muzzle_base.position = _muzzle_local
+
+
+func _one_hand_grip(sk: Skeleton3D, hand: Transform3D) -> Transform3D:
+	return sk.get_bone_global_pose(_support) * _rel_to_left if _hold_left else hand * _rel_to_hand
+
+
+## Tepme + şarjör/sürgü duruşu: tüfeği xf'ten oynatır, kolları IK ile peşinden götürür
+func _apply_offsets(sk: Skeleton3D, xf: Transform3D, hand: Transform3D, delta: float) -> void:
+	var back := 0.0
+	var up := 0.0
+	var pitch := 0.0
+	var roll := 0.0
+	var w := _motion_w * (float(layer.get("layer_weight")) if layer != null else 1.0)
+	var x := _motion_t / _motion_dur if _motion == Motion.RELOAD else _motion_t
+	var moving := _motion != Motion.NONE and not _motion_rows.is_empty()
+	if moving:
+		_seek(_motion_rows, x)
+		back = _col(_motion_rows, 1) * w
+		up = _col(_motion_rows, 2) * w
+		pitch = deg_to_rad(_col(_motion_rows, 3)) * w
+		roll = deg_to_rad(_col(_motion_rows, 4)) * w
+	var kick_pitch := 0.0
+	if _recoil_t < _recoil.z:
+		var k := 1.0 - _recoil_t / _recoil.z
+		k *= k
+		back += _recoil.x * k
+		kick_pitch = deg_to_rad(_recoil.y) * k
+		pitch += kick_pitch
+		_recoil_t += delta
+	var b := Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, roll)
+	var off := Transform3D(b, STOCK_PIVOT - b * STOCK_PIVOT + Vector3(0.0, up, back))
+	var moved := xf * off
+	rifle.transform = moved
+	if _muzzle_base != null:
+		_muzzle_base.position = off.affine_inverse() * _muzzle_local
+		_muzzle_moved = true
+	# El hedefleri: tüfekle birlikte katı hareket
+	var follow := moved * xf.affine_inverse()
+	var left := sk.get_bone_global_pose(_support)
+	var target_r := follow * hand
+	var target_l := follow * left
+	if moving and not _motion_left.is_empty():
+		_seek(_motion_left, x)
+		var lw := _col(_motion_left, 1) * w
+		if lw > 0.0:
+			var p := moved * (_eject_local + Vector3(_col(_motion_left, 2), _col(_motion_left, 3), _col(_motion_left, 4)))
+			p += left.origin - _palm_center(sk, _support, _mid1_l, _mid2_l)
+			target_l.origin = target_l.origin.lerp(p, lw)
+	if moving and not _motion_bolt.is_empty():
+		_seek(_motion_bolt, x)
+		var rw := _col(_motion_bolt, 1) * w
+		if rw > 0.0:
+			var p := moved * (_eject_local + BOLT_POINT + Vector3(0.0, 0.0, _col(_motion_bolt, 2) * BOLT_TRAVEL))
+			p += hand.origin - _palm_center(sk, _grip, _mid1_r, _mid2_r)
+			target_r.origin = target_r.origin.lerp(p, rw)
+	# Omuz payı: üst gövde atışla hafif geriye yaslanır (eller zaten hedefe kilitli)
+	if kick_pitch > 0.001 and _spine3 >= 0:
+		var g := sk.get_bone_global_pose(_spine3)
+		_set_global_rotation(sk, _spine3, Basis(xf.basis.x.normalized(), kick_pitch * RECOIL_LEAN) * g.basis)
+	_reach(sk, _arm_r, _grip, target_r)
+	_reach(sk, _arm_l, _support, target_l)
+
+
+## İki kemikli IK: bilek hedefe, dirsek mevcut düzleminde kalır
+func _reach(sk: Skeleton3D, arm: Vector2i, hand_bone: int, target: Transform3D) -> void:
+	if arm.x < 0 or arm.y < 0:
+		return
+	var up_pose := sk.get_bone_global_pose(arm.x)
+	var lo_pose := sk.get_bone_global_pose(arm.y)
+	var a := up_pose.origin
+	var ab := lo_pose.origin - a
+	var bc := sk.get_bone_global_pose(hand_bone).origin - lo_pose.origin
+	var l1 := ab.length()
+	var l2 := bc.length()
+	var to := target.origin - a
+	var old_dir := ab + bc
+	if l1 < 0.01 or l2 < 0.01 or to.length_squared() < 0.0001 or old_dir.length_squared() < 0.0001:
+		return
+	var dist := clampf(to.length(), absf(l1 - l2) + 0.01, l1 + l2 - 0.002)
+	var dir := to.normalized()
+	var pole := Quaternion(old_dir.normalized(), dir) * ab
+	pole -= dir * pole.dot(dir)
+	if pole.length_squared() < 0.000001:
+		pole = Vector3.DOWN - dir * Vector3.DOWN.dot(dir)
+	var c := clampf((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist), -1.0, 1.0)
+	var new_ab := (dir * c + pole.normalized() * sqrt(maxf(1.0 - c * c, 0.0))) * l1
+	var r1 := Basis(Quaternion(ab / l1, new_ab / l1))
+	_set_global_rotation(sk, arm.x, r1 * up_pose.basis)
+	var new_bc := dir * dist - new_ab
+	_set_global_rotation(sk, arm.y, Basis(Quaternion((r1 * bc).normalized(), new_bc.normalized())) * r1 * lo_pose.basis)
+	_set_global_rotation(sk, hand_bone, target.basis)
+
+
+func _set_global_rotation(sk: Skeleton3D, bone: int, b: Basis) -> void:
+	var parent := sk.get_bone_global_pose(sk.get_bone_parent(bone)).basis
+	sk.set_bone_pose_rotation(bone, (parent.inverse() * b).get_rotation_quaternion())
 
 
 ## Bıçak sap ortası avuç içinde (_palm_center).

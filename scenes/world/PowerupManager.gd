@@ -66,6 +66,8 @@ const HEAL_GROUP_RADIUS := 2.5     # "Grup Şifası" iyileştirilene uzaklık
 const TRAP_PLACE_DISTANCE := 1.0   # oyuncunun önüne, kısa mesafe (fırlatılmaz, bırakılır)
 const TRAP_RESCUE_RADIUS := 2.0
 const TRAP_SYNC_INTERVAL := 0.1
+const TRAP_CAM_DIP := 0.35          # yakalanma anında yerel kamera çöküşü (CameraController.dip)
+const IMPACT_FX := preload("res://scenes/fx/ImpactFx.gd")
 ## Yeni güçler (sabit değerler — güç ağacına BAĞLI DEĞİL, geliştirilemez)
 const INVIS_DURATION := 6.0           # görünmezlik süresi (sn) — ateş/bıçak erken bozar (Player)
 const TRAP_SELF_RESCUE_TIME := 3.0    # Tuzak Çözücü ile kendini çözme (arkadaş kurtarması trap.rescue_time = 4 sn)
@@ -978,7 +980,7 @@ func _detonate_later(peer: int, team: int, pos: Vector3) -> void:
 		if not space.intersect_ray(q).is_empty():
 			continue
 		var dmg := BOMB_DAMAGE * lerpf(1.0, float(m["bomb_edge"]), d / radius)
-		pl.take_damage(dmg, peer, 1)  # Player.DAMAGE_EXPLOSION — çömelme bombadan korumaz
+		pl.take_damage(dmg, peer, 1, center)  # center: savrulma yönü · Player.DAMAGE_EXPLOSION — çömelme bombadan korumaz
 
 
 func _player_rids() -> Array[RID]:
@@ -1053,8 +1055,10 @@ func _on_bomb_exploded(pos: Vector3, flash: bool, thrower: int, thrower_team: in
 		var shake := clampf(1.0 - d / BOMB_SHAKE_RANGE, 0.0, 1.0)
 		if d < float(m["bomb_radius"]):
 			shake = maxf(shake, 0.9)
-		if shake > 0.0 and cam and cam.has_method("add_trauma"):
-			cam.add_trauma(shake * 0.85)
+		if shake > 0.0 and cam and cam.has_method("add_blast_trauma"):
+			cam.add_blast_trauma(shake * 0.85)
+			# Basınç itmesi: patlamadan dışa (CameraController "Ekran sarsıntısı" ayarıyla ölçekler)
+			cam.punch(my_pos - pos, TestTuning.cam_blast_punch * shake)
 		return
 
 	var flash_radius: float = m["flash_radius"]
@@ -1160,6 +1164,7 @@ func _trap_trigger_rpc(id: int, trapped_peer: int) -> void:
 	trap.self_rescue = false
 	if trap.has_method("spring_shut"):
 		trap.spring_shut()
+	_trap_snap_fx(trap, trapped_peer)
 	var pl: Variant = GameManager.active_players.get(trapped_peer)
 	if pl != null and is_instance_valid(pl) and pl.has_method("set_trapped"):
 		pl.set_trapped(true)
@@ -1173,6 +1178,19 @@ func _trap_trigger_rpc(id: int, trapped_peer: int) -> void:
 		tip.emit("Takım arkadaşını kurtar")
 	elif (GameManager.is_deathmatch() and me == trap.owner_peer) or (not GameManager.is_deathmatch() and _team_of(me) == trap.team_id):
 		notice.emit(tr("Tuzağınız %s oyuncusunu yakaladı!") % trapped_name, col)
+
+
+## Tuzak kapanma anı (yerel görsel): kıvılcım + toz; yakalanan yerel oyuncuya küçük kamera çöküşü.
+## Görünmez rakip yakalandıysa efekt yok (yerini ele vermesin).
+func _trap_snap_fx(trap: Node3D, trapped_peer: int) -> void:
+	var pl: Variant = GameManager.active_players.get(trapped_peer)
+	if pl != null and is_instance_valid(pl) and pl.has_method("is_hidden_from_local") and pl.is_hidden_from_local():
+		return
+	IMPACT_FX.trap_snap(get_tree(), trap.global_position)
+	if trapped_peer == NetworkManager.get_local_id():
+		var cam := get_viewport().get_camera_3d()
+		if cam != null and cam.has_method("dip"):
+			cam.dip(TRAP_CAM_DIP)
 
 
 @rpc("authority", "call_local", "reliable")

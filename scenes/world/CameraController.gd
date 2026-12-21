@@ -55,6 +55,7 @@ var _rot_v := Vector3.ZERO
 var _target: Node3D = null
 var _snapped: bool  = false
 var _trauma := 0.0
+var _blast := 0.0   # patlama kanalı (ayrı genlik: TestTuning.cam_shake_max_offset)
 var _shake_t := 0.0
 var _noise := FastNoiseLite.new()
 
@@ -63,6 +64,12 @@ func add_trauma(amount: float) -> void:
 	# Ayarlar → Kontroller → Ekran sarsıntısı (0 = kapalı)
 	var mult := float(preload("res://scenes/settings/GameSettings.gd").get_value("camera_shake"))
 	_trauma = clampf(_trauma + amount * mult, 0.0, 1.0)
+
+
+## Patlama sarsıntısı: kendi (büyük) genliği var; add_trauma (iniş, flaş...) SHAKE_MAX_OFFSET'te kalır
+func add_blast_trauma(amount: float) -> void:
+	var mult := float(preload("res://scenes/settings/GameSettings.gd").get_value("camera_shake"))
+	_blast = clampf(_blast + amount * mult, 0.0, 1.0)
 
 
 ## Bıçak hamlesi / takla: görüşü dünya XZ yönünde kısa itme (amount m, ~0.25-0.4), yayla geri döner
@@ -144,14 +151,15 @@ func _update_kicks(delta: float) -> void:
 ## _physics_process'ten — kamera physics interpolation açık, dönüş fizik karesinde değişmeli
 func _update_shake(delta: float) -> void:
 	var shake_rot := Vector3.ZERO
-	if _trauma > 0.0:
+	if _trauma > 0.0 or _blast > 0.0:
 		_trauma = maxf(_trauma - TestTuning.cam_shake_decay * delta, 0.0)
+		_blast = maxf(_blast - TestTuning.cam_shake_decay * delta, 0.0)
 		_shake_t += delta * TestTuning.cam_shake_freq
-		var s := _trauma * _trauma
-		var max_off: float = TestTuning.cam_shake_max_offset
+		var s := maxf(_trauma * _trauma, _blast * _blast)
+		var off := maxf(SHAKE_MAX_OFFSET * _trauma * _trauma, TestTuning.cam_shake_max_offset * _blast * _blast)
 		var max_rot: Vector3 = TestTuning.cam_shake_max_rot
-		h_offset = max_off * s * _noise.get_noise_2d(_shake_t, 0.0)
-		v_offset = max_off * s * _noise.get_noise_2d(_shake_t, 100.0)
+		h_offset = off * _noise.get_noise_2d(_shake_t, 0.0)
+		v_offset = off * _noise.get_noise_2d(_shake_t, 100.0)
 		shake_rot = Vector3(
 			max_rot.x * s * _noise.get_noise_2d(_shake_t, 300.0),
 			max_rot.y * s * _noise.get_noise_2d(_shake_t, 400.0),

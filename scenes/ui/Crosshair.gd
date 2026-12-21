@@ -4,6 +4,7 @@
 ##   (uzağa nişan aldıkça açılır; Sniper'da spread 0 → sıkı nokta)
 ## - Atışta kısa "tepme" açılması (ammo_changed'de mermi azalınca)
 ## - Şarjör değişirken etrafında dolan halka (weapon.reload_time), mermi bitince kırmızı
+## - Son mermilerde (TacticalHudWidgets.AmmoWarning kritik) sadece ALT çentik kırmızı; kehribar aşaması yok (nişangah zaten kehribar)
 ## Görünmediği durumlarda (menü, sohbet, ölüm, oyun sonu) normal fare imleci geri gelir.
 ## SANAL NİŞANGAH (fare hassasiyeti için): görünürken fare kilitlenir (CAPTURED), nişangah fare hareketi ×
 ## `mouse_sensitivity` kadar kayar (GameSettings.cursor_pos). Player._get_aim_target bu konumu kullanır.
@@ -12,6 +13,7 @@
 extends Control
 
 const SETTINGS := preload("res://scenes/settings/GameSettings.gd")
+const HUD_WIDGETS := preload("res://scenes/ui/TacticalHudWidgets.gd")
 
 const MIN_GAP := 6.7     # px, 1920×1080 tuval
 const MAX_GAP := 117.0
@@ -34,6 +36,7 @@ var _last_ammo := -1
 var _reload_t := -1.0      # 0..1 dolum, -1 = şarjör değişmiyor
 var _reload_time := 1.0
 var _empty := false
+var _critical := false     # son mermiler — alt çentik kırmızı
 var _gap := MIN_GAP
 
 ## İsabet işareti (show_hit): merkez etrafında 4 çapraz çizgi (X, ortası boş). Normal beyaz, öldürme büyük + kırmızı.
@@ -82,6 +85,7 @@ func _set_cursor_active(on: bool) -> void:
 func _on_local_player_spawned(player: Node) -> void:
 	_player = player
 	_armed = false
+	_critical = false
 	player.ammo_changed.connect(_on_ammo_changed)
 	if player.has_signal("special_armed_changed"):
 		if not player.is_connected("special_armed_changed", _on_special_armed_changed):
@@ -138,6 +142,7 @@ func _on_ammo_changed(current: int, total: int, reloading: bool) -> void:
 		if _last_ammo >= 0 and current < _last_ammo:
 			_kick = KICK
 	_empty = current <= 0 and not reloading
+	_critical = not reloading and HUD_WIDGETS.AmmoWarning.level(current, total) == HUD_WIDGETS.AmmoWarning.CRITICAL
 	_last_ammo = current if not reloading else total
 
 
@@ -193,7 +198,7 @@ func _draw() -> void:
 		var a := c + dir * g
 		var b := c + dir * (g + TICK_LEN)
 		draw_line(a, b, outline, 7.0, true)
-		draw_line(a, b, col, 3.0, true)
+		draw_line(a, b, UITheme.DANGER if _critical and dir == Vector2.DOWN else col, 3.0, true)
 
 	draw_circle(c, 4.3, outline)
 	draw_circle(c, 2.5, col)

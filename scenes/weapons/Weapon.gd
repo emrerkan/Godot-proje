@@ -29,6 +29,7 @@ var min_damage_ratio: float = 1.0
 const SPECIAL_SPEED := 160.0
 const SPECIAL_DAMAGE := 999.0
 const SPECIAL_MAX_DISTANCE := 1000.0
+const SPECIAL_FX := preload("res://scenes/weapons/SpecialGunFx.gd")
 ## Son `fired` özel atıştan mı geldi? (Player ses seçimi için — fired sinyali parametresiz)
 var last_shot_special := false
 ## Eldeki tüfeğin namlu ağzı (HandRifle "Muzzle", Player atar). Yoksa / anormal konumdaysa $Muzzle kullanılır.
@@ -243,6 +244,7 @@ func _spawn_special_bullet(
 	bullet.initialize(direction, SPECIAL_SPEED, SPECIAL_DAMAGE, shooter_peer_id, shooter_team_id, SPECIAL_MAX_DISTANCE)
 	bullet.pierce_walls = true
 	bullet.make_special()
+	SPECIAL_FX.shot_light(get_tree(), spawn_pos + direction * 0.3)
 	var vis_off := _visual_muzzle_offset(spawn_pos)
 	if vis_off != Vector3.ZERO and bullet.has_method("set_visual_offset"):
 		bullet.set_visual_offset(vis_off)

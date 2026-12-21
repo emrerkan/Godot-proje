@@ -22,12 +22,18 @@ var _base: Animation = null
 var _base_t := 0.0
 
 var _action: Animation = null
-var _action_t := 0.0
-var _action_speed := 1.0
+var _action_t := 0.0         # geçen süre (sn); klip zamanı → _clip_time
+var _action_dur := 0.0       # bir kez oynayan aksiyonun süresi
+var _action_keys: Array = [] # Vector2(ilerleme 0..1, klip zamanı) — boş = klibin tamamı doğrusal
+var _action_fade_in := FADE_IN
 var _action_w := 0.0
 var _action_strength := 1.0  # aksiyonun en yüksek ağırlığı (HitReact kısmi)
 var _action_loop := false
 var _hold_until := 0.0       # loop aksiyonlar (ateş) bu zamana kadar sürer
+## Kesilen aksiyonun son pozu: yenisi girerken söner (kollar bir karede sıçramasın)
+var _prev: Animation = null
+var _prev_t := 0.0
+var _prev_w := 0.0
 
 var _bones: Array[int] = []
 var _weights: Array[float] = []
@@ -58,16 +64,51 @@ func set_enabled_smooth(on: bool) -> void:
 	_layer_target = 1.0 if on else 0.0
 
 
-## Bir kez oynayan aksiyon (süre = anim uzunluğu / speed)
-func play_once(anim: Animation, duration: float = -1.0, strength: float = 1.0) -> void:
+## Bir kez oynayan aksiyon. keys verilirse klibin yalnız o bölümleri, o tempoyla oynar:
+## Vector2(ilerleme 0..1, klip zamanı sn), ilerlemeye göre sıralı (Player.RELOAD_CLIP_KEYS / TOSS_CLIP_KEYS).
+func play_once(anim: Animation, duration: float = -1.0, strength: float = 1.0, keys: Array = [], fade_in: float = FADE_IN) -> void:
 	if anim == null:
 		return
+	_keep_previous()
 	_action = anim
 	_action_t = 0.0
-	_action_speed = anim.length / duration if duration > 0.0 else 1.0
+	_action_dur = duration if duration > 0.0 else anim.length
+	_action_keys = keys
+	_action_fade_in = fade_in
 	_action_loop = false
 	_action_strength = strength
 	_hold_until = 0.0
+
+
+## Süren aksiyonu yumuşakça bitirir (ölüm / respawn)
+func cancel_action() -> void:
+	_hold_until = 0.0
+	if _action != null and not _action_loop:
+		_action_t = maxf(_action_t, _action_dur)
+
+
+func _keep_previous() -> void:
+	if _action == null or _action_w <= 0.05:
+		return
+	_prev = _action
+	_prev_t = _clip_time()
+	_prev_w = _action_w
+	_action_w = 0.0
+
+
+## Süren aksiyonun klip zamanı
+func _clip_time() -> float:
+	if _action_loop:
+		return fposmod(_action_t, maxf(_action.length, 0.01))
+	var p := clampf(_action_t / maxf(_action_dur, 0.01), 0.0, 1.0)
+	if _action_keys.is_empty():
+		return p * _action.length
+	for i in range(1, _action_keys.size()):
+		var k: Vector2 = _action_keys[i]
+		if p <= k.x:
+			var j: Vector2 = _action_keys[i - 1]
+			return lerpf(j.y, k.y, (p - j.x) / maxf(k.x - j.x, 0.0001))
+	return (_action_keys[-1] as Vector2).y
 
 
 ## Döngülü aksiyon (ateş): her çağrı süreyi uzatır; zaten oynuyorsa baştan başlamaz
@@ -75,19 +116,20 @@ func hold(anim: Animation, seconds: float) -> void:
 	if anim == null:
 		return
 	# Bir kez oynayan güçlü aksiyon (reload/toss) sürüyorsa ateş onu kesmez
-	if _action != null and not _action_loop and _action_t < _action.length:
+	if is_busy():
 		return
-	if _action != anim:
+	if _action != anim or not _action_loop:
+		_keep_previous()
 		_action = anim
 		_action_t = 0.0
-	_action_speed = 1.0
+	_action_fade_in = FADE_IN
 	_action_loop = true
 	_action_strength = 1.0
 	_hold_until = Time.get_ticks_msec() / 1000.0 + seconds
 
 
 func is_busy() -> bool:
-	return _action != null and not _action_loop and _action_t < _action.length
+	return _action != null and not _action_loop and _action_t < _action_dur
 
 
 func _process_modification_with_delta(delta: float) -> void:
@@ -101,29 +143,35 @@ func _process_modification_with_delta(delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	var action_active := false
 	if _action != null:
-		_action_t += delta * _action_speed
+		_action_t += delta
 		if _action_loop:
 			action_active = now < _hold_until
-			_action_t = fposmod(_action_t, maxf(_action.length, 0.01))
 		else:
-			action_active = _action_t < _action.length - FADE_OUT * _action_speed
+			action_active = _action_t < _action_dur - FADE_OUT
 	var target_w := _action_strength if action_active else 0.0
-	_action_w = move_toward(_action_w, target_w, delta / (FADE_IN if target_w > _action_w else FADE_OUT))
+	_action_w = move_toward(_action_w, target_w, delta / (_action_fade_in if target_w > _action_w else FADE_OUT))
 	if _action_w <= 0.0 and not action_active:
 		_action = null
+	if _prev != null:
+		_prev_w = move_toward(_prev_w, 0.0, delta / FADE_OUT)
+		if _prev_w <= 0.0:
+			_prev = null
 
 	if layer_weight <= 0.001:
 		return
 	var base_tracks: PackedInt32Array = _tracks(_base)
 	var has_act := _action != null and _action_w > 0.0
 	var act_tracks: PackedInt32Array = _tracks(_action) if has_act else PackedInt32Array()
-	var act_t := minf(_action_t, _action.length) if has_act else 0.0
+	var act_t := _clip_time() if has_act else 0.0
+	var prev_tracks: PackedInt32Array = _tracks(_prev) if _prev != null else PackedInt32Array()
 	for i in _bones.size():
 		var bt := base_tracks[i]
 		if bt < 0:
 			continue
 		var b := _bones[i]
 		var q: Quaternion = _base.rotation_track_interpolate(bt, _base_t)
+		if _prev != null and prev_tracks[i] >= 0:
+			q = q.slerp(_prev.rotation_track_interpolate(prev_tracks[i], _prev_t), _prev_w)
 		if has_act:
 			var at := act_tracks[i]
 			if at >= 0:

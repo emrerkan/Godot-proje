@@ -6,7 +6,7 @@
 // Işık YOK, gölge YOK, additive. Mermi 160 m/s: 3 m iz 60 FPS'te kesintisiz çizgi gibi görünür.
 // Hedef: Forward+/Mobile/Compatibility. Tek geçiş, doku YOK, dallanma yok. Tek atış → fotosensitivite riski yok.
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 group_uniforms renk;
 uniform vec4 tracer_color : source_color = vec4(1.0, 0.93, 0.9, 1.0);

@@ -3,7 +3,7 @@
 // içinden yukarı kayan ince parlak bantlar "buradan çıkılır" hissi verir. Kilit açılırken kehribar + hızlı akış.
 // Hedef: Forward+ / masaüstü. Tek geçiş, doku okuması yok, derinlik yazmaz, dallanma yok.
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 group_uniforms durum;
 uniform float active : hint_range(0.0, 1.0) = 0.0;            // biri kilit açıyorsa 1

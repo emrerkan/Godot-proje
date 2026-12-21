@@ -57,7 +57,7 @@ const VARIANT_SPECS: Dictionary = {
 		"glb": "res://asset model/mermiler/bullet_r2_m62_tracer.glb",
 		"base_z": 0.125,
 		"streak_len": 0.72,
-		"streak_width": 0.044,
+		"streak_width": 0.07,
 		"core_color": Color(1.0, 0.96, 0.82, 1.0),
 		"streak_color": Color(1.0, 0.72, 0.28, 1.0),
 		"strength": 1.55,
@@ -67,7 +67,7 @@ const VARIANT_SPECS: Dictionary = {
 		"glb": "res://asset model/mermiler/bullet_r3_9mm_smg.glb",
 		"base_z": 0.088,
 		"streak_len": 0.38,
-		"streak_width": 0.036,
+		"streak_width": 0.058,
 		"core_color": Color(1.0, 0.94, 0.78, 1.0),
 		"streak_color": Color(1.0, 0.76, 0.34, 1.0),
 		"strength": 1.15,
@@ -77,7 +77,7 @@ const VARIANT_SPECS: Dictionary = {
 		"glb": "res://asset model/mermiler/bullet_r4_308_sniper.glb",
 		"base_z": 0.165,
 		"streak_len": 1.35,
-		"streak_width": 0.048,
+		"streak_width": 0.076,
 		"core_color": Color(1.0, 0.98, 0.90, 1.0),
 		"streak_color": Color(1.0, 0.84, 0.52, 1.0),
 		"strength": 1.75,
@@ -307,6 +307,8 @@ func _physics_process(delta: float) -> void:
 			return
 		# Duvar / engel
 		if pierce_walls:
+			if is_special:
+				IMPACT_FX.spawn(get_tree(), hit_pos, hit["normal"], col, true)
 			exclude.append(hit["rid"])
 			continue
 		if max_wall_pierces > 0:
@@ -318,11 +320,11 @@ func _physics_process(delta: float) -> void:
 			if _walls_pierced < max_wall_pierces:
 				_walls_pierced += 1
 				_last_wall_travel = hit_travel
-				IMPACT_FX.spawn(get_tree(), hit_pos, hit["normal"])
+				IMPACT_FX.spawn(get_tree(), hit_pos, hit["normal"], col)
 				seg_from = hit_pos + direction * 0.05
 				continue
 		global_position = hit_pos
-		IMPACT_FX.spawn(get_tree(), hit_pos, hit["normal"])
+		IMPACT_FX.spawn(get_tree(), hit_pos, hit["normal"], col)
 		_done = true
 		queue_free()
 		return
@@ -365,6 +367,10 @@ func _on_body_entered(body: Node) -> void:
 			_done = true
 			queue_free()
 			return
+
+		# Özel silah isabeti: büyük kıvılcım (görünmez hedefte yok — yerini ele vermesin, kan zaten var)
+		if is_special and not (body.has_method("is_hidden_from_local") and body.is_hidden_from_local()):
+			IMPACT_FX.spawn(get_tree(), global_position, -direction, null, true)
 
 		# Vuruş geri bildirimi: kan (YEREL görsel, her peer kendi mermisinde çizer — ağ yok). Isınmada / ölüde yok.
 		if GameManager.match_live and body.get("is_dead") != true:

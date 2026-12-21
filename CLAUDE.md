@@ -108,6 +108,11 @@ ParticleProcessMaterial + `spatial_fx_dust.gdshader` gürültü duman shader'ı,
 (`_update_footsteps`), STAB aksiyonu (lunge), `_flip_rpc`/`_end_flip`; yerel kamera
 `_local_cam_call` → CameraController `punch`/`dip`. Görünmez oyuncu (`_vis_hidden`) rakibe alev/toz/kan ile ele verilmez (mermi isabetinin kanı hariç).
 
+**Görsel/his paketi (2026-12-22; rapor `docs/denetim/GORSEL_TASARIM_RAPORU.html`):** karakter ışığı gövdenin DIŞINDA (`Player._setup_char_light`, `CHAR_LIGHT_OFFSET`, sadece mesh'lerde layer 20; uzak oyuncu yalnız feneri açıkken/ölüyken aydınlanır, görünmez asla) + ayak altı Decal (`_setup_foot_shadow`).
+Geri tepme `HandRifle` (karakter tablosu + kol IK; mermi `BulletMuzzle`'dan doğar, tepme mermiyi KAYDIRMAZ), karaktere özel şarjör `RELOAD_CLIP_KEYS` + Sniper sürgü, TOSS 0.6 sn. Vuruş yönü: `take_damage(..., hit_from)` → `_sync_health(…, hit_dir)` / `_apply_death(hit_dir)` (omurga itmesi, yönlü düşüş).
+Sis = `SmokeCloud` + `fog_smoke_cloud.gdshader` (4.4 m). **Additive malzemeler sis rengini ikinci kez ekleyip silueti ele verir → yeni additive shader'a `fog_disabled`, StandardMaterial'a `disable_fog = true` koy**; WallLamps huzmesi `SmokeCloud.hides_from_camera` ile söner.
+Patlama `ExplosionFx` + `CameraController.add_blast_trauma`; yüzeye göre isabet `ImpactFx`; az mermi `TacticalHudWidgets.AmmoWarning`; ölüm bandı görünürken HUD `_status_group` söner.
+
 ## Dil (TR/EN) — `scenes/settings/Lang.gd` + `LangEN.gd` (statik, `preload`)
 Kaynak dil TÜRKÇE; `LangEN.STRINGS` = {"<Türkçe metin birebir>": "English"} (~340 anahtar). `Lang.apply(setting)` (GameSettings.apply_all)
 Translation'ları KODLA kurar (CSV import editör ister) + Türkçe birebir tablo (yoksa Godot eksik anahtarı yedek dil "en"e düşürürdü).

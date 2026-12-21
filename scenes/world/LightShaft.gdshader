@@ -2,7 +2,7 @@
 // Toplamalı (additive), derinlik yazmaz; kenarlarda (bakış açısına göre) ve aşağı doğru sönümlenir,
 // böylece düz bir koni yerine havada asılı hafif bir ışık sisi gibi görünür. WallLamps.gd `intensity` ile titretir.
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform vec4 color : source_color = vec4(1.0, 0.62, 0.3, 1.0);
 uniform float intensity = 0.12;

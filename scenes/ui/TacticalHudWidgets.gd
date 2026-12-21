@@ -3,11 +3,33 @@
 ##   - HeartGauge      : Gerçekçi anatomik kalp (3B kas/damar, canlı dalgalı kan seviyesi, <%20 lub-dub nabız)
 ##   - SilhouetteGauge : Öne eğilmiş koşan asker (3 ince hız çizgili) / silahlı çömelen asker / kısa el feneri
 ##   - AmmoStrip       : Yan yana mermi dizisi (her atışta hızlı büyüyüp küçülerek eksilir, şarjörde sırayla dolar)
+##   - SatelliteSweep  : Takım uydusu kullanılınca ekrandan bir kez geçen ince soğuk ışık çizgisi
 ##   - AlanWakeToast   : Keskin köşeli koyu duman mesaj kutusu + satır içi beyaz tuş rozetleri ([F], [Q], [Ctrl]...)
 
 extends RefCounted
 
 const GAUGE_SHADER: Shader = preload("res://scenes/ui/canvas_ui_hud_gauges.gdshader")
+
+
+## Az mermi uyarısı eşikleri — TEK KAYNAK (AmmoStrip simgeleri + Crosshair alt çentiği).
+## Ayrı sınıf: iç sınıflar dosya düzeyindeki statik işlevi göremez.
+class AmmoWarning:
+	const OK := 0
+	const LOW := 1        # son %25 → kehribar
+	const CRITICAL := 2   # son 3 mermi → kırmızı
+	const LOW_RATIO := 0.25
+	const CRITICAL_COUNT := 3
+
+	## Kritik eşik en fazla 3, ama şarjörün üçte birini geçmez (Sniper 5 → 1); kehribar her zaman kritikten
+	## en az bir mermi önce başlar (Medic 10 → 4, Sniper 5 → 2). Dolu şarjör asla uyarmaz.
+	static func level(current: int, total: int) -> int:
+		if total <= 1 or current >= total:
+			return OK
+		var critical := clampi(floori(float(total) / 3.0), 1, CRITICAL_COUNT)
+		if current <= critical:
+			return CRITICAL
+		var low := maxi(ceili(float(total) * LOW_RATIO), critical + 1)
+		return LOW if current <= low else OK
 
 
 ## ─────────────────────────────────────────────
@@ -175,6 +197,8 @@ class SilhouetteGauge extends Control:
 ## ─────────────────────────────────────────────
 class AmmoStrip extends Control:
 	const POP_DURATION := 0.14
+	const CRIT_PULSE_DURATION := 0.32   # kritik düzeye girişte tek nabız (sn)
+	const CRIT_PULSE_SCALE := 0.24
 	static var _bullet_tex: ImageTexture = null
 
 	var _max_ammo := 30
@@ -183,6 +207,8 @@ class AmmoStrip extends Control:
 	var _reload_elapsed := 0.0
 	var _reload_duration := 1.5
 	var _popping: Array[Dictionary] = []  # {index: int, t: float}
+	var _level := AmmoWarning.OK
+	var _crit_pulse := -1.0               # 0..1 nabız ilerlemesi, <0 = yok
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(336, 36)
@@ -239,6 +265,13 @@ class AmmoStrip extends Control:
 			elif prev_total != _max_ammo:
 				_popping.clear()
 			_current = clampi(current, 0, _max_ammo)
+		# Şarjör değişirken uyarı yok — simgeler nötr renkte dolar
+		var next_level := AmmoWarning.OK if reloading else AmmoWarning.level(_current, _max_ammo)
+		if next_level != AmmoWarning.CRITICAL:
+			_crit_pulse = -1.0
+		elif _level != AmmoWarning.CRITICAL and _current > 0:
+			_crit_pulse = 0.0
+		_level = next_level
 		queue_redraw()
 
 	func _process(delta: float) -> void:
@@ -259,6 +292,11 @@ class AmmoStrip extends Control:
 				if float(entry["t"]) >= 1.0:
 					_popping.remove_at(i)
 			dirty = true
+		if _crit_pulse >= 0.0:
+			_crit_pulse += delta / CRIT_PULSE_DURATION
+			if _crit_pulse >= 1.0:
+				_crit_pulse = -1.0
+			dirty = true
 		if dirty:
 			queue_redraw()
 
@@ -277,12 +315,21 @@ class AmmoStrip extends Control:
 			pop_map[int(entry["index"])] = float(entry["t"])
 
 		var full_col := Color(0.96, 0.97, 0.98, 0.72) if _reloading else Color(0.96, 0.97, 0.98, 0.98)
+		if _level == AmmoWarning.CRITICAL:
+			full_col = UITheme.DANGER
+		elif _level == AmmoWarning.LOW:
+			full_col = UITheme.ACCENT
 		var empty_col := Color(1.0, 1.0, 1.0, 0.13)
+		var grow := 0.0
+		if _crit_pulse >= 0.0:
+			grow = sin(_crit_pulse * PI) * CRIT_PULSE_SCALE
 
 		for i in range(mag):
 			var bx := roundf(float(i) * step)
 			if i < _current:
-				draw_texture_rect(_bullet_tex, Rect2(bx, top_y, bw, bh), false, full_col)
+				var gw := bw * grow
+				var gh := bh * grow
+				draw_texture_rect(_bullet_tex, Rect2(bx - gw * 0.5, top_y - gh * 0.5, bw + gw, bh + gh), false, full_col)
 			elif pop_map.has(i):
 				var t: float = pop_map[i]
 				var sc := (1.0 + (t / 0.35) * 0.48) if t < 0.35 else maxf(0.0, 1.48 * (1.0 - (t - 0.35) / 0.65))
@@ -298,7 +345,75 @@ class AmmoStrip extends Control:
 
 
 ## ─────────────────────────────────────────────
-##  4) ALAN WAKE TARZI OYUN İÇİ MESAJ KUTUSU + KÖŞE BRAKETLERİ + TUŞ ROZETİ
+##  4) UYDU TARAMASI (TAKIM UYDUSU KULLANILINCA TEK GEÇİŞ)
+## ─────────────────────────────────────────────
+class SatelliteSweep extends Control:
+	const DURATION := 0.4
+	const COLD := Color(0.72, 0.88, 1.0)
+	const LINE_ALPHA := 0.55
+	const TRAIL_ALPHA := 0.07
+	const LINE_HEIGHT := 2.0
+	const TRAIL_HEIGHT := 150.0
+
+	var _bar: Control     # çizgi + üstündeki iz; sadece konumu tween'lenir (yeniden çizim yok)
+	var _tween: Tween = null
+
+	func _init() -> void:
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visible = false
+
+		_bar = Control.new()
+		_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_bar)
+		# İz: çizgiye doğru hafifçe yoğunlaşan dikey geçiş
+		_add_strip(-TRAIL_HEIGHT, 0.0, _make_gradient(
+			PackedFloat32Array([0.0, 1.0]),
+			PackedColorArray([Color(COLD, 0.0), Color(COLD, TRAIL_ALPHA)]), true))
+		# Çizgi: ekran kenarlarına doğru yumuşar
+		_add_strip(0.0, LINE_HEIGHT, _make_gradient(
+			PackedFloat32Array([0.0, 0.18, 0.82, 1.0]),
+			PackedColorArray([Color(COLD, 0.0), Color(COLD, LINE_ALPHA), Color(COLD, LINE_ALPHA), Color(COLD, 0.0)]), false))
+
+	func _make_gradient(offsets: PackedFloat32Array, colors: PackedColorArray, vertical: bool) -> GradientTexture2D:
+		var grad := Gradient.new()
+		grad.offsets = offsets
+		grad.colors = colors
+		var tex := GradientTexture2D.new()
+		tex.gradient = grad
+		tex.width = 4 if vertical else 256
+		tex.height = 128 if vertical else 4
+		tex.fill_to = Vector2(0.0, 1.0) if vertical else Vector2(1.0, 0.0)
+		return tex
+
+	func _add_strip(top: float, bottom: float, tex: Texture2D) -> void:
+		var strip := TextureRect.new()
+		strip.texture = tex
+		strip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		strip.stretch_mode = TextureRect.STRETCH_SCALE
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strip.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		strip.offset_top = top
+		strip.offset_bottom = bottom
+		_bar.add_child(strip)
+
+	## Yukarıdan aşağı tek geçiş; geçiş sürerken tekrar çağrılırsa baştan başlar
+	func play() -> void:
+		if _tween != null and _tween.is_valid():
+			_tween.kill()
+		visible = true
+		modulate.a = 0.0
+		_bar.position.y = 0.0
+		_tween = create_tween().set_parallel(true)
+		_tween.tween_property(_bar, "position:y", size.y, DURATION).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_tween.tween_property(self, "modulate:a", 1.0, DURATION * 0.2)
+		_tween.tween_property(self, "modulate:a", 0.0, DURATION * 0.25).set_delay(DURATION * 0.75)
+		_tween.chain().tween_callback(hide)
+
+
+## ─────────────────────────────────────────────
+##  5) ALAN WAKE TARZI OYUN İÇİ MESAJ KUTUSU + KÖŞE BRAKETLERİ + TUŞ ROZETİ
 ## ─────────────────────────────────────────────
 class AlanWakeToast extends PanelContainer:
 	var _row: HBoxContainer

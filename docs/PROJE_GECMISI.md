@@ -274,6 +274,14 @@
     Kod: `UpgradePage.gd` baştan yazıldı, yeni `ProfileStage3D.gd` + `ProfileKit.gd`, MainMenu'de tam ekran bölüm. `QuestPage/QuestTreeCanvas/StatsPage.gd` ekranda kullanılmıyor (dosyalar duruyor, testler ilk ikisini örnekliyor).
     Test yöntemi: `APPDATA` geçici klasöre yönlendirilir + `-- --offline` → gerçek profil ve sunucu etkilenmez; `WelcomeBack` örtüsü testte kaldırılmalı (ESC'yi ve görüntüyü kapatıyor).
 
+### Görsel/his paketi (2026-12-22)
+Kullanıcı görsel tasarım raporundan 15 madde seçti, hepsi kodlandı (`docs/denetim/GORSEL_TASARIM_RAPORU.html`, "Yapılanlar"; kod özeti CLAUDE.md "Vuruş/hareket efektleri").
+- Düzelen hata: host ekranında isabet parıltısı/sesi/sarsılması hiç oynamıyordu.
+- SEÇİLMEDİ, sormadan uygulama: soğuk fener rengi, 87 dokunun mipmap'le yeniden içe aktarımı, beyaz nişangah, isim etiketi, ekranda vurulma yönü yayı, harita değişiklikleri.
+- Denenmedi: iki bilgisayarlı oyun, gerçek host migration, tepme/sarsıntı hissi, bıçak modu/takla/özel silah/görünmezlik ile yeni animasyonlar; eski sürümle toplam FPS karşılaştırması yok.
+- `test_bots.gd` D senaryosu şansa bağlı kalabiliyor (botlar 15 sn'de karşılaşmazsa); tekrar çalıştır.
+- Kullanıcı artifact istemiyor: raporlar yerel HTML.
+
 ## 3. Açık işler / fikirler (kullanıcı henüz istemedi, önerildi)
 
 - Flaşın sadece düşmanları etkilemesi istenirse: `PowerupManager._on_bomb_exploded` içine takım kontrolü (tek satır).

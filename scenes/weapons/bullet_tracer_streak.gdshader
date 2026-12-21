@@ -3,7 +3,7 @@
 // arkaya dogru (UV.y = 1) yumusakca sonen ince gercekci iz.
 // Isik YOK, golge YOK, additive, tek gecis.
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 group_uniforms renk;
 uniform vec4 core_color : source_color = vec4(1.0, 0.96, 0.82, 1.0);

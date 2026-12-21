@@ -10,11 +10,11 @@ const LIGHT_TIME := 0.06
 const MAX_LIGHTS := 6
 const LIGHT_MAX_DIST := 60.0
 const LIGHT_COLOR := Color(1.0, 0.62, 0.28)
-const LIGHT_ENERGY := 2.5
-const LIGHT_RANGE := 5.0
-const FLAME_LEN := 0.45     # 1.0 ölçekte alev boyu (m)
-const FLAME_WIDTH := 0.22
-const STAR_SIZE := 0.34
+const LIGHT_ENERGY := 4.5
+const LIGHT_RANGE := 7.0
+const FLAME_LEN := 0.7      # 1.0 ölçekte alev boyu (m)
+const FLAME_WIDTH := 0.3
+const STAR_SIZE := 0.45
 
 ## Karakter → boy çarpanı
 const SCALES := {"Sniper": 1.4, "Tank": 1.3, "Medic": 1.1, "Visioner": 1.0, "Runner": 0.7}

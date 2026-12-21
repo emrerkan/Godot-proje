@@ -75,7 +75,10 @@ signal powerup_spawn_requested
 @export_subgroup("Yay & Trauma Detay")
 @export_range(5.0, 40.0, 0.5) var cam_punch_omega: float = 18.0
 @export_range(0.1, 1.5, 0.05) var cam_punch_zeta: float = 0.6
-@export_range(0.0, 2.0, 0.05) var cam_shake_max_offset: float = 0.55
+## Patlama sarsıntısı genliği (m). Diğer sarsıntılar CameraController.SHAKE_MAX_OFFSET'i kullanır.
+@export_range(0.0, 2.0, 0.05) var cam_shake_max_offset: float = 1.2
+## Patlamadan dışa doğru kamera itmesi (m, yakınlıkla ölçeklenir)
+@export_range(0.0, 3.0, 0.05) var cam_blast_punch: float = 0.8
 @export var cam_shake_max_rot: Vector3 = Vector3(0.0, 0.0, 2.5)
 @export_range(0.2, 6.0, 0.1) var cam_shake_decay: float = 1.4
 @export_range(5.0, 60.0, 1.0) var cam_shake_freq: float = 28.0
@@ -110,17 +113,17 @@ signal powerup_spawn_requested
 		body_light_enabled = v
 		_notify_self_rim()
 
-@export var body_light_color: Color = Color(1.0, 1.0, 1.0, 1.0):
+@export var body_light_color: Color = Color(1.0, 0.80, 0.60, 1.0):
 	set(v):
 		body_light_color = v
 		_notify_self_rim()
 
-@export_range(0.0, 8.0, 0.05) var body_light_energy: float = 2.0:
+@export_range(0.0, 8.0, 0.05) var body_light_energy: float = 1.6:
 	set(v):
 		body_light_energy = v
 		_notify_self_rim()
 
-@export_range(0.5, 8.0, 0.1) var body_light_range: float = 2.0:
+@export_range(0.5, 8.0, 0.1) var body_light_range: float = 5.0:
 	set(v):
 		body_light_range = v
 		_notify_self_rim()
@@ -501,7 +504,8 @@ func reset_defaults() -> void:
 	knife_cam_rot_z = 0.0
 	cam_punch_omega = 18.0
 	cam_punch_zeta = 0.6
-	cam_shake_max_offset = 0.55
+	cam_shake_max_offset = 1.2
+	cam_blast_punch = 0.8
 	cam_shake_max_rot = Vector3(0.0, 0.0, 2.5)
 	cam_shake_decay = 1.4
 	cam_shake_freq = 28.0
@@ -511,9 +515,9 @@ func reset_defaults() -> void:
 	self_rim_power = 3.0
 	self_rim_strength = 0.1
 	body_light_enabled = true
-	body_light_color = Color(1.0, 1.0, 1.0, 1.0)
-	body_light_energy = 2.0
-	body_light_range = 2.0
+	body_light_color = Color(1.0, 0.80, 0.60, 1.0)
+	body_light_energy = 1.6
+	body_light_range = 5.0
 
 	powerup_first_spawn_delay = 8.0
 	powerup_spawn_interval_min = 5.0

@@ -32,10 +32,23 @@ const BODY_LIGHT_LAYER_BIT: int = 20  # BodyLight'ın sadece karakter mesh'ine d
 ## Halo HERKESE görünür (kullanıcı kararı: ışık = konumunu ele verir). Flashlight'ın çocuğu → ölüm/görünmezlikte
 ## fenerle birlikte otomatik gizlenir. Gölgeli (ince duvarlardan sızmasın), kısa menzil → gölge geçişi ucuz.
 const FLASHLIGHT_COLOR := Color(1.0, 0.88, 0.72)
-const HALO_COLOR := Color(1.0, 0.56, 0.26)
-const HALO_ENERGY := 1.4
+const HALO_COLOR := Color(1.0, 0.72, 0.48)
+const HALO_ENERGY := 1.0
 const HALO_RANGE := 4.5
 const HALO_HEIGHT := 1.6
+const HALO_FOG_ENERGY := 0.2         # hale sis bombasını turuncuya boyamasın
+const FLASHLIGHT_FOG_ENERGY := 2.5   # fener sis içinde huzme olarak seçilsin
+## Karakter ışığı (BodyLight + _fx_light) gövdenin DIŞINDA, kamera tarafında durur (dünya ofseti, nişanla dönmez).
+## Gövdenin içindeyken kameranın gördüğü yüzeylerin ancak ~%10'una değiyordu → karakter siyah siluet kalıyordu.
+## Karakter mesh'leri yalnız BODY_LIGHT_LAYER_BIT katmanında: hale (göğüs hizası) onları alttan boyamaz.
+const CHAR_LIGHT_OFFSET := Vector3(0.0, 2.9, 1.6)
+const CHAR_LIGHT_RANGE := 5.0
+const CHAR_LIGHT_SPECULAR := 0.4
+## Ayak altı temas gölgesi (Decal; yalnız zemine, karakterlere değmez). Kutu ayağın altına uzanır → zıplarken zeminde kalır.
+const FOOT_SHADOW_SIZE := Vector3(1.9, 3.0, 1.9)
+const FOOT_SHADOW_Y := -1.0
+const FOOT_SHADOW_AIR_ALPHA := 0.4
+const FOOT_SHADOW_AIR_SCALE := 1.25
 const SELF_RIM_SHADER: Shader = preload("res://scenes/player/SelfVisibility.gdshader")
 const OVERHEAD_CARDS_SCRIPT := preload("res://scenes/player/OverheadCards3D.gd")
 ## Uzak oyuncu ışık LOD'u (20 oyunculu maçta gölge atlası taşıyordu → ani FPS düşüşü). Işık HERKESE görünür kalır;
@@ -220,6 +233,44 @@ const MAX_SPINE_TWIST := 1.92  # ~110°
 const LEG_TURN_SPEED := 10.0
 const AIM_CORR_GAIN := 10.0    # tüfek→nişan hizalama hızı (1/sn)
 const MAX_AIM_CORR := 1.4      # ~80° en fazla düzeltme
+## Atışta kamera itmesi (m, atış yönünün tersine, yalnız yerel). Seri atışta RECOIL_CAM_GAP'ten sık atışlar oranla
+## zayıflar → kamera yayı birikip geride kalmaz (itme nişan çizgisi boyunca olduğundan yanal kayma zaten yok).
+const RECOIL_CAM := {"Runner": 0.04, "Visioner": 0.06, "Tank": 0.06, "Medic": 0.12, "Sniper": 0.3}
+const RECOIL_CAM_GAP := 0.15
+var _last_shot_ms := -100000
+## Vuruş yönü: omurga itmesi (°, küçük hasar .. HIT_PUSH_FULL_DAMAGE ve üstü)
+const HIT_PUSH_DEG := Vector2(8.0, 15.0)
+const HIT_PUSH_FULL_DAMAGE := 50.0
+## Yön vektörünün BOYU = darbe gücü (host yazar, _sync_health/_apply_death taşır; sıfır vektör = yön bilinmiyor)
+const HIT_FORCE_BULLET := 1.0
+const HIT_FORCE_HEAVY := 1.25       # Sniper sınıfı mermi / özel silah
+const HIT_FORCE_EXPLOSION := 2.0
+const HIT_HEAVY_DAMAGE := 60.0
+## Yönlü ölüm (yalnız CharacterMesh; çarpışma gövdesi ve konum yerinde): gövde DEATH_SHOVE_TIME'da darbe yönüne savrulur,
+## önden vurulan sırtüstü (Death klibi), arkadan vurulan öne kapaklanır (Dying'in yıkılma bölümü).
+enum Fall { BACK, FRONT }
+const DEATH_SHOVE_DIST := 0.4       # m × darbe gücü (patlama ~0.8)
+const DEATH_SHOVE_TIME := 0.15
+const DEATH_TURN_TIME := 0.3        # gövde darbe eksenine döner
+const DEATH_TILT_DEG := 9.0         # × güç, darbe yönüne kısa yatma
+const DEATH_TILT_TIME := 0.5
+const DEATH_HOP := 0.3              # patlamada yerden kesilme (m)
+const DEATH_BODY_RADIUS := 0.45     # duvardan bu kadar açıkta kalsın
+const DEATH_REACH: Array[float] = [2.3, 1.0]   # Fall → klibin gövdeyi serdiği uzunluk (m); duvar payından düşülür
+const DEATH_LEGS := 0.8             # öne yıkılırken geride kalan bacak boyu (m)
+const DEATH_BACK_SPEED := 1.25
+const DEATH_FRONT_START := 1.55     # Dying: geri sendeleme biter, öne yıkılma başlar
+const DEATH_FRONT_HIP := 0.8        # o karede kalçanın klipteki geri kayması (iskelet m) → gövde ofsetiyle telafi
+const DEATH_FRONT_KEEP := 0.35      # telafinin yıkılırken geri verilmeyen payı
+const DEATH_CORPSE_TIME := 3.35     # ceset gizlenene kadar (respawn 3 s)
+var _shove_on := false
+var _shove_t := 0.0
+var _shove_vec := Vector3.ZERO      # yerel (root) uzayda savrulma
+var _shove_axis := Vector3.RIGHT
+var _shove_force := 0.0
+var _shove_yaw_from := 0.0
+var _shove_yaw_to := 0.0
+var _shove_comp := 0.0              # Dying ortadan başlarken kalça telafisi (yüz yönünde m)
 var _aim_corr := 0.0
 var _leg_yaw := 0.0
 var _mesh_base_basis := Basis.IDENTITY
@@ -242,7 +293,21 @@ const ANIM_TOSS := &"Toss"
 const ANIM_HIT := &"HitReact"
 const ANIM_DYING := &"Dying"
 const DYING_SPEED := 1.6          # Dying 4.4 s → ~2.75 s (respawn 3 s'den önce bitsin)
-const TOSS_DURATION := 1.2        # Toss 3.2 s → bomba fırlatma hızında
+## Toss klibi (3.2 s) bırakmaya yakın yerden oynar: bomba görseli aksiyonla AYNI anda yola çıkıyor, sağ elin en hızlı
+## olduğu kare (bırakma) klipte 1.83 s → aksiyonun 0.075. saniyesi. Vector2(ilerleme, klip zamanı).
+const TOSS_DURATION := 0.6
+const TOSS_FADE_IN := 0.05
+const TOSS_CLIP_KEYS := [Vector2(0.0, 1.66), Vector2(0.125, 1.83), Vector2(0.35, 1.95), Vector2(1.0, 2.5)]
+## Şarjör: aynı klip, karaktere göre tempo. Klipte sol el 0.55 silahtan ayrılır, 0.95 kemerde, 1.53 silaha takar,
+## 2.10 kurma kolunu çeker, 2.5 ön ele döner → 0.55 ve 0.85 ilerleme şarjör sesleriyle (_play_reload_sounds) çakışır.
+## Tüfeğin/ellerin karaktere özgü hareketi: HandRifle.RELOAD_RIFLE, LEFT_*, BOLT_*.
+const RELOAD_CLIP_KEYS := {
+	"Runner": [Vector2(0.0, 0.55), Vector2(0.24, 0.95), Vector2(0.42, 1.35), Vector2(0.55, 1.53), Vector2(0.85, 2.1), Vector2(1.0, 2.5)],
+	"Visioner": [Vector2(0.0, 0.35), Vector2(0.26, 0.95), Vector2(0.42, 1.32), Vector2(0.55, 1.53), Vector2(0.85, 2.1), Vector2(1.0, 2.6)],
+	"Tank": [Vector2(0.0, 0.0), Vector2(0.34, 0.9), Vector2(0.47, 1.3), Vector2(0.55, 1.53), Vector2(0.85, 2.1), Vector2(1.0, 2.7)],
+	"Medic": [Vector2(0.0, 0.45), Vector2(0.22, 0.95), Vector2(0.47, 1.32), Vector2(0.55, 1.53), Vector2(0.74, 1.65), Vector2(0.85, 2.1), Vector2(1.0, 2.6)],
+	"Sniper": [Vector2(0.0, 0.45), Vector2(0.30, 0.95), Vector2(0.42, 1.35), Vector2(0.50, 1.53), Vector2(0.74, 1.6), Vector2(1.0, 2.6)],
+}
 const FIRE_HOLD := 0.22           # son atıştan sonra ateş pozu ne kadar sürsün
 
 ## Bıçaklama (V veya sağ tık, her karakter, her an — şarjör değiştirirken / tuzaktayken / çömelirken de; takla hariç):
@@ -292,10 +357,13 @@ var _card_pickup_blocked: float = 0.0
 const FX_HURT_COLOR := Color(1.0, 0.12, 0.08)
 const FX_HEAL_COLOR := Color(0.3, 1.0, 0.45)
 const FX_SPAWN_SHIELD_COLOR := Color(0.55, 0.85, 1.0)
-const FX_ENERGY := 7.0
+const FX_ENERGY := 3.5               # ışık gövdenin dışında (CHAR_LIGHT_OFFSET) → içerideki 7.0 yerine
 const FX_DECAY := 1.8               # 1/sn
 var _fx_light: OmniLight3D = null
 var _fx_level := 0.0
+var _foot_shadow: Decal = null
+var _foot_air := 0.0                # 0 yerde .. 1 havada (gölge yumuşak açılıp solar)
+static var _foot_shadow_tex: GradientTexture2D = null
 
 ## Doğma koruması (spawn invulnerability): doğunca / yeniden doğunca bu süre boyunca görünür kalır ama HİÇBİR hasar
 ## (mermi, bıçak, bomba, özel silah, tuzak) işlemez. Görünmezlik değildir — sadece vurulamazdır.
@@ -425,6 +493,7 @@ func initialize(p_peer_id: int, p_team_id: int, p_character: String = "Visioner"
 			_hand_rifle = HAND_RIFLE_SCRIPT.new()
 			_hand_rifle.rifle = rifle
 			_hand_rifle.aim_node = self  # root -Z = nişan
+			_hand_rifle.layer = _upper
 			var knife: Node3D = HAND_RIFLE_SCRIPT.build_knife_model()
 			sk.add_child(knife)
 			_hand_rifle.knife = knife
@@ -433,7 +502,7 @@ func initialize(p_peer_id: int, p_team_id: int, p_character: String = "Visioner"
 		_anim_player = _find_anim_player(_char_mesh)
 		_play_idle()
 		# BodyLight sadece karakter mesh'ine değsin (zemine/duvara ışık/gölge taşmasın)
-		_add_render_layer(_char_mesh, BODY_LIGHT_LAYER_BIT)
+		_set_character_layer(_char_mesh)
 		# Flashlight kendi gövdesinden devasa gölge atmasın
 		_disable_shadow_casting(_char_mesh)
 		# Kendi karakterini karanlıkta görünür kılan kenar parıltısı — sadece yerel oyuncuda
@@ -453,18 +522,19 @@ func initialize(p_peer_id: int, p_team_id: int, p_character: String = "Visioner"
 		_overhead_cards.visible = false
 		add_child(_overhead_cards)
 
-	# Body ışığı sadece yerel oyuncuda — uzak oyuncuların üzerinde hale olmasın
+	_setup_char_light(body_light)
 	_apply_self_rim_tuning()
 
 	_setup_halo_light()
 
 	if _fx_light == null:
 		_fx_light = OmniLight3D.new()
-		_fx_light.position = Vector3(0, 1.1, 0)
-		_fx_light.omni_range = 2.8
-		_fx_light.light_cull_mask = 1 << (BODY_LIGHT_LAYER_BIT - 1)
+		_fx_light.omni_range = CHAR_LIGHT_RANGE
 		_fx_light.visible = false
+		_setup_char_light(_fx_light)
 		add_child(_fx_light)
+	_setup_foot_shadow()
+	_update_char_light()
 
 	_target_position = global_position
 	_last_anim_pos = global_position
@@ -475,8 +545,70 @@ func initialize(p_peer_id: int, p_team_id: int, p_character: String = "Visioner"
 	_equip_default_weapon()
 
 
+func _setup_char_light(light: OmniLight3D) -> void:
+	light.top_level = true   # nişanla dönmesin; konumu _update_char_light verir
+	light.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	light.light_cull_mask = 1 << (BODY_LIGHT_LAYER_BIT - 1)
+	light.light_specular = CHAR_LIGHT_SPECULAR
+	light.shadow_enabled = false
+	light.distance_fade_enabled = not is_local
+	light.distance_fade_begin = REMOTE_HALO_FADE_BEGIN
+	light.distance_fade_length = REMOTE_HALO_FADE_LENGTH
+
+
+func _setup_foot_shadow() -> void:
+	if _foot_shadow != null or DisplayServer.get_name() == "headless":
+		return
+	if _foot_shadow_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(0, 0, 0, 0.97))
+		g.add_point(0.5, Color(0, 0, 0, 0.82))
+		g.set_color(g.get_point_count() - 1, Color(0, 0, 0, 0))
+		_foot_shadow_tex = GradientTexture2D.new()
+		_foot_shadow_tex.gradient = g
+		_foot_shadow_tex.width = 128
+		_foot_shadow_tex.height = 128
+		_foot_shadow_tex.fill = GradientTexture2D.FILL_RADIAL
+		_foot_shadow_tex.fill_from = Vector2(0.5, 0.5)
+		_foot_shadow_tex.fill_to = Vector2(1.0, 0.5)
+	_foot_shadow = Decal.new()
+	_foot_shadow.name = "FootShadow"
+	_foot_shadow.texture_albedo = _foot_shadow_tex
+	_foot_shadow.size = FOOT_SHADOW_SIZE
+	_foot_shadow.position = Vector3(0.0, FOOT_SHADOW_Y, 0.0)
+	_foot_shadow.normal_fade = 0.4      # duvar yüzüne bulaşmasın
+	_foot_shadow.upper_fade = 0.1
+	_foot_shadow.lower_fade = 0.1
+	_foot_shadow.cull_mask = 1          # karakterler katman 1'de değil
+	_foot_shadow.distance_fade_enabled = not is_local
+	_foot_shadow.distance_fade_begin = REMOTE_HALO_FADE_BEGIN
+	_foot_shadow.distance_fade_length = REMOTE_HALO_FADE_LENGTH
+	add_child(_foot_shadow)
+
+
+## Karakter ışığının konumu + görünürlüğü, ayak altı gölgesi (her kare, her peer, yalnız görsel).
+## Uzak oyuncu yalnız feneri görünürken aydınlanır: feneri kapalı / görünmez rakip karanlıkta ele verilmez.
+func _update_char_light(delta: float = 0.0) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var pos := get_global_transform_interpolated().origin + CHAR_LIGHT_OFFSET
+	body_light.global_position = pos
+	if _fx_light != null and _fx_light.is_inside_tree():
+		_fx_light.global_position = pos
+	var mesh_on := _char_mesh != null and _char_mesh.visible and not _vis_hidden
+	# Ölürken de ışık sürer (ceset siyah lekeye dönmesin); ceset gizlenince söner
+	body_light.visible = TestTuning.body_light_enabled and mesh_on and (is_local or is_dead or flashlight.visible)
+	if _foot_shadow != null:
+		_foot_shadow.visible = mesh_on and not is_dead
+		_foot_air = move_toward(_foot_air, 1.0 if _airborne else 0.0, delta * 6.0)
+		_foot_shadow.modulate.a = lerpf(1.0, FOOT_SHADOW_AIR_ALPHA, _foot_air)
+		var s := lerpf(1.0, FOOT_SHADOW_AIR_SCALE, _foot_air)
+		_foot_shadow.scale = Vector3(s, 1.0, s)
+
+
 func _setup_halo_light() -> void:
 	flashlight.light_color = FLASHLIGHT_COLOR
+	flashlight.light_volumetric_fog_energy = FLASHLIGHT_FOG_ENERGY
 	var halo := flashlight.get_node_or_null("Halo") as OmniLight3D
 	if halo == null:
 		halo = OmniLight3D.new()
@@ -486,9 +618,11 @@ func _setup_halo_light() -> void:
 		halo.light_color = HALO_COLOR
 		halo.light_energy = HALO_ENERGY
 		halo.light_specular = 0.3
+		halo.light_volumetric_fog_energy = HALO_FOG_ENERGY
 		halo.omni_range = HALO_RANGE
 		halo.omni_attenuation = 1.3
 		halo.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+		halo.light_cull_mask = 0xFFFFF & ~(1 << (BODY_LIGHT_LAYER_BIT - 1))   # karakterleri karakter ışığı aydınlatır
 		flashlight.add_child(halo)
 	# Gölge SADECE yerel oyuncunun halesinde (kullanıcı kararı 2026-11-13): uzak oyuncu (insan/bot) başına
 	# gölgeli omni çöl haritasında 79 → 14 FPS'e düşürüyordu. Bedeli: uzak hale ince duvar arkasına hafif sızabilir.
@@ -551,11 +685,14 @@ static func _update_light_lod(vp: Viewport) -> void:
 			light.shadow_enabled = want
 
 
-func _add_render_layer(node: Node, layer_bit: int) -> void:
+## Karakter/silah mesh'lerini yalnız karakter katmanına al (katman 1 kapalı → hale ve ayak gölgesi değmez;
+## fenerler ve efekt ışıkları tüm katmanlara baktığı için aydınlatmaya devam eder).
+func _set_character_layer(node: Node) -> void:
 	if node is VisualInstance3D:
-		(node as VisualInstance3D).set_layer_mask_value(layer_bit, true)
+		(node as VisualInstance3D).set_layer_mask_value(BODY_LIGHT_LAYER_BIT, true)
+		(node as VisualInstance3D).set_layer_mask_value(1, false)
 	for child in node.get_children():
-		_add_render_layer(child, layer_bit)
+		_set_character_layer(child)
 
 
 func _apply_self_rim(node: Node) -> void:
@@ -572,16 +709,11 @@ func _apply_self_rim(node: Node) -> void:
 
 
 func _apply_self_rim_tuning() -> void:
-	if not is_local:
-		if body_light != null:
-			body_light.visible = false
-		return
 	if _self_rim_mat != null:
 		_self_rim_mat.set_shader_parameter("rim_color", TestTuning.self_rim_color)
 		_self_rim_mat.set_shader_parameter("rim_power", TestTuning.self_rim_power)
 		_self_rim_mat.set_shader_parameter("rim_strength", TestTuning.self_rim_strength if TestTuning.self_rim_enabled else 0.0)
-	if body_light != null:
-		body_light.visible = not is_dead and TestTuning.body_light_enabled
+	if body_light != null:   # görünürlük: _update_char_light
 		body_light.light_color = TestTuning.body_light_color
 		body_light.light_energy = TestTuning.body_light_energy
 		body_light.omni_range = TestTuning.body_light_range
@@ -785,8 +917,9 @@ func _update_leg_facing(step: Vector3, moving: bool, delta: float) -> void:
 
 func _reset_leg_facing() -> void:
 	_leg_yaw = 0.0
+	_shove_on = false
 	if _char_mesh:
-		_char_mesh.transform.basis = _mesh_base_basis
+		_char_mesh.transform = Transform3D(_mesh_base_basis, Vector3.ZERO)
 	if _spine_twist:
 		_spine_twist.twist = 0.0
 
@@ -803,7 +936,8 @@ func _equip_default_weapon() -> void:
 	weapon_holder.add_child(current_weapon)
 	# Mermi eldeki tüfeğin namlusundan çıksın (Weapon/Muzzle gövde ortasında kalıyordu)
 	if _hand_rifle and _hand_rifle.rifle:
-		current_weapon.visual_muzzle = _hand_rifle.rifle.get_node_or_null("Muzzle")
+		# (tepmeden etkilenmeyen "BulletMuzzle"; alev ve kovan görünen namluyu kullanır)
+		current_weapon.visual_muzzle = _hand_rifle.bullet_muzzle()
 		current_weapon.visual_scale = CHARACTER_VISUAL_SCALE
 	if is_local:
 		current_weapon.ammo_changed.connect(
@@ -822,7 +956,7 @@ func _equip_default_weapon() -> void:
 	cfg["reload_time"] = float(cfg["reload_time"]) * float(_upgrade_mult["reload"])
 	cfg["fire_rate"] = float(cfg["fire_rate"]) * float(_upgrade_mult["fire_rate"])
 	current_weapon.configure(cfg)
-	_add_render_layer(current_weapon, BODY_LIGHT_LAYER_BIT)
+	_set_character_layer(current_weapon)
 	_disable_shadow_casting(current_weapon)
 	# Üst gövde taban pozu: tüfek nişanda
 	# (bıçak modunda tüfek pozu yok → tüfeksiz Idle duruşu)
@@ -862,6 +996,7 @@ func _on_weapon_fired() -> void:
 	else:
 		SFX.play_voice(_voice, _shot_sound, SHOT_VOLUME_DB, 0.04)
 	_shot_fx()
+	_shot_recoil()
 	if _upper == null or _anim_player == null or is_dead:
 		return
 	var clip := ANIM_FIRE_WALK if _move_speed > ANIM_MOVE_THRESHOLD else ANIM_FIRE_STAND
@@ -874,13 +1009,28 @@ func _on_weapon_fired() -> void:
 func _shot_fx() -> void:
 	if is_dead or _vis_hidden or _hand_rifle == null or current_weapon == null:
 		return
-	var muzzle: Node3D = current_weapon.visual_muzzle
-	if muzzle and is_instance_valid(muzzle):
-		MUZZLE_FLASH.flash(muzzle, character_type)
 	var rifle: Node = _hand_rifle.get("rifle")
+	var muzzle: Node3D = rifle.get_node_or_null("Muzzle") if rifle != null and is_instance_valid(rifle) else null
+	if muzzle:
+		MUZZLE_FLASH.flash(muzzle, character_type)
 	var eject: Node3D = rifle.get_node_or_null("Eject") if rifle != null and is_instance_valid(rifle) else null
 	if eject:
 		SHELL_CASING.eject(eject, character_type, SNIPER_EJECT_DELAY if character_type == "Sniper" else 0.0)
+
+
+## Geri tepme (her peer, görsel): tüfek + kollar HandRifle'da, Sniper'da ardından sürgü; yerel oyuncuda kamera itmesi
+func _shot_recoil() -> void:
+	if is_dead or _hand_rifle == null:
+		return
+	_hand_rifle.kick(character_type)
+	if character_type == "Sniper" and current_weapon.get("last_shot_special") != true:
+		_hand_rifle.start_bolt()
+	if is_local:
+		var now := Time.get_ticks_msec()
+		var gap := (now - _last_shot_ms) / 1000.0
+		_last_shot_ms = now
+		_local_cam_call(&"punch", global_transform.basis.z,
+				float(RECOIL_CAM.get(character_type, 0.06)) * clampf(gap / RECOIL_CAM_GAP, 0.0, 1.0))
 
 
 ## Toz bulutu (her peer, görsel; çağıranlar _vis_hidden'ı zaten kontrol eder)
@@ -925,10 +1075,16 @@ func play_action(action: int) -> void:
 		Action.RELOAD:
 			_play_reload_sounds()
 			if _anim_player.has_animation(ANIM_RELOAD):
-				_upper.play_once(_anim_player.get_animation(ANIM_RELOAD), current_weapon.reload_time if current_weapon else -1.0)
+				var dur: float = current_weapon.reload_time if current_weapon else 1.8
+				_upper.play_once(_anim_player.get_animation(ANIM_RELOAD), dur, 1.0,
+						RELOAD_CLIP_KEYS.get(character_type, RELOAD_CLIP_KEYS["Visioner"]))
+				if _hand_rifle:
+					_hand_rifle.start_reload(character_type, dur)
 		Action.TOSS:
 			if _anim_player.has_animation(ANIM_TOSS):
-				_upper.play_once(_anim_player.get_animation(ANIM_TOSS), TOSS_DURATION)
+				_upper.play_once(_anim_player.get_animation(ANIM_TOSS), TOSS_DURATION, 1.0, TOSS_CLIP_KEYS, TOSS_FADE_IN)
+				if _hand_rifle:
+					_hand_rifle.start_toss(TOSS_DURATION - 0.12)
 		Action.HIT:
 			# Şarjör/bomba atma/bıçaklama sürerken sarsılma onları bölmesin
 			if _anim_player.has_animation(ANIM_HIT) and not _upper.is_busy():
@@ -954,6 +1110,7 @@ func play_action(action: int) -> void:
 			if _anim_player.has_animation(ANIM_STAB):
 				_upper.play_once(_anim_player.get_animation(ANIM_STAB), STAB_DURATION)
 			if _hand_rifle:
+				_hand_rifle.cancel_motion()   # yarım kalan şarjör/sürgü hareketi bıçağa karışmasın
 				_hand_rifle.show_knife(STAB_DURATION)
 
 
@@ -997,6 +1154,7 @@ func flash_fx(color: Color, strength: float) -> void:
 func _process(delta: float) -> void:
 	if is_local and not _lod_remotes.is_empty():
 		_update_light_lod(get_viewport())
+	_update_char_light(delta)
 	if _special_laser != null:
 		_aim_special_laser()   # animasyon namluyu oynattıkça lazer nişangaha kilitli kalsın
 	if _spawn_invuln_left > 0.0:
@@ -1033,6 +1191,8 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
+		if _shove_on:
+			_update_death_shove(delta)
 		return
 	_update_flip_timer(delta)
 	_update_dash_timer(delta)
@@ -2066,8 +2226,9 @@ func _broadcast_state(pos: Vector3, aim_y: float, mode: int = MoveMode.WALK) -> 
 # ─────────────────────────────────────────────
 
 ## source: DAMAGE_BULLET (mermi — çömelmiş hedefe işlemez) / DAMAGE_EXPLOSION (bomba — çömelme korumaz)
+## hit_from: darbenin geldiği nokta (patlama merkezi) — yalnız host'un yerel çağrıları verir, yoksa saldıranın konumu kullanılır
 @rpc("any_peer", "reliable")
-func take_damage(amount: float, shooter_peer_id: int, source: int = DAMAGE_BULLET) -> void:
+func take_damage(amount: float, shooter_peer_id: int, source: int = DAMAGE_BULLET, hit_from: Vector3 = Vector3.INF) -> void:
 	if not NetworkManager.is_host():
 		return
 	if amount <= 0.0 or is_nan(amount) or is_inf(amount):
@@ -2079,6 +2240,7 @@ func take_damage(amount: float, shooter_peer_id: int, source: int = DAMAGE_BULLE
 	# Uzak istemciden gelen hasar RPC'sini doğrula (yerel host/bot/bomba/tuzak çağrıları sender == 0)
 	var sender := multiplayer.get_remote_sender_id()
 	if sender != 0:
+		hit_from = Vector3.INF
 		if shooter_peer_id != sender:
 			return
 		if source != DAMAGE_BULLET and source != DAMAGE_SPECIAL:
@@ -2103,12 +2265,34 @@ func take_damage(amount: float, shooter_peer_id: int, source: int = DAMAGE_BULLE
 	# Çömelme: mermiler üstünden geçer (kapı kilit çemberindeyken çömelme korumaz)
 	if source == DAMAGE_BULLET and is_crouching() and not GameManager.is_in_door_unlock_zone(peer_id):
 		return
-	health -= amount
-	health = clampf(health, 0.0, max_health)
-	_sync_health.rpc(health)
-	_send_hit_confirm(shooter_peer_id, health <= 0.0)
-	if health <= 0.0:
-		_die(shooter_peer_id, source)
+	# health'i burada DEĞİŞTİRME: _sync_health (call_local) farkı kendi hesaplar — önceden değişince host'ta fark 0 çıkıyor,
+	# host ekranında isabet görseli (parıltı, kan, sarsılma, itme) hiç oynamıyordu
+	var new_health := clampf(health - amount, 0.0, max_health)
+	var hit_dir := _hit_direction(shooter_peer_id, source, hit_from, amount)
+	_sync_health.rpc(new_health, hit_dir)
+	_send_hit_confirm(shooter_peer_id, new_health <= 0.0)
+	if new_health <= 0.0:
+		_die(shooter_peer_id, source, hit_dir)
+
+
+## Host: darbenin gittiği yatay yön × güç (HIT_FORCE_*). Sıfır = yön yok (tuzak hasarı, saldıran bulunamadı).
+func _hit_direction(shooter: int, source: int, hit_from: Vector3, amount: float) -> Vector3:
+	if not hit_from.is_finite():
+		if source == DAMAGE_EXPLOSION and is_trapped:
+			return Vector3.ZERO   # ayı kapanı: hasar yerden, itme yok
+		var from: Variant = GameManager.active_players.get(shooter)
+		if shooter == peer_id or from == null or not is_instance_valid(from):
+			return Vector3.ZERO
+		hit_from = (from as Node3D).global_position
+	var dir := Vector3(global_position.x - hit_from.x, 0.0, global_position.z - hit_from.z)
+	if dir.length_squared() < 0.0004:
+		return Vector3.ZERO
+	var force := HIT_FORCE_BULLET
+	if source == DAMAGE_EXPLOSION:
+		force = HIT_FORCE_EXPLOSION
+	elif source == DAMAGE_SPECIAL or (source == DAMAGE_BULLET and amount >= HIT_HEAVY_DAMAGE):
+		force = HIT_FORCE_HEAVY
+	return dir.normalized() * force
 
 
 ## Host: hasar gerçekten işlendi → SADECE vurana isabet onayı (çömelme/ısınma reddi yanlış işaret vermesin)
@@ -2132,7 +2316,7 @@ func _hit_confirm_rpc(killed: bool) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func _sync_health(new_health: float) -> void:
+func _sync_health(new_health: float, hit_dir: Vector3 = Vector3.ZERO) -> void:
 	if multiplayer.get_remote_sender_id() not in [0, 1]:
 		return
 	var diff := new_health - health
@@ -2142,10 +2326,13 @@ func _sync_health(new_health: float) -> void:
 		SFX.play_voice(_voice, "flesh_hit", -6.0, 0.08)   # gövdeye isabet (3D, herkes duyar)
 		# Kan: mermi kendi çıkardıysa tekrar yok; bıçak/bomba/tuzak buradan (görünmez oyuncu rakibe kan ile ele verilmez)
 		if not _vis_hidden and not BLOOD_FX.recent(self, BLOOD_DEDUP_MS):
-			BLOOD_FX.spawn(get_tree(), global_position + Vector3(0, 1.2, 0), global_transform.basis.z,
+			var blood_dir := hit_dir.normalized() if hit_dir != Vector3.ZERO else global_transform.basis.z
+			BLOOD_FX.spawn(get_tree(), global_position + Vector3(0, 1.2, 0), blood_dir,
 					clampf(0.8 + (-diff) / 50.0, 0.8, 2.0), self)
 		if new_health > 0.0:
 			play_action(Action.HIT)
+			if hit_dir != Vector3.ZERO and _spine_twist and not _vis_hidden:
+				_spine_twist.push(hit_dir, lerpf(HIT_PUSH_DEG.x, HIT_PUSH_DEG.y, clampf(-diff / HIT_PUSH_FULL_DAMAGE, 0.0, 1.0)))
 	elif diff > 0.0:
 		# İyileşme (sağlık gücü) → yeşil parıltı; respawn bu yoldan geçmez (_apply_respawn)
 		flash_fx(FX_HEAL_COLOR, 1.0)
@@ -2160,13 +2347,13 @@ func _sync_health(new_health: float) -> void:
 # Ölüm
 # ─────────────────────────────────────────────
 
-func _die(killer_peer_id: int, source: int = DAMAGE_BULLET) -> void:
-	_apply_death.rpc()
+func _die(killer_peer_id: int, source: int = DAMAGE_BULLET, hit_dir: Vector3 = Vector3.ZERO) -> void:
+	_apply_death.rpc(hit_dir)
 	GameManager.handle_player_death(peer_id, killer_peer_id, source)  # kill feed 🔪 / bıçak XP'si için
 
 
 @rpc("any_peer", "call_local", "reliable")
-func _apply_death() -> void:
+func _apply_death(hit_dir: Vector3 = Vector3.ZERO) -> void:
 	if multiplayer.get_remote_sender_id() not in [0, 1]:
 		return
 	is_dead = true
@@ -2183,23 +2370,35 @@ func _apply_death() -> void:
 	_stab_timer = 0.0
 	if _hand_rifle:
 		_hand_rifle.show_knife(0.0)
+		_hand_rifle.cancel_motion()
+		_hand_rifle.one_hand = true
+	var yaw_before := _leg_yaw
 	_reset_leg_facing()
 	if _upper:
+		_upper.cancel_action()
 		_upper.set_enabled_smooth(false)  # tam gövde ölüm animasyonu
 	if _char_mesh:
-		# Mixamo Dying (daha dramatik) varsa onu, yoksa UE Death
+		# Yönü bilinmeyen ölüm (tuzak): Mixamo Dying baştan, yoksa UE Death
 		var death_clip := ANIM_DYING if _anim_player and _anim_player.has_animation(ANIM_DYING) else ANIM_DEATH
-		var rate := DYING_SPEED if death_clip == ANIM_DYING else 1.0
+		var start := 0.0
+		if hit_dir.is_finite() and hit_dir.length_squared() > 0.01 and DisplayServer.get_name() != "headless":
+			if _start_death_shove(hit_dir, yaw_before) == Fall.BACK and _anim_player and _anim_player.has_animation(ANIM_DEATH):
+				death_clip = ANIM_DEATH
+			elif death_clip == ANIM_DYING:
+				start = DEATH_FRONT_START
+				_shove_comp = DEATH_FRONT_HIP * CHARACTER_VISUAL_SCALE
+		var rate := DYING_SPEED if death_clip == ANIM_DYING else DEATH_BACK_SPEED
 		if _anim_player and _anim_player.has_animation(death_clip):
 			# Ölüm animasyonu oynar, bitince ceset gizlenir (arada respawn olursa gizleme iptal)
 			_anim_player.speed_scale = rate
-			_anim_player.play(death_clip, ANIM_BLEND)
-			_hide_corpse_later(_death_token, _anim_player.get_animation(death_clip).length / rate + 0.6)
+			_anim_player.play(death_clip, DEATH_SHOVE_TIME if _shove_on else ANIM_BLEND)
+			if start > 0.0:
+				_anim_player.seek(start)
+			_hide_corpse_later(_death_token, DEATH_CORPSE_TIME)
 		else:
 			_char_mesh.visible = false
 	flashlight_off = false
 	_update_flashlight_visible()
-	body_light.visible = false
 	collision_shape.set_deferred("disabled", true)
 	if current_weapon:
 		if current_weapon.has_method("cancel_reload"):
@@ -2210,6 +2409,67 @@ func _apply_death() -> void:
 	if _overhead_cards:
 		_overhead_cards.visible = false
 	name_label.visible = false
+
+
+## Yönlü ölüm savrulmasını kurar, düşüş biçimini döndürür. Mesafe duvara göre kısa ışınla kırpılır; önden vurulanın
+## arkasında serilecek yer yoksa olduğu yerde öne (duvardan uzağa) yıkılır.
+func _start_death_shove(hit_dir: Vector3, yaw_before: float) -> int:
+	var force := clampf(hit_dir.length(), 0.0, HIT_FORCE_EXPLOSION)
+	var dir := Vector3(hit_dir.x, 0.0, hit_dir.z).normalized()
+	var to_local := global_transform.basis.inverse()
+	var body_fwd := -(global_transform.basis * Basis(Vector3.UP, yaw_before)).z
+	var hit_front := dir.dot(body_fwd) < 0.0
+	var shove := DEATH_SHOVE_DIST * force
+	var room := _free_distance(dir, DEATH_REACH[Fall.BACK] + shove)
+	var fall: int = Fall.BACK if hit_front and room >= DEATH_REACH[Fall.BACK] else Fall.FRONT
+	# Klibin darbe yönüne serdiği boy duvar payından düşülür (yer yokken öne yıkılanın yalnız bacakları o yönde kalır)
+	room -= DEATH_LEGS if hit_front and fall == Fall.FRONT else DEATH_REACH[fall]
+	_shove_on = true
+	_shove_t = 0.0
+	_shove_force = force
+	_shove_comp = 0.0
+	_shove_vec = to_local * (dir * clampf(room, 0.0, shove))
+	_shove_axis = Vector3.UP.cross(to_local * dir).normalized()
+	# Önden: yüz darbeye bakar; arkadan: yüz darbe yönünde. Gövde _leg_yaw'dan en kısa yoldan döner.
+	var face := -dir if hit_front else dir
+	_shove_yaw_from = yaw_before
+	_shove_yaw_to = yaw_before + wrapf(atan2(-face.x, -face.z) - rotation.y - yaw_before, -PI, PI)
+	_update_death_shove(0.0)
+	return fall
+
+
+## Gövdeden dir yönünde duvara kadar serbest mesafe (gövde payı düşülmüş)
+func _free_distance(dir: Vector3, max_dist: float) -> float:
+	var from := global_position + Vector3(0, 0.6, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * (max_dist + DEATH_BODY_RADIUS), 1)
+	var skip: Array[RID] = [get_rid()]
+	for other: Variant in GameManager.active_players.values():   # yalnız duvar/engel keser, arkadaki oyuncu değil
+		if is_instance_valid(other):
+			skip.append((other as CollisionObject3D).get_rid())
+	q.exclude = skip
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return max_dist
+	return maxf(from.distance_to(hit["position"]) - DEATH_BODY_RADIUS, 0.0)
+
+
+func _update_death_shove(delta: float) -> void:
+	if _char_mesh == null:
+		return
+	_shove_t += delta
+	var k := clampf(_shove_t / DEATH_SHOVE_TIME, 0.0, 1.0)
+	var pos := _shove_vec * (1.0 - (1.0 - k) * (1.0 - k))
+	if _shove_force >= HIT_FORCE_EXPLOSION:
+		pos.y += DEATH_HOP * sin(PI * clampf(_shove_t / 0.4, 0.0, 1.0))
+	var yaw := lerpf(_shove_yaw_from, _shove_yaw_to, smoothstep(0.0, DEATH_TURN_TIME, _shove_t))
+	if _shove_comp > 0.0:
+		# Dying ortadan başlıyor: kalça klipte geride → harmanlama süresince öne telafi, yıkılırken bir kısmı geri verilir
+		var comp := _shove_comp * k * lerpf(1.0, DEATH_FRONT_KEEP, smoothstep(0.2, 0.9, _shove_t))
+		pos += Vector3(-sin(yaw), 0.0, -cos(yaw)) * comp
+	var tilt := deg_to_rad(DEATH_TILT_DEG) * _shove_force * sin(PI * clampf(_shove_t / DEATH_TILT_TIME, 0.0, 1.0))
+	_char_mesh.transform = Transform3D(Basis(_shove_axis, tilt) * Basis(Vector3.UP, yaw) * _mesh_base_basis, pos)
+	if _shove_t > 1.0:
+		_shove_on = false   # son poz kalır, respawn'da _reset_leg_facing sıfırlar
 
 
 func _hide_corpse_later(token: int, wait: float) -> void:
@@ -2265,9 +2525,12 @@ func _apply_respawn(spawn_pos: Vector3) -> void:
 	reset_physics_interpolation()
 	if _char_mesh:
 		_char_mesh.visible = true
+		_char_mesh.reset_physics_interpolation()   # savrulmuş cesetten yerine kaymasın
 		_play_idle()
 	if _upper:
 		_upper.set_enabled_smooth(true)
+	if _hand_rifle:
+		_hand_rifle.one_hand = false
 	collision_shape.disabled = false
 	_update_flashlight_visible()
 	_apply_self_rim_tuning()

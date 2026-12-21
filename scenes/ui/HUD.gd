@@ -78,6 +78,12 @@ var _last_unlock := 0.0
 # Kill feed
 var _kill_feed_root: VBoxContainer
 
+# Oyuncu kartı + güç kutusu + güç çiplerinin ortak tutucusu. Ölüm bandı açıkken SADECE bunun alfası söner:
+# çocukların kendi visible/modulate değerlerine dokunulmaz (güçler kapalıysa gizli kalır, slot parlama tween'leri bozulmaz)
+const STATUS_FADE_TIME := 0.2
+var _status_group: Control
+var _sat_sweep: Control          # HUD_WIDGETS.SatelliteSweep (takım uydusu anı)
+
 # Sol-alt HUD kümesi (Karakter adı · Kalp · Mermi · Koşu · Çömelme · Fener)
 var _player_card: PanelContainer
 var _player_card_style: StyleBoxFlat
@@ -167,6 +173,8 @@ func _ready() -> void:
 	add_child(_root)
 
 	_setup_vignette()
+	_sat_sweep = HUD_WIDGETS.SatelliteSweep.new()   # panellerin altında — yazılar okunur kalır
+	_root.add_child(_sat_sweep)
 	_setup_objective()
 	_setup_countdown()
 	_setup_kill_feed()
@@ -290,6 +298,7 @@ func _process(delta: float) -> void:
 	elif not dead and _death_overlay.visible and _debug_death_t <= 0.0:
 		_death_overlay.visible = false
 	_debug_death_t = maxf(_debug_death_t - delta, 0.0)
+	_update_status_fade(delta)
 
 	# Oyun sonu — lobiye otomatik dönüş geri sayımı (kozmetik; dönüşü GameManager RPC'si yapar)
 	if _end_overlay.visible:
@@ -300,6 +309,19 @@ func _process(delta: float) -> void:
 		_objective_chip.modulate.a = 0.75 + 0.25 * sin(Time.get_ticks_msec() / 150.0)
 	else:
 		_objective_chip.modulate.a = 1.0
+
+
+## Ölüm bandı (gerçek ölüm ya da U paneli önizlemesi) görünürken kart + güç kutusu söner, bant kapanınca geri gelir.
+## Tek kaynak bandın görünürlüğü: doğuş, maç sonu, oyuncunun silinmesi ve migration aynı yoldan geri açar.
+func _update_status_fade(delta: float) -> void:
+	var target := 0.0 if _death_overlay.visible else 1.0
+	if _status_group.modulate.a != target:
+		_status_group.modulate.a = move_toward(_status_group.modulate.a, target, delta / STATUS_FADE_TIME)
+
+
+func _on_reveal_started(_kind: String, _duration: float, own_team: bool) -> void:
+	if own_team:
+		_sat_sweep.call(&"play")
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -498,6 +520,11 @@ func _setup_kill_feed() -> void:
 
 
 func _setup_player_card() -> void:
+	_status_group = Control.new()
+	_status_group.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_status_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_status_group)
+
 	# Sol-alt HUD paneli: koyu saydam cam + beyaz köşeli parantezler (┌ ┐ └ ┘), üstte karakter adı + takım
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -509,7 +536,7 @@ func _setup_player_card() -> void:
 	_player_card_style = UITheme.style(Color(UITheme.BG, 0.56), UITheme.RADIUS, UITheme.BORDER, 1, 18, 12)
 	card.add_theme_stylebox_override("panel", _player_card_style)
 	UITheme.add_brackets(card, UITheme.FRAME, 15.0, 2.5, -5.0)
-	_root.add_child(card)
+	_status_group.add_child(card)
 	_player_card = card
 
 	var body := Control.new()
@@ -572,7 +599,7 @@ func _setup_item_slot() -> void:
 	_item_slot.offset_bottom = -27
 	_item_slot.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_item_slot.custom_minimum_size = Vector2(173, 173)
-	_root.add_child(_item_slot)
+	_status_group.add_child(_item_slot)
 
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -622,6 +649,7 @@ func _setup_item_slot() -> void:
 		_powerups.notice.connect(_on_powerup_notice)
 		_powerups.tip.connect(_show_tip)
 		_powerups.flashed.connect(_on_flashed)
+		_powerups.reveal_started.connect(_on_reveal_started)
 		_powerups.trap_rescue_changed.connect(_on_trap_rescue_changed)
 		if _powerups.TEST_MODE:
 			_setup_test_hint()
@@ -725,7 +753,7 @@ func _build_status_chips() -> void:
 	_chip_box.alignment = BoxContainer.ALIGNMENT_END
 	_chip_box.add_theme_constant_override("separation", 8)
 	_chip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_chip_box)
+	_status_group.add_child(_chip_box)
 	var ci := _power_info(T_INVIS)
 	var cs := _power_info(T_SPECIAL)
 	var cb := _power_info(T_BREAKER)

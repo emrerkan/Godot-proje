@@ -25,6 +25,9 @@ const TRACER_LENGTH := 3.0
 const TRACER_CORE_RADIUS := 0.055  # çap ~0.11 m
 const TRACER_HALO_RADIUS := 0.125  # çap ~0.25 m
 const HALO_STRENGTH := 0.45
+const SHOT_LIGHT_ENERGY := 8.0
+const SHOT_LIGHT_RANGE := 8.0
+const SHOT_LIGHT_TIME := 0.22
 const HALO_EDGE_POWER := 0.8       # hale kenarı yumuşak
 
 static var _laser_mat: ShaderMaterial
@@ -51,6 +54,7 @@ static func build_laser() -> Node3D:
 		_tip_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_tip_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_tip_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_tip_mat.disable_fog = true   # toplamalı + sis = sis rengi iki kez eklenir (siluet sızar)
 		_tip_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		_tip_mat.albedo_color = COLOR_LASER_TIP
 		_tip_mesh = SphereMesh.new()
@@ -112,6 +116,22 @@ static func build_tracer() -> Node3D:
 		mi.position.z = TRACER_LENGTH * 0.5
 		root.add_child(mi)
 	return root
+
+
+## Atış anı: namluda güçlü, kısa kırmızı ışık (gölgesiz, yerel; tek atışlık güç → sınır gerekmez)
+static func shot_light(tree: SceneTree, pos: Vector3) -> void:
+	if DisplayServer.get_name() == "headless" or tree == null or tree.current_scene == null:
+		return
+	var light := OmniLight3D.new()
+	light.light_color = COLOR_MAIN
+	light.light_energy = SHOT_LIGHT_ENERGY
+	light.omni_range = SHOT_LIGHT_RANGE
+	light.shadow_enabled = false
+	light.position = pos
+	tree.current_scene.add_child(light)
+	var tw := light.create_tween()
+	tw.tween_property(light, "light_energy", 0.0, SHOT_LIGHT_TIME).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(light.queue_free)
 
 
 ## Açık uçlu ince silindir (kapaksız; shader UV yerine yerel Y'ye bakar).

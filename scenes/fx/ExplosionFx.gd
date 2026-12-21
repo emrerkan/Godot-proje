@@ -2,10 +2,10 @@
 ## Tamamen YEREL görsel (ağ yok, oyun mantığına dokunmaz). Headless'ta no-op.
 ## Katmanlar:
 ##   1) Ani parlak çekirdek parlaması + yoğun OmniLight3D flaşı (karanlık koridoru anlık aydınlatır)
-##   2) Yerde hızla genişleyen şok dalgası halkası
+##   2) Yerde hızla genişleyen ince, kırık kenarlı toz basınç dalgası (spatial_fx_shockwave.gdshader)
 ##   3) Kıvrılan fBM gürültü shader'lı alev topu (GPUParticles3D, spatial_fx_explosion.gdshader)
 ##   4) Yoğun yükselen koyu patlama dumanı + zemini süpüren toz eteği (derinlik yumuşatmalı, fenerle aydınlanır)
-##   5) Etraftan sıçrayan yüksek hızlı sıcak kıvılcımlar / şarapnel
+##   5) Hıza hizalı uzun sıcak kıvılcım çizgileri + savrulan koyu moloz
 ##   6) Zeminde birkaç saniye kalıp solan yanık/is izi
 ##   spawn(tree, pos, radius)  — patlama merkezi + yarıçap
 ##   prewarm(rig)              — yükleme perdesi arkasında kaynak/shader derlemesi
@@ -13,28 +13,31 @@
 extends RefCounted
 
 const SHADER := preload("res://scenes/fx/spatial_fx_explosion.gdshader")
+const SHOCK_SHADER := preload("res://scenes/fx/spatial_fx_shockwave.gdshader")
 const MAX_ACTIVE := 6
 const MAX_CAMERA_DIST := 95.0
 const HOLDER_LIFE := 7.6
 const AABB_BOX := AABB(Vector3(-9, -2, -9), Vector3(18, 12, 18))
+const SPARK_COUNT := 26
+const DEBRIS_COUNT := 18
 
 static var _active: Array = []
 static var _noise_tex: ImageTexture = null
-static var _ring_tex: ImageTexture = null
 static var _scorch_tex: ImageTexture = null
 static var _spark_tex: GradientTexture2D = null
 
 static var _fire_mesh: QuadMesh = null
 static var _smoke_mesh: QuadMesh = null
 static var _dust_mesh: QuadMesh = null
-static var _spark_mesh: QuadMesh = null
+static var _spark_mesh: BoxMesh = null
+static var _debris_mesh: BoxMesh = null
 
 static var _proc_fire: ParticleProcessMaterial = null
 static var _proc_smoke: ParticleProcessMaterial = null
 static var _proc_dust: ParticleProcessMaterial = null
 
 static var _flash_base_mat: StandardMaterial3D = null
-static var _ring_base_mat: StandardMaterial3D = null
+static var _ring_mat: ShaderMaterial = null
 static var _scorch_base_mat: StandardMaterial3D = null
 
 
@@ -46,7 +49,6 @@ static func _ensure_resources() -> void:
 	if _fire_mesh != null:
 		return
 	_noise_tex = _make_noise_tex()
-	_ring_tex = _make_ring_tex()
 	_scorch_tex = _make_scorch_tex()
 	_spark_tex = _make_spark_tex()
 
@@ -59,6 +61,7 @@ static func _ensure_resources() -> void:
 	fm.set_shader_parameter(&"density", 1.05)
 	fm.set_shader_parameter(&"soft_dist", 0.45)
 	fm.set_shader_parameter(&"camera_pull", 0.28)
+	fm.set_shader_parameter(&"fire_energy", 1.4)
 	_fire_mesh = QuadMesh.new()
 	_fire_mesh.size = Vector2(2.6, 2.6)
 	_fire_mesh.material = fm
@@ -70,8 +73,8 @@ static func _ensure_resources() -> void:
 	sm.set_shader_parameter(&"noise_tex", _noise_tex)
 	sm.set_shader_parameter(&"is_fire", 0.0)
 	sm.set_shader_parameter(&"density", 0.72)
-	sm.set_shader_parameter(&"emission_floor", 0.24)
-	sm.set_shader_parameter(&"light_gain", 1.25)
+	sm.set_shader_parameter(&"emission_floor", 0.12)
+	sm.set_shader_parameter(&"light_gain", 0.55)
 	sm.set_shader_parameter(&"soft_dist", 0.75)
 	sm.set_shader_parameter(&"camera_pull", 0.22)
 	_smoke_mesh = QuadMesh.new()
@@ -85,28 +88,35 @@ static func _ensure_resources() -> void:
 	dm.set_shader_parameter(&"noise_tex", _noise_tex)
 	dm.set_shader_parameter(&"is_fire", 0.0)
 	dm.set_shader_parameter(&"density", 0.62)
-	dm.set_shader_parameter(&"emission_floor", 0.16)
-	dm.set_shader_parameter(&"light_gain", 1.15)
+	dm.set_shader_parameter(&"emission_floor", 0.12)
+	dm.set_shader_parameter(&"light_gain", 0.7)
 	dm.set_shader_parameter(&"soft_dist", 0.55)
 	dm.set_shader_parameter(&"camera_pull", 0.20)
 	_dust_mesh = QuadMesh.new()
 	_dust_mesh.size = Vector2(2.5, 2.5)
 	_dust_mesh.material = dm
 
-	# 4) Kıvılcım/şarapnel
+	# 4) Kıvılcım: hıza hizalı ince uzun çizgi (yuvarlak nokta 39 m'den "ateş böceği" gibi görünüyordu)
 	var spm := StandardMaterial3D.new()
 	spm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	spm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	spm.disable_fog = true   # toplamalı + sis = sis rengi iki kez eklenir (siluet sızar)
 	spm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	spm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	spm.vertex_color_use_as_albedo = true
-	spm.albedo_texture = _spark_tex
 	spm.disable_receive_shadows = true
 	spm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	spm.render_priority = 3
-	_spark_mesh = QuadMesh.new()
-	_spark_mesh.size = Vector2(0.16, 0.16)
+	_spark_mesh = BoxMesh.new()
+	_spark_mesh.size = Vector3(0.055, 0.55, 0.055)
 	_spark_mesh.material = spm
+
+	# Savrulan koyu moloz (ışıklı: patlama ışığında seçilir, karanlıkta parlamaz)
+	var deb := StandardMaterial3D.new()
+	deb.albedo_color = Color(0.075, 0.062, 0.05)
+	deb.roughness = 1.0
+	_debris_mesh = BoxMesh.new()
+	_debris_mesh.size = Vector3(0.16, 0.22, 0.12)
+	_debris_mesh.material = deb
 
 	# GPUParticles3D süreç malzemeleri (statik paylaşım)
 	_proc_fire = _build_proc_fire()
@@ -117,6 +127,7 @@ static func _ensure_resources() -> void:
 	_flash_base_mat = StandardMaterial3D.new()
 	_flash_base_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flash_base_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_flash_base_mat.disable_fog = true   # toplamalı + sis = sis rengi iki kez eklenir (siluet sızar)
 	_flash_base_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_flash_base_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	_flash_base_mat.albedo_color = Color(1.0, 0.88, 0.56, 0.92)
@@ -125,17 +136,11 @@ static func _ensure_resources() -> void:
 	_flash_base_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_flash_base_mat.render_priority = 4
 
-	# Şok dalgası halkası taban malzemesi
-	_ring_base_mat = StandardMaterial3D.new()
-	_ring_base_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ring_base_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_ring_base_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ring_base_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_ring_base_mat.albedo_color = Color(1.0, 0.78, 0.44, 0.86)
-	_ring_base_mat.albedo_texture = _ring_tex
-	_ring_base_mat.disable_receive_shadows = true
-	_ring_base_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	_ring_base_mat.render_priority = 3
+	# Basınç dalgası: normal karışımlı toz rengi (parametreler örnek başına instance uniform)
+	_ring_mat = ShaderMaterial.new()
+	_ring_mat.shader = SHOCK_SHADER
+	_ring_mat.set_shader_parameter(&"noise_tex", _noise_tex)
+	_ring_mat.render_priority = 3
 
 	# Zemin yanık/is izi taban malzemesi
 	_scorch_base_mat = StandardMaterial3D.new()
@@ -157,21 +162,6 @@ static func _make_noise_tex() -> ImageTexture:
 	n.fractal_octaves = 3
 	n.seed = 4271
 	var img := n.get_seamless_image(128, 128)
-	return ImageTexture.create_from_image(img)
-
-
-static func _make_ring_tex() -> ImageTexture:
-	const SZ := 96
-	var img := Image.create(SZ, SZ, false, Image.FORMAT_RGBA8)
-	for y in SZ:
-		var fy := (float(y) + 0.5) / float(SZ) * 2.0 - 1.0
-		for x in SZ:
-			var fx := (float(x) + 0.5) / float(SZ) * 2.0 - 1.0
-			var r := sqrt(fx * fx + fy * fy)
-			var outer := 1.0 - smoothstep(0.84, 0.96, r)
-			var inner := smoothstep(0.54, 0.84, r)
-			var a := clampf(outer * inner, 0.0, 1.0)
-			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a * a))
 	return ImageTexture.create_from_image(img)
 
 
@@ -249,10 +239,10 @@ static func _build_proc_fire() -> ParticleProcessMaterial:
 	pm.scale_max = 1.25
 	pm.scale_curve = _curve_tex(0.35, 0.28, 1.30, 0.85)
 	pm.color_ramp = _grad_tex([
-		[0.00, Color(1.0, 0.96, 0.76, 1.0)],
-		[0.24, Color(1.0, 0.50, 0.12, 0.96)],
-		[0.60, Color(0.76, 0.16, 0.03, 0.65)],
-		[1.00, Color(0.16, 0.02, 0.01, 0.0)],
+		[0.00, Color(1.0, 0.72, 0.30, 1.0)],
+		[0.18, Color(0.85, 0.30, 0.05, 0.95)],
+		[0.50, Color(0.22, 0.06, 0.02, 0.65)],
+		[1.00, Color(0.08, 0.02, 0.01, 0.0)],
 	])
 	return pm
 
@@ -277,9 +267,9 @@ static func _build_proc_smoke() -> ParticleProcessMaterial:
 	pm.scale_max = 1.35
 	pm.scale_curve = _curve_tex(0.45, 0.35, 1.35, 2.05)
 	pm.color_ramp = _grad_tex([
-		[0.00, Color(0.55, 0.32, 0.16, 0.0)],
-		[0.08, Color(0.42, 0.26, 0.15, 0.88)],   # alevin ısıttığı sıcak koyu is
-		[0.24, Color(0.20, 0.19, 0.18, 0.84)],   # yoğun koyu barut dumanı
+		[0.00, Color(0.30, 0.17, 0.09, 0.0)],
+		[0.04, Color(0.22, 0.14, 0.09, 0.90)],   # alevin ısıttığı sıcak koyu is (ateşin hemen ardından)
+		[0.18, Color(0.11, 0.10, 0.095, 0.90)],  # yoğun koyu barut dumanı
 		[0.65, Color(0.24, 0.23, 0.22, 0.52)],   # yükselen kül bulutu
 		[1.00, Color(0.26, 0.25, 0.24, 0.0)],
 	])
@@ -337,25 +327,48 @@ static func _make_sparks(radius: float, count: int) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.mesh = _spark_mesh
 	p.amount = count
-	p.lifetime = 0.85
+	p.lifetime = 0.5
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.local_coords = false
-	p.direction = Vector3(0.0, 0.65, 0.0)
+	p.particle_flag_align_y = true   # çizgi uçuş yönüne yatar
+	p.direction = Vector3(0.0, 0.55, 0.0)
 	p.spread = 85.0
-	p.initial_velocity_min = radius * 1.85
-	p.initial_velocity_max = radius * 3.95
-	p.gravity = Vector3(0.0, -21.0, 0.0)
-	p.damping_min = 1.8
-	p.damping_max = 3.8
-	p.scale_amount_min = 0.65
-	p.scale_amount_max = 1.55
+	p.initial_velocity_min = radius * 2.6
+	p.initial_velocity_max = radius * 5.0
+	p.gravity = Vector3(0.0, -18.0, 0.0)
+	p.damping_min = 4.0
+	p.damping_max = 8.0
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.4
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.96, 0.78, 1.0))
+	ramp.set_color(0, Color(1.0, 0.92, 0.66, 1.0))
 	ramp.set_color(1, Color(0.85, 0.22, 0.02, 0.0))
-	ramp.add_point(0.35, Color(1.0, 0.62, 0.16, 0.95))
+	ramp.add_point(0.35, Color(1.0, 0.55, 0.13, 0.95))
 	p.color = Color.WHITE
 	p.color_ramp = ramp
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+static func _make_debris(radius: float, count: int) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.mesh = _debris_mesh
+	p.amount = count
+	p.lifetime = 1.0
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.local_coords = false
+	p.particle_flag_align_y = true
+	p.direction = Vector3(0.0, 1.0, 0.0)
+	p.spread = 68.0
+	p.initial_velocity_min = radius * 1.4
+	p.initial_velocity_max = radius * 2.8
+	p.gravity = Vector3(0.0, -22.0, 0.0)
+	p.damping_min = 0.5
+	p.damping_max = 1.5
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.7
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p
 
@@ -386,14 +399,14 @@ static func spawn(tree: SceneTree, pos: Vector3, radius: float = 4.0) -> void:
 	# 1) Patlama ışığı: ani parlak beyaz-amber flaş + sıcak köz sönümü
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.72, 0.36)
-	light.light_energy = 18.0
-	light.omni_range = radius * 3.2
+	light.light_energy = 14.0
+	light.omni_range = radius * 4.0
 	light.omni_attenuation = 1.4
 	light.shadow_enabled = false
 	light.position = Vector3(0.0, 1.4, 0.0)
 	holder.add_child(light)
 	var ltw := light.create_tween()
-	ltw.tween_property(light, "light_energy", 5.2, 0.14).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	ltw.tween_property(light, "light_energy", 3.0, 0.14).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	ltw.parallel().tween_property(light, "light_color", Color(1.0, 0.42, 0.14), 0.20)
 	ltw.tween_property(light, "light_energy", 0.0, 0.70).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	ltw.tween_callback(light.queue_free)
@@ -406,33 +419,34 @@ static func spawn(tree: SceneTree, pos: Vector3, radius: float = 4.0) -> void:
 	fq.material = fmat
 	flash.mesh = fq
 	flash.position = Vector3(0.0, 0.65, 0.0)
-	flash.scale = Vector3.ONE * 0.45
+	flash.scale = Vector3.ONE * 0.4
 	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(flash)
 	var ftw := flash.create_tween().set_parallel(true)
-	ftw.tween_property(flash, "scale", Vector3.ONE * (radius * 1.15), 0.10).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
-	ftw.tween_property(fmat, "albedo_color:a", 0.0, 0.22).set_ease(Tween.EASE_OUT)
+	ftw.tween_property(flash, "scale", Vector3.ONE * (radius * 0.7), 0.04).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
+	ftw.tween_property(fmat, "albedo_color:a", 0.0, 0.07)
 	ftw.chain().tween_callback(flash.queue_free)
 
-	# 3) Yerde genişleyen şok dalgası halkası
+	# 3) Yerde genişleyen toz basınç dalgası
 	var ring := MeshInstance3D.new()
 	var rq := QuadMesh.new()
 	rq.size = Vector2(1.0, 1.0)
-	var rmat := _ring_base_mat.duplicate() as StandardMaterial3D
-	rq.material = rmat
+	rq.material = _ring_mat
 	ring.mesh = rq
 	ring.position = Vector3(0.0, 0.10, 0.0)
 	ring.rotation.x = -PI * 0.5
 	ring.scale = Vector3.ONE * 0.35
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(ring)
+	ring.set_instance_shader_parameter(&"seed", randf())
+	ring.set_instance_shader_parameter(&"fade", 1.0)
 	var rtw := ring.create_tween().set_parallel(true)
-	rtw.tween_property(ring, "scale", Vector3.ONE * (radius * 2.35), 0.34).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
-	rtw.tween_property(rmat, "albedo_color:a", 0.0, 0.34).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	rtw.tween_property(ring, "scale", Vector3.ONE * (radius * 2.35), 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	rtw.tween_method(func(v: float) -> void: ring.set_instance_shader_parameter(&"fade", v), 1.0, 0.0, 0.22).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	rtw.chain().tween_callback(ring.queue_free)
 
 	# 4) Kıvrılan fBM alev topu
-	var fire := _make_gpu_emitter(_proc_fire, _fire_mesh, 22, 0.52, rad_scale)
+	var fire := _make_gpu_emitter(_proc_fire, _fire_mesh, 20, 0.35, rad_scale * 0.9)
 	fire.position = Vector3(0.0, 0.38, 0.0)
 	holder.add_child(fire)
 	fire.emitting = true
@@ -449,10 +463,15 @@ static func spawn(tree: SceneTree, pos: Vector3, radius: float = 4.0) -> void:
 	dust.emitting = true
 
 	# 6) Yüksek hızlı sıcak kıvılcımlar / şarapnel
-	var sparks := _make_sparks(radius, 34)
+	var sparks := _make_sparks(radius, SPARK_COUNT)
 	sparks.position = Vector3(0.0, 0.38, 0.0)
 	holder.add_child(sparks)
 	sparks.emitting = true
+
+	var debris := _make_debris(radius, DEBRIS_COUNT)
+	debris.position = Vector3(0.0, 0.3, 0.0)
+	holder.add_child(debris)
+	debris.emitting = true
 
 	# 7) Zeminde kalıp yavaşça solan yanık/is izi
 	var scorch := MeshInstance3D.new()
@@ -491,7 +510,12 @@ static func prewarm(rig: Node3D) -> void:
 	sp.lifetime = 0.25
 	rig.add_child(sp)
 	sp.emitting = true
-	for mat: StandardMaterial3D in [_flash_base_mat, _ring_base_mat, _scorch_base_mat]:
+	var deb := _make_debris(4.0, 2)
+	deb.one_shot = false
+	deb.lifetime = 0.25
+	rig.add_child(deb)
+	deb.emitting = true
+	for mat: Material in [_flash_base_mat, _ring_mat, _scorch_base_mat]:
 		var m := MeshInstance3D.new()
 		var q := QuadMesh.new()
 		q.size = Vector2(0.1, 0.1)

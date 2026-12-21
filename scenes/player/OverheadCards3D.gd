@@ -72,6 +72,7 @@ func _ready() -> void:
 	_halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_halo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_halo_mat.disable_fog = true   # toplamalı + sis = sis rengi iki kez eklenir (siluet sızar)
 	_halo_mat.no_depth_test = true
 	_halo_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_halo_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -226,6 +227,7 @@ static func _ensure_shared_resources() -> void:
 	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	smat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	smat.disable_fog = true   # toplamalı + sis = sis rengi iki kez eklenir (siluet sızar)
 	smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	smat.no_depth_test = true
 	smat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
