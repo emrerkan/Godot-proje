@@ -126,7 +126,21 @@ sırası bozulmasın; perde map_ready + yerel spawn + 6 kare sonra kapanır). Im
 yükseklik taramasını `SCAN_ROWS_PER_FRAME` satırda bir fizik karesine böler → çubuk akar (GLB %55, tarama %45).
 
 ## Autoload sırası (project.godot) — bozulursa parse hatası
-`GameManager` → `TeamManager` → `RoomManager` → `NetworkManager` (RoomManager, NetworkManager'dan ÖNCE)
+`PatchBoot` → `GameManager` → `TeamManager` → `SteamManager` → `RoomManager` → `NetworkManager` → `TestTuning` (RoomManager, NetworkManager'dan ÖNCE)
+
+## Steam (AppID 480) — `autoload/SteamManager.gd` (plan: docs/STEAM_MULTIPLAYER_VE_PATCHER_PLANI.md)
+GodotSteam GDExtension 4.24 (`addons/godotsteam/`, yalnız win64) + `steam_appid.txt`. Steam'e SADECE dinamik erişim (`Engine.get_singleton`, `ClassDB.instantiate("SteamMultiplayerPeer")`) → eklentisiz derlenir.
+Steam yok/kapalı, `--lan`, `--no-steam`, `--sysbench`, headless (test için `--steam-force`) → `is_available` false, LAN. Lobi: gizli `td_tag`=`TacticalDark_v1` + `td_code` (6 hane) + `td_info` (oda JSON), liste DÜNYA GENELİ.
+`RoomManager.transport` LAN/STEAM (`set_transport`, settings.cfg `[net] transport`); Steam odaları `discovered_rooms`'a `ip = "steam:<lobi>"` ile girer, kodla katılma `steamcode:<kod>` →
+`NetworkManager.join_server` önekleri görünce `_join_steam` (lobiye gir → sahibine `create_client`, 15 sn zaman aşımı). Host: `create_server` Steam'de `make_host_peer` + `RoomManager.create_room` lobi kurar, `_sync_steam_meta` 2 sn.
+Steam'de host ayrılırsa migration YOK → menü. Davet: `invite_received` / `pending_invite` (+connect_lobby) → MainMenu `_on_steam_invite`; Lobby "ARKADAŞ DAVET ET" (`open_invite_dialog`, overlay kapalıysa kodu kopyalar).
+
+## Yama sistemi + sürüm — plan/ayrıntı: docs/STEAM_MULTIPLAYER_VE_PATCHER_PLANI.md
+`autoload/PatchBoot.gd` **İLK autoload, preload/class_name YOK** (GameManager Player/Map'i preload ettiği için yama başka yerde yüklenirse onlar eski kalır — ölçüldü):
+`_init()` `user://patches/active.cfg` yaması aynı `base` içinse `load_resource_pack`; `PatchBoot.version` / `base_version` (`res://data/version.json`). Editörde ve `--no-patch` ile yüklemez.
+`scenes/updater/PatchUpdater.gd` (statik) ← `Main._load_menu`: GitHub `dizzgame/test` `releases/latest/download/version.json` (4 sn) → indir → boyut+SHA-256 → `OS.set_restart_on_exit` + quit;
+editör/headless/`--sysbench`/`--no-patch`'te atlanır (test: `--patch-url=`, `--patch-no-restart`). Sürüm kontrolü: `NetworkManager.register_player(..., client_version)` ≠ `PatchBoot.version` → ret.
+Üretim: `tools/build_base.ps1 -Version X` (tam paket, base pck `_release/base_X.pck` SAKLANIR) / `tools/build_patch.ps1 -Version Y [-Publish]`; `data/version.json` elle değiştirilmez. `export_presets.cfg` `embed_pck=false`.
 
 `scenes/ui/UITheme.gd` (**class_name, statik — autoload DEĞİL**): `UITheme.apply(get_tree())` (Main.gd + MainMenu._ready)
 kodla Theme kurup `root.theme`'e atar (sahne geçişlerinde korunur, tüm sahneler etkilenir). **Ekran ölçekleme de burada**

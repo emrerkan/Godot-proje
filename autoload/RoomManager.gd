@@ -1,10 +1,26 @@
 ## RoomManager.gd
-## LAN oda keşfi (UDP broadcast) ve oda kodu yönetimi.
-## Oda kodu = host IPv4 → base-32 (7 hane) — LAN + internet'te geçerli.
+## Oda keşfi ve oda kodu yönetimi — iki taşıma: LAN (UDP broadcast) ve STEAM (Steam lobileri, autoload/SteamManager.gd).
+## LAN oda kodu = host IPv4 → base-32 (7 hane). STEAM oda kodu = rastgele 6 hane, lobi verisinde (KOD İLE KATIL arar).
+## Steam odaları discovered_rooms'a LAN'la AYNI alanlarla girer; "ip" alanı "steam:<lobi_id>" → NetworkManager.join_server
+## bu öneki görünce Steam'le bağlanır (MainMenu ikisini ayırt etmeden kullanır).
 
 extends Node
 
 signal rooms_updated
+signal transport_changed
+
+enum Transport { LAN, STEAM }
+var transport: Transport = Transport.LAN
+const SETTINGS_PATH := "user://settings.cfg"
+const STEAM_CODE_LEN := 6
+const STEAM_LIST_INTERVAL := 4.0     # sn — Steam lobi listesi yenileme
+const STEAM_META_INTERVAL := 2.0     # sn — host oda bilgisini lobiye yazar (değiştiyse)
+var steam_lobby_id := 0
+var _steam_listen := false
+var _steam_list_timer := 0.0
+var _steam_meta_timer := 0.0
+var _steam_meta_cache := ""
+var _steam_creating := false
 
 const DISCOVERY_PORT    := 7778
 ## Aynı bilgisayarda birden fazla oyun penceresi: bir UDP portunu (Windows'ta) tek süreç dinleyebiliyor.
@@ -36,7 +52,49 @@ var _retry_timer: float = 0.0
 var listen_port: int = -1           # şu an dinlenen port (-1 = dinlenemiyor)
 
 
+func _ready() -> void:
+	var cfg := ConfigFile.new()
+	var pref := "steam"
+	if cfg.load(SETTINGS_PATH) == OK:
+		pref = String(cfg.get_value("net", "transport", "steam"))
+	transport = Transport.STEAM if (SteamManager.is_available and pref != "lan") else Transport.LAN
+
+
+func is_steam() -> bool:
+	return transport == Transport.STEAM
+
+
+## Menüdeki STEAM | LAN seçici. Steam kullanılamıyorsa STEAM seçilemez. Tercih settings.cfg [net] transport.
+func set_transport(t: Transport) -> void:
+	if t == Transport.STEAM and not SteamManager.is_available:
+		return
+	if t == transport:
+		return
+	var was_wanted := _want_listening
+	stop_listening()
+	transport = t
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("net", "transport", "steam" if t == Transport.STEAM else "lan")
+	cfg.save(SETTINGS_PATH)
+	if was_wanted:
+		start_listening()
+	transport_changed.emit()
+	rooms_updated.emit()
+
+
 func _process(delta: float) -> void:
+	if _steam_listen:
+		_steam_list_timer -= delta
+		if _steam_list_timer <= 0.0:
+			_steam_list_timer = STEAM_LIST_INTERVAL
+			_poll_steam_lobbies()
+	if _is_hosting and steam_lobby_id != 0:
+		_steam_meta_timer -= delta
+		if _steam_meta_timer <= 0.0:
+			_steam_meta_timer = STEAM_META_INTERVAL
+			_sync_steam_meta()
+
 	if _want_listening and not _is_listening:
 		_retry_timer -= delta
 		if _retry_timer <= 0.0:
@@ -65,8 +123,12 @@ func _process(delta: float) -> void:
 func create_room(p_name: String, p_password: String) -> String:
 	room_name     = p_name
 	room_password = p_password
-	room_code     = _ip_to_code(_get_local_ip())
 	_is_hosting   = true
+	if is_steam():
+		room_code = _random_code(STEAM_CODE_LEN)
+		_create_steam_lobby()
+		return room_code
+	room_code     = _ip_to_code(_get_local_ip())
 	_broadcast_sock = PacketPeerUDP.new()
 	_broadcast_sock.set_broadcast_enabled(true)
 	_broadcast_timer = BROADCAST_INTERVAL  # İlk broadcast hemen
@@ -76,6 +138,12 @@ func create_room(p_name: String, p_password: String) -> String:
 ## Client: LAN odaları dinlemeye başla (port alınamazsa arka planda tekrar dener)
 func start_listening() -> void:
 	_want_listening = true
+	if is_steam():
+		if not _steam_listen:
+			_steam_listen = true
+			_steam_list_timer = 0.0  # ilk liste hemen
+			rooms_updated.emit()
+		return
 	if _is_listening:
 		return
 	_try_bind()
@@ -103,7 +171,7 @@ func refresh() -> void:
 
 
 func is_listening() -> bool:
-	return _is_listening
+	return SteamManager.is_available if is_steam() else _is_listening
 
 
 func stop_hosting() -> void:
@@ -114,11 +182,15 @@ func stop_hosting() -> void:
 	room_name = ""
 	room_code = ""
 	room_password = ""
+	steam_lobby_id = 0
+	_steam_meta_cache = ""
+	SteamManager.leave_lobby()
 
 
 func stop_listening() -> void:
 	_is_listening = false
 	_want_listening = false
+	_steam_listen = false
 	listen_port = -1
 	if _listen_sock:
 		_listen_sock.close()
@@ -131,6 +203,8 @@ func get_ip_for_code(code: String) -> String:
 	var upper := code.strip_edges().to_upper()
 	if discovered_rooms.has(upper):
 		return discovered_rooms[upper].get("ip", "")
+	if is_steam() and upper.length() == STEAM_CODE_LEN:
+		return "steamcode:" + upper  # listede yok → NetworkManager Steam'de kodla arar
 	if upper.length() == 7:
 		var decoded := _code_to_ip(upper)
 		if not decoded.is_empty():
@@ -210,9 +284,9 @@ func _code_to_ip(code: String) -> String:
 	return "%d.%d.%d.%d" % [(n >> 24) & 0xFF, (n >> 16) & 0xFF, (n >> 8) & 0xFF, n & 0xFF]
 
 
-func _random_code() -> String:
+func _random_code(length: int = 7) -> String:
 	var code := ""
-	for i in range(7):
+	for i in range(length):
 		code += ALPHA[randi() % 32]
 	return code
 
@@ -224,3 +298,58 @@ func _get_local_ip() -> String:
 		if addr.begins_with("192.168.") or addr.begins_with("10.") or addr.begins_with("172."):
 			return addr
 	return "127.0.0.1"
+
+
+# ─────────────────────────────────────────────
+# Steam
+# ─────────────────────────────────────────────
+
+func _create_steam_lobby() -> void:
+	_steam_creating = true
+	var id: int = await SteamManager.create_lobby(NetworkManager.MAX_PLAYERS, room_code)
+	_steam_creating = false
+	if not _is_hosting:  # bu arada odadan çıkıldı
+		if id != 0:
+			SteamManager.leave_lobby()
+		return
+	if id == 0:
+		NetworkManager._chat_system("Steam odası oluşturulamadı — arkadaşların odayı listede göremez")
+		return
+	steam_lobby_id = id
+	_steam_meta_timer = 0.0
+	_sync_steam_meta()
+
+
+## Host: oda bilgisini (LAN yayınıyla aynı alanlar) lobi verisine yazar — sadece değiştiyse
+func _sync_steam_meta() -> void:
+	var info := {
+		"room_name":    room_name,
+		"room_code":    room_code,
+		"has_password": not room_password.is_empty(),
+		"player_count": NetworkManager.get_player_count(),
+		"version":      PatchBoot.version,
+	}
+	info.merge(NetworkManager.get_room_status())
+	var json := JSON.stringify(info)
+	if json == _steam_meta_cache:
+		return
+	_steam_meta_cache = json
+	SteamManager.set_lobby_data(SteamManager.KEY_INFO, json)
+
+
+func _poll_steam_lobbies() -> void:
+	var lobbies: Array = await SteamManager.request_lobbies()
+	if not _steam_listen:
+		return
+	var fresh: Dictionary = {}
+	for l: Dictionary in lobbies:
+		var info: Dictionary = l["info"]
+		if info.is_empty() or not info.has("room_code"):
+			continue  # bilgisi henüz yazılmamış lobi
+		info["ip"] = "steam:%d" % int(l["lobby_id"])
+		info["lobby_id"] = int(l["lobby_id"])
+		info["transport"] = "steam"
+		info["_ts"] = Time.get_ticks_msec()
+		fresh[String(info["room_code"])] = info
+	discovered_rooms = fresh
+	rooms_updated.emit()

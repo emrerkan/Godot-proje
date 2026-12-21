@@ -22,8 +22,10 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+PatchBoot="*res://autoload/PatchBoot.gd"
 GameManager="*res://autoload/GameManager.gd"
 TeamManager="*res://autoload/TeamManager.gd"
+SteamManager="*res://autoload/SteamManager.gd"
 RoomManager="*res://autoload/RoomManager.gd"
 NetworkManager="*res://autoload/NetworkManager.gd"
 TestTuning="*res://autoload/TestTuning.gd"

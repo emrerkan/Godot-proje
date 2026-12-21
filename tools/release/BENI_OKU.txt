@@ -1,0 +1,31 @@
+TACTICALDARK — TEST SÜRÜMÜ
+==========================
+
+KURULUM (bir kez)
+1. Bu klasörü yazma izni olan bir yere çıkar: Masaüstü ya da C:\Oyunlar gibi.
+   (C:\Program Files içine KOYMA — güncellemeler yazılamaz.)
+2. TacticalDark.exe'ye çift tıkla.
+   Windows "Bilgisayarınız korundu" derse: "Ek bilgi" → "Yine de çalıştır".
+   (Exe imzasız olduğu için çıkar, normaldir.)
+
+GÜNCELLEMELER
+- Hiçbir şey yapman gerekmez. Oyunu her açışında yeni güncelleme var mı bakar,
+  varsa indirir ve kendini bir kez yeniden başlatır.
+- Odaya girerken "Oyun sürümün odanın sürümüyle uyuşmuyor" yazarsa:
+  oyunu kapatıp yeniden aç (güncelleme iner). Odayı kuran kişi de aynısını yapsın.
+- "Yeni tam sürüm gerekli" yazarsa: geliştiriciden yeni oyun paketini iste.
+
+SORUN OLURSA
+- Güncellemeden sonra oyun açılmıyorsa: klasörde boş bir yere Shift + sağ tık →
+  "Terminali burada aç" → şunu yaz:   .\TacticalDark.exe --no-patch
+  Oyun güncellemesiz açılır. Geliştiriciye haber ver.
+
+STEAM İLE OYNAMA
+- Steam açık ve hesabına girilmiş olmalı (arka planda açık kalması yeter).
+- Oyunu Steam'e "Bilgisayardan oyun ekle" ile eklemen GEREKMEZ.
+- Steam'de "Spacewar oynuyor" görünürsün — normal, test kimliği bu.
+- Davetle katılacaksan önce oyunu aç, sonra daveti kabul et.
+- Odaya katılmak için: OYNA → ODALAR → üstte "STEAM (İNTERNET)" seçili olsun → odayı seç → KATIL.
+  Ya da oda sahibinin verdiği 6 haneli kodu OYNA → KOD İLE KATIL'a yaz.
+- Steam "Spacewar'ı yükle" ya da başlatma hatası verirse: tarayıcıya  steam://install/480  yaz,
+  ücretsiz Spacewar'ı bir kez yükle, oyunu yeniden aç.

@@ -48,6 +48,7 @@ var _light_color := UITheme.ACCENT
 
 var _room_name_lbl: Label
 var _room_code_lbl: Label
+var _invite_btn: Button
 var _copy_btn: Button
 var _player_count_lbl: Label
 
@@ -240,6 +241,15 @@ func _build_header() -> Control:
 	_copy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_copy_btn.pressed.connect(_on_copy_code)
 	code_row.add_child(_copy_btn)
+	# Steam odasında: Steam arayüzünden arkadaş davet et (LAN'da gizli)
+	if RoomManager.is_steam() and SteamManager.is_available:
+		_invite_btn = Button.new()
+		_invite_btn.text = "ARKADAŞ DAVET ET"
+		_invite_btn.theme_type_variation = "GhostButton"
+		_invite_btn.focus_mode = Control.FOCUS_NONE
+		_invite_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_invite_btn.pressed.connect(_on_invite_pressed)
+		code_row.add_child(_invite_btn)
 	header.add_child(code_chip)
 
 	var leave := Button.new()
@@ -989,6 +999,17 @@ func _on_team_hover(team_id: int, entered: bool) -> void:
 	elif _hovered_team == team_id:
 		_hovered_team = -1
 	_update_team_styles()
+
+
+## Steam overlay davet penceresi. Overlay kapalıysa (oyun Steam dışından açılınca olabilir) kodu paylaşmayı söyler.
+func _on_invite_pressed() -> void:
+	if SteamManager.open_invite_dialog():
+		return
+	DisplayServer.clipboard_set(RoomManager.room_code)
+	_invite_btn.text = "Steam arayüzü kapalı — kod kopyalandı"
+	await get_tree().create_timer(2.5).timeout
+	if is_instance_valid(_invite_btn):
+		_invite_btn.text = "ARKADAŞ DAVET ET"
 
 
 func _on_copy_code() -> void:

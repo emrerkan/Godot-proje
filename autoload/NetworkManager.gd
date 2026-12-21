@@ -134,11 +134,20 @@ func create_server(player_name: String, p_room_name: String = "", p_password: St
 	room_name         = p_room_name
 	_room_password    = p_password
 	_pw_fail_counts.clear()
-	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(PORT, MAX_PLAYERS)
-	if err != OK:
-		push_error("Sunucu oluşturulamadı: %s" % err)
-		return false
+	var peer: MultiplayerPeer
+	if RoomManager.is_steam():
+		# Steam: SteamMultiplayerPeer host (peer id 1), lobi RoomManager.create_room'da kurulur (keşif + davet)
+		peer = SteamManager.make_host_peer()
+		if peer == null:
+			push_error("Steam sunucusu oluşturulamadı")
+			return false
+	else:
+		var enet := ENetMultiplayerPeer.new()
+		var err := enet.create_server(PORT, MAX_PLAYERS)
+		if err != OK:
+			push_error("Sunucu oluşturulamadı: %s" % err)
+			return false
+		peer = enet
 	multiplayer.multiplayer_peer = peer
 	_local_id_cache = 1  # Host her zaman 1
 	_connect_multiplayer_signals()
@@ -186,6 +195,10 @@ func create_server(player_name: String, p_room_name: String = "", p_password: St
 func join_server(address: String, player_name: String, p_password: String = "") -> void:
 	local_player_name  = player_name
 	_pending_password  = p_password
+	# Steam odası: RoomManager listesinden "steam:<lobi>", KOD İLE KATIL'dan "steamcode:<kod>"
+	if address.begins_with("steam:") or address.begins_with("steamcode:"):
+		_join_steam(address)
+		return
 	# Geçersiz adresle create_client ENet'te C++ hatası üretir — önceden yakala
 	if not is_valid_address(address):
 		emit_signal("connection_failed")
@@ -200,9 +213,53 @@ func join_server(address: String, player_name: String, p_password: String = "") 
 	_connect_multiplayer_signals()
 
 
-## IPv4/IPv6 adresi veya "localhost" mu? (DNS adı desteklenmiyor — LAN oyunu)
+## Steam ile katılma: lobiye gir → lobi sahibinin (host) Steam kimliğine SteamMultiplayerPeer ile bağlan (SDR relay).
+## Bağlanınca akış ENet ile aynı: connected_to_server → register_player (şifre + sürüm kontrolü host'ta).
+const STEAM_CONNECT_TIMEOUT_MS := 15000
+
+func _join_steam(address: String) -> void:
+	if not SteamManager.is_available:
+		emit_signal("kicked", "Steam açık değil — Steam'i açıp oyunu yeniden başlat")
+		return
+	RoomManager.set_transport(RoomManager.Transport.STEAM)  # davetle gelen LAN modunda olabilir
+	var lid := 0
+	if address.begins_with("steamcode:"):
+		var found: Array = await SteamManager.request_lobbies(address.trim_prefix("steamcode:"))
+		if found.is_empty():
+			emit_signal("kicked", "Bu kodla Steam odası bulunamadı")
+			return
+		lid = int(found[0]["lobby_id"])
+	else:
+		lid = int(address.trim_prefix("steam:"))
+	if not await SteamManager.join_lobby(lid):
+		emit_signal("connection_failed")
+		return
+	var peer := SteamManager.make_client_peer(SteamManager.get_lobby_owner(lid))
+	if peer == null:
+		SteamManager.leave_lobby()
+		emit_signal("connection_failed")
+		return
+	multiplayer.multiplayer_peer = peer
+	_connect_multiplayer_signals()
+	# Host'a ulaşılamazsa takılı kalmasın
+	var deadline := Time.get_ticks_msec() + STEAM_CONNECT_TIMEOUT_MS
+	while Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+		if multiplayer.multiplayer_peer != peer:
+			return  # bağlantı kapandı / başka akış devraldı
+		if peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			return
+	peer.close()
+	multiplayer.multiplayer_peer = null
+	SteamManager.leave_lobby()
+	emit_signal("connection_failed")
+
+
+## IPv4/IPv6 adresi, "localhost" ya da Steam adresi ("steam:<lobi>", "steamcode:<kod>") mu? (DNS adı desteklenmiyor)
 static func is_valid_address(address: String) -> bool:
 	var a := address.strip_edges()
+	if a.begins_with("steam:") or a.begins_with("steamcode:"):
+		return true
 	return a.to_lower() == "localhost" or a.is_valid_ip_address()
 
 
@@ -230,6 +287,7 @@ func disconnect_all() -> void:
 	_chat_last_ms.clear()
 	RoomManager.stop_hosting()
 	RoomManager.stop_listening()
+	SteamManager.leave_lobby()  # istemci de lobiden çıksın (host'unkini stop_hosting kapatır)
 
 
 # ─────────────────────────────────────────────
@@ -307,7 +365,7 @@ func _on_connected_to_server() -> void:
 	_local_id_cache = multiplayer.get_unique_id()  # Peer açıkken cache'le
 	_relax_timeout(1)  # client tarafı: host'a bağlantı da kısa donmalarda kopmasın
 	# joined_server emit etmiyoruz — host _accept_player RPC'si ile onaylayacak
-	register_player.rpc_id(1, _local_id_cache, local_player_name, _pending_password, _saved_team_id, _saved_character, _saved_upgrades, PROFILE.get_powers())
+	register_player.rpc_id(1, _local_id_cache, local_player_name, _pending_password, _saved_team_id, _saved_character, _saved_upgrades, PROFILE.get_powers(), PatchBoot.version)
 
 
 func _on_connection_failed() -> void:
@@ -318,6 +376,7 @@ func _on_connection_failed() -> void:
 		RoomManager.start_listening()
 		_reconnect_loop(_migration_room, _pending_password)
 		return
+	SteamManager.leave_lobby()
 	emit_signal("connection_failed")
 
 
@@ -364,6 +423,12 @@ func get_migration_winning_team() -> int:
 
 func _on_server_disconnected() -> void:
 	if _is_migrating:
+		return
+	# Steam odasında oda sahibi devri henüz yok (planda Aşama 4) → herkes menüye döner
+	if RoomManager.is_steam():
+		GameManager.menu_notice = "Oda sahibi ayrıldı — Steam odalarında oda sahibi devri henüz yok"
+		GameManager.LOADING.close(get_tree(), 0)
+		GameManager.return_to_menu()
 		return
 	# Harita yüklemesi bitmeden bağlantı koptu (yükleme süresi aşıldı → host zorla attı, ya da host o arada çöktü):
 	# yarım yüklenmiş oyuncuyla migration yapılmaz → ana menü
@@ -508,12 +573,17 @@ func _reconnect_loop(target_room: String, password: String) -> void:
 # ─────────────────────────────────────────────
 
 @rpc("any_peer", "reliable")
-func register_player(peer_id: int, player_name: String, password: String, saved_team_id: int = -1, saved_character: String = "", saved_upgrades: Dictionary = {}, powers: Dictionary = {}) -> void:
+func register_player(peer_id: int, player_name: String, password: String, saved_team_id: int = -1, saved_character: String = "", saved_upgrades: Dictionary = {}, powers: Dictionary = {}, client_version: String = "") -> void:
 	if not multiplayer.is_server():
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	if sender != 0 and peer_id != sender:
 		return  # istemci başkasının peer_id'sini taklit edemez
+	# Sürüm kontrolü (autoload/PatchBoot.gd — data/version.json): farklı sürümle oynamak senkron hatası yapar.
+	# Eski istemci sürüm göndermez ("") → o da reddedilir.
+	if client_version != PatchBoot.version:
+		_reject_player.rpc_id(peer_id, "Oyun sürümün odanın sürümüyle uyuşmuyor. İkiniz de oyunu yeniden başlatıp güncellemeyi alın.")
+		return
 	# Şifre kontrolü + brute-force sınırı
 	if not _room_password.is_empty() and password != _room_password:
 		var fails: int = int(_pw_fail_counts.get(peer_id, 0)) + 1

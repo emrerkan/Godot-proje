@@ -11,3 +11,7 @@ export/
 *.exe
 *.apk
 *.aab
+
+# Release / yama ciktilari (tools/build_base.ps1, tools/build_patch.ps1)
+_release/
+_patch_out/

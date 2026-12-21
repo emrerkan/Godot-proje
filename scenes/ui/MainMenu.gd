@@ -148,6 +148,13 @@ var _code_input: LineEdit
 var _code_pw_input: LineEdit
 var _join_btn: Button
 
+# STEAM | LAN seçici (oyun paneli başlığı altında) + taşımaya göre değişen metinler
+var _transport_btns: Dictionary = {}   # RoomManager.Transport → Button
+var _transport_hint: Label
+var _browse_title: Label
+var _empty_hint: Label
+var _code_info: Label
+
 # Şifre modalı
 var _modal: Control
 var _modal_room_lbl: Label
@@ -163,6 +170,8 @@ func _ready() -> void:
 	NetworkManager.connection_failed.connect(_on_connection_failed)
 	NetworkManager.kicked.connect(_on_kicked)
 	RoomManager.rooms_updated.connect(_refresh_room_list)
+	RoomManager.transport_changed.connect(_update_transport_ui)
+	SteamManager.invite_received.connect(_on_steam_invite)
 
 	_load_room_filters()
 	_use_card_menu = _load_menu_design()
@@ -186,6 +195,9 @@ func _ready() -> void:
 	if not GameManager.menu_notice.is_empty():
 		_set_status(tr(GameManager.menu_notice), "error")
 		GameManager.menu_notice = ""
+	# Menü kapalıyken gelen Steam daveti (ya da davetten açılış: +connect_lobby)
+	if SteamManager.pending_invite != 0:
+		_on_steam_invite.call_deferred(SteamManager.pending_invite)
 	# "Tekrar hoş geldin" diyaloğu — şimdilik oyun her açıldığında bir kez (maçtan dönüşte değil)
 	if WELCOME_BACK.should_show():
 		add_child(WELCOME_BACK.new())
@@ -1189,6 +1201,7 @@ func _build_play_modal() -> void:
 	_play_card.add_child(box)
 	_play_crumb = UITheme.label("", 20, UITheme.ACCENT, UITheme.font_caps)
 	box.add_child(_modal_head(_play_crumb, _close_play_panel))
+	box.add_child(_build_transport_bar())
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1215,6 +1228,54 @@ func _build_play_modal() -> void:
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status_lbl)
 	get_viewport().size_changed.connect(_fit_play_card)
+	_update_transport_ui()
+
+
+## STEAM (İNTERNET) | LAN (YEREL) — oda listesi, oda kurma ve kodla katılma bu seçime göre çalışır
+func _build_transport_bar() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	for t: int in [RoomManager.Transport.STEAM, RoomManager.Transport.LAN]:
+		var b := Button.new()
+		b.text = "STEAM (İNTERNET)" if t == RoomManager.Transport.STEAM else "LAN (YEREL)"
+		b.theme_type_variation = "TabButton"
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(230, 46)
+		b.pressed.connect(func() -> void:
+			RoomManager.set_transport(t)
+			_update_transport_ui())
+		row.add_child(b)
+		_transport_btns[t] = b
+	_transport_hint = UITheme.label("", 18, UITheme.TEXT_DIM)
+	_transport_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_transport_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_transport_hint)
+	return row
+
+
+func _update_transport_ui() -> void:
+	if _transport_btns.is_empty():
+		return
+	var steam := RoomManager.is_steam()
+	for t: int in _transport_btns:
+		(_transport_btns[t] as Button).set_pressed_no_signal(t == RoomManager.transport)
+	var sb: Button = _transport_btns[RoomManager.Transport.STEAM]
+	sb.disabled = not SteamManager.is_available
+	if not SteamManager.is_available:
+		_transport_hint.text = tr(SteamManager.unavailable_reason) if not SteamManager.unavailable_reason.is_empty() else ""
+	elif steam:
+		_transport_hint.text = tr("İnternet üzerinden — port açmak gerekmez")
+	else:
+		_transport_hint.text = tr("Aynı yerel ağ ya da VPN")
+	if _browse_title:
+		_browse_title.text = tr("Steam Odaları") if steam else tr("Yerel Ağdaki Odalar")
+	if _empty_hint:
+		_empty_hint.text = tr("Steam'deki TacticalDark odaları burada otomatik belirir.") if steam \
+			else tr("Aynı ağdaki odalar burada otomatik belirir.")
+	if _code_info:
+		_code_info.text = tr("Oda sahibinden 6 haneli Steam oda kodunu iste.") if steam \
+			else tr("Oda sahibinden 7 haneli oda kodunu iste. Yerel test için IP adresi de yazabilirsin.")
 
 
 func _open_play_panel(which: String) -> void:
@@ -1258,7 +1319,8 @@ func _build_browse_page() -> Control:
 	title_box.add_theme_constant_override("separation", 3)
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title_box)
-	title_box.add_child(UITheme.label("Yerel Ağdaki Odalar", 33, UITheme.TEXT, UITheme.font_bold))
+	_browse_title = UITheme.label("Yerel Ağdaki Odalar", 33, UITheme.TEXT, UITheme.font_bold)
+	title_box.add_child(_browse_title)
 	var scan_row := HBoxContainer.new()
 	scan_row.add_theme_constant_override("separation", 10)
 	title_box.add_child(scan_row)
@@ -1324,6 +1386,7 @@ func _build_browse_page() -> Control:
 	e1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	empty_box.add_child(e1)
 	var e2 := UITheme.label("Aynı ağdaki odalar burada otomatik belirir.", 22, UITheme.TEXT_DIM)
+	_empty_hint = e2
 	e2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	empty_box.add_child(e2)
 	empty_box.add_child(_spacer(13))
@@ -1519,6 +1582,7 @@ func _build_code_page() -> Control:
 	page.add_theme_constant_override("separation", 23)
 	page.add_child(UITheme.label("Kod ile Katıl", 33, UITheme.TEXT, UITheme.font_bold))
 	var info := UITheme.label("Oda sahibinden 7 haneli oda kodunu iste. Yerel test için IP adresi de yazabilirsin.", 22, UITheme.TEXT_DIM)
+	_code_info = info
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(info)
 	page.add_child(_spacer(7))
@@ -2404,9 +2468,12 @@ func _on_host_pressed() -> void:
 	_save_room_prefs(map_id, size)
 	_set_busy(true)
 	_set_status("Sunucu oluşturuluyor...", "busy")
-	NetworkManager.create_server(player_name, r_name, _password_input.text, {"map": map_id, "team_size": size,
+	var ok := NetworkManager.create_server(player_name, r_name, _password_input.text, {"map": map_id, "team_size": size,
 		"powers": _power_mode != "off", "power_mode": _power_mode, "weapon_mode": _weapon_mode,
 		"play_mode": _play_mode, "win_mode": _win_mode, "match_minutes": _match_minutes, "card_count": _card_count})
+	if not ok:
+		_set_busy(false)
+		_set_status("Sunucu oluşturulamadı (Steam bağlantısı ya da port meşgul)", "error")
 
 
 func _on_code_text_changed(new_text: String) -> void:
@@ -2433,7 +2500,7 @@ func _on_join_code_pressed() -> void:
 	if ip.to_lower() == "localhost":
 		ip = "127.0.0.1"  # kod kutusu otomatik büyük harfe çevirir
 	if not NetworkManager.is_valid_address(ip):
-		_set_status("Geçersiz oda kodu. Kod 7 haneli olmalı (ör. ABCD234) ya da bir IP adresi gir.", "error")
+		_set_status("Geçersiz oda kodu. Steam kodu 6, yerel ağ kodu 7 haneli olmalı ya da bir IP adresi gir.", "error")
 		_code_input.select_all()
 		_code_input.grab_focus()
 		return
@@ -2446,6 +2513,19 @@ func _on_join_code_pressed() -> void:
 # ─────────────────────────────────────────────
 #  Ağ olayları
 # ─────────────────────────────────────────────
+
+## Steam arkadaş daveti ("Oyuna katıl") — şifreliyse şifre penceresi açılır
+func _on_steam_invite(lobby_id: int) -> void:
+	SteamManager.take_pending_invite()
+	if lobby_id == 0 or _get_player_name().is_empty():
+		return
+	_set_status("Steam daveti açılıyor...", "busy")
+	var info: Dictionary = await SteamManager.fetch_lobby_info(lobby_id)
+	if not is_inside_tree():
+		return
+	var r_name := String(info.get("room_name", tr("Steam odası")))
+	_on_room_join_btn(String(info.get("room_code", "")), r_name, "steam:%d" % lobby_id, bool(info.get("has_password", false)))
+
 
 func _on_server_created() -> void:
 	get_tree().change_scene_to_file.call_deferred("res://scenes/ui/Lobby.tscn")

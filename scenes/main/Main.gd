@@ -9,6 +9,7 @@ const WELCOME_BACK := preload("res://scenes/ui/WelcomeBack.gd")
 const MENU_PATH := "res://scenes/ui/MainMenu.tscn"
 const MENU_SETTLE_FRAMES := 8
 const BENCHMARK := preload("res://scenes/benchmark/Benchmark.gd")
+const PATCH_UPDATER := preload("res://scenes/updater/PatchUpdater.gd")
 
 
 func _ready() -> void:
@@ -28,6 +29,9 @@ func _load_menu() -> void:
 	# Perde çizilsin
 	await tree.process_frame
 	await tree.process_frame
+	# GitHub'da yeni yama varsa indirip oyunu yeniden başlatır (editörde/headless'ta atlanır)
+	if await PATCH_UPDATER.run(tree, LOADING):
+		return
 	var packed: PackedScene = null
 	var want_wb: bool = WELCOME_BACK.should_show() and ResourceLoader.exists(WELCOME_BACK.MODEL_PATH)
 	var menu_req := ResourceLoader.load_threaded_request(MENU_PATH, "", true) == OK
