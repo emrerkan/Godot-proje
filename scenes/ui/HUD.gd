@@ -997,6 +997,8 @@ func _method_key(method: int, victim_trapped: bool) -> String:
 
 ## Ölüm bandı verisi (yerel oyuncu öldü)
 func _present_death(killer_peer_id: int, method: int, kd: Dictionary) -> void:
+	if _kill_notice and _kill_notice.has_method("clear_cards"):
+		_kill_notice.clear_cards(true)
 	var local_id := NetworkManager.get_local_id()
 	var info := {
 		"self_kill": killer_peer_id == local_id,

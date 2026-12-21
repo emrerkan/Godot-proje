@@ -269,6 +269,11 @@
     **Kullanıcı notu 5 (2026-11-18):** gri fotogerçekçi duman neon/karanlık tarza uymuyordu ve sönüktü. Kullanıcı kararları: kıvılcım + kare efekti, ışık her ölümde herkese, süre ~1.5 sn. Yapılan: `KillNotice.gd` yeniden yazıldı (additive kırmızı/bordo kıvılcım çizgileri + titreyen kareler, okunurluk lekesi, toplam ~1.65 sn), yeni `scenes/fx/DeathFlash.gd` (`Player._apply_death` → gölgesiz kırmızı OmniLight, prewarm ImportedMap'te). AÇIK: parçacıklar ince/seyrek bırakıldı, dolgunluk `STREAK_COUNT` 12 / `SQUARE_COUNT` 7 ile ayarlanır; ışığın 39 m kameradan okunurluğu oyunda test edilmedi (`ENERGY_PEAK`/`RANGE`). Orkestra: 2 paralel ajan.
     (Önceki) KillNotice: düz fbm oval yerine 3 katman (koyu arka / kömür orta dışa patlayan / açık gri ön tutamlar) gürültü dokulu duman tutamları. İki ajan paralel, ikisi de pencereli ekran görüntüsüyle doğrulandı.
 
+- **PROFİL ekranı yeniden tasarımı (2026-12-20):** kullanıcı eski pencereyi "yavan, enerjisiz" buldu. İlk HTML önerileri "ütopik, ayrı dünya" diye reddedildi; ikinci turda
+    "ana menü çizgisi" seçildi (`UI-Design/profil_tasarim_*.html` — silinmeyecek). Kararlar: yönlendirme düğmesi yok ("Sıradaki", "Maça gir"); Genel Bakış'ta harcanabilir / bekleyen ödül / toplam XP yazmaz.
+    Kod: `UpgradePage.gd` baştan yazıldı, yeni `ProfileStage3D.gd` + `ProfileKit.gd`, MainMenu'de tam ekran bölüm. `QuestPage/QuestTreeCanvas/StatsPage.gd` ekranda kullanılmıyor (dosyalar duruyor, testler ilk ikisini örnekliyor).
+    Test yöntemi: `APPDATA` geçici klasöre yönlendirilir + `-- --offline` → gerçek profil ve sunucu etkilenmez; `WelcomeBack` örtüsü testte kaldırılmalı (ESC'yi ve görüntüyü kapatıyor).
+
 ## 3. Açık işler / fikirler (kullanıcı henüz istemedi, önerildi)
 
 - Flaşın sadece düşmanları etkilemesi istenirse: `PowerupManager._on_bomb_exploded` içine takım kontrolü (tek satır).

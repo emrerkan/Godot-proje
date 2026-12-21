@@ -19,7 +19,7 @@ var falloff_end: float = 0.0
 var min_damage_ratio: float = 1.0
 ## Görsel namlu hizası: mermi fiziği 1.8 m kapsülü aşmamak için daha alçakta doğabilir;
 ## tracer modeli ilk VISUAL_CONVERGE_DIST m boyunca tam namlu ağzından fizik çizgisine iner.
-const VISUAL_CONVERGE_DIST := 6.0
+const VISUAL_CONVERGE_DIST := 2.0
 var _visual_offset_world: Vector3 = Vector3.ZERO
 ## Duvar delme: pierce_walls = sınırsız (Özel Silah); max_wall_pierces = sınırlı (Sniper = 1, delince wall_damage_mult)
 const WALL_THICKNESS_GRACE := 1.2   # aynı duvarın arka yüzü / kalınlığı ikinci duvar sayılmasın
@@ -38,7 +38,143 @@ const SPECIAL_FX_PATH := "res://scenes/weapons/SpecialGunFx.gd"
 const DAMAGE_SPECIAL := 4
 const BLOOD_FX := preload("res://scenes/fx/BloodFx.gd")
 const IMPACT_FX := preload("res://scenes/fx/ImpactFx.gd")
+const STREAK_SHADER := preload("res://scenes/weapons/bullet_tracer_streak.gdshader")
 const SPLAT_CHANCE := 0.3   # isabetlerin bu kadarında hedefin arkasına küçük yer lekesi
+
+## Gerçekçi mermi varyantları (Pafta R-1 & R-2 — parlak pirinç + ince sıcak kehribar iz):
+##   &"r1": 7.62 NATO FMJ (saf metal, izsiz)
+##   &"r2": M62 Askeri İzli (Tank / Visioner / Medic varsayılanı)
+##   &"r3": 9mm / .45 ACP Yuvarlak Uçlu (Runner MP5)
+##   &"r4": .308 / .338 Keskin Nişancı Boat-Tail Spitzer (Sniper)
+const VARIANT_SPECS: Dictionary = {
+	&"r1": {
+		"glb": "res://asset model/mermiler/bullet_r1_762_fmj.glb",
+		"base_z": 0.130,
+		"streak_len": 0.0,
+		"streak_width": 0.0,
+	},
+	&"r2": {
+		"glb": "res://asset model/mermiler/bullet_r2_m62_tracer.glb",
+		"base_z": 0.125,
+		"streak_len": 0.72,
+		"streak_width": 0.044,
+		"core_color": Color(1.0, 0.96, 0.82, 1.0),
+		"streak_color": Color(1.0, 0.72, 0.28, 1.0),
+		"strength": 1.55,
+		"tail_power": 1.85,
+	},
+	&"r3": {
+		"glb": "res://asset model/mermiler/bullet_r3_9mm_smg.glb",
+		"base_z": 0.088,
+		"streak_len": 0.38,
+		"streak_width": 0.036,
+		"core_color": Color(1.0, 0.94, 0.78, 1.0),
+		"streak_color": Color(1.0, 0.76, 0.34, 1.0),
+		"strength": 1.15,
+		"tail_power": 2.1,
+	},
+	&"r4": {
+		"glb": "res://asset model/mermiler/bullet_r4_308_sniper.glb",
+		"base_z": 0.165,
+		"streak_len": 1.35,
+		"streak_width": 0.048,
+		"core_color": Color(1.0, 0.98, 0.90, 1.0),
+		"streak_color": Color(1.0, 0.84, 0.52, 1.0),
+		"strength": 1.75,
+		"tail_power": 1.55,
+	},
+}
+
+static var _variant_scenes: Dictionary = {}
+static var _streak_meshes: Dictionary = {}
+static var _streak_mats: Dictionary = {}
+var _current_variant: StringName = &"r2"
+
+
+## Mermi modelini ve ince izli şeridini silah sınıfına göre uygular (varsayılan &"r2").
+func set_variant(variant_id: StringName) -> void:
+	var key: StringName = variant_id if VARIANT_SPECS.has(variant_id) else &"r2"
+	var spec: Dictionary = VARIANT_SPECS[key]
+	var model_root := get_node_or_null("Model") as Node3D
+	if model_root == null:
+		return
+
+	# Çekirdek GLB farklıysa değiştir (varsayılan r2 Bullet.tscn'de hazır gelir)
+	if key != _current_variant:
+		var old_slug := model_root.get_node_or_null("Slug")
+		if old_slug != null:
+			old_slug.queue_free()
+		var scene := _get_variant_scene(key, spec["glb"])
+		if scene != null:
+			var new_slug := scene.instantiate() as Node3D
+			if new_slug != null:
+				new_slug.name = "Slug"
+				model_root.add_child(new_slug)
+		_current_variant = key
+
+	# İnce gerçekçi iz şeridi (4 üçgenlik X-çapraz şerit, paylaşılır)
+	var old_streak := model_root.get_node_or_null("TracerStreak")
+	if old_streak != null:
+		old_streak.queue_free()
+	var s_len: float = spec.get("streak_len", 0.0)
+	if s_len > 0.01:
+		var streak := MeshInstance3D.new()
+		streak.name = "TracerStreak"
+		streak.mesh = _get_streak_mesh(key, s_len, spec.get("streak_width", 0.04))
+		streak.material_override = _get_streak_mat(key, spec)
+		streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		streak.position.z = spec.get("base_z", 0.12)
+		model_root.add_child(streak)
+
+	_disable_shadows(model_root)
+
+
+static func _get_variant_scene(key: StringName, path: String) -> PackedScene:
+	if _variant_scenes.has(key):
+		return _variant_scenes[key] as PackedScene
+	if ResourceLoader.exists(path):
+		var sc := load(path) as PackedScene
+		_variant_scenes[key] = sc
+		return sc
+	return null
+
+
+static func _get_streak_mesh(key: StringName, length: float, width: float) -> ArrayMesh:
+	if _streak_meshes.has(key):
+		return _streak_meshes[key] as ArrayMesh
+	var hw := width * 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Yatay şerit (üstten bakışta net görünüm): z = 0 (mermi dibi) → +length (kuyruk)
+	st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(Vector3(-hw, 0.0, 0.0))
+	st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(Vector3( hw, 0.0, 0.0))
+	st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(Vector3( hw, 0.0, length))
+	st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(Vector3(-hw, 0.0, 0.0))
+	st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(Vector3( hw, 0.0, length))
+	st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(Vector3(-hw, 0.0, length))
+	# Dikey şerit (eğik açılarda hacim kaybını önler)
+	st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(Vector3(0.0, -hw, 0.0))
+	st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(Vector3(0.0,  hw, 0.0))
+	st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(Vector3(0.0,  hw, length))
+	st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(Vector3(0.0, -hw, 0.0))
+	st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(Vector3(0.0,  hw, length))
+	st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(Vector3(0.0, -hw, length))
+	var mesh := st.commit()
+	_streak_meshes[key] = mesh
+	return mesh
+
+
+static func _get_streak_mat(key: StringName, spec: Dictionary) -> ShaderMaterial:
+	if _streak_mats.has(key):
+		return _streak_mats[key] as ShaderMaterial
+	var mat := ShaderMaterial.new()
+	mat.shader = STREAK_SHADER
+	mat.set_shader_parameter("core_color", spec.get("core_color", Color(1.0, 0.96, 0.82, 1.0)))
+	mat.set_shader_parameter("streak_color", spec.get("streak_color", Color(1.0, 0.72, 0.28, 1.0)))
+	mat.set_shader_parameter("strength", spec.get("strength", 1.5))
+	mat.set_shader_parameter("tail_power", spec.get("tail_power", 1.85))
+	_streak_mats[key] = mat
+	return mat
 
 
 ## Özel mermi görünümü: normal tracer modeli gizlenir, SpecialGunFx iz eklenir (Fx dosyası yoksa normal model açık kalır)
@@ -72,9 +208,11 @@ func initialize(
 	shooter_team_id = team_id
 	max_distance = p_max_distance
 	_spawn_pos = global_position
-	# Model (Mermi_OyunIci_Tracer_Scale.glb) ucu -Z'ye bakar → uçuş yönüne çevir
+	# Model (bullet_r*.glb) ucu -Z'ye bakar → uçuş yönüne çevir
 	if direction.length_squared() > 0.0001:
 		global_basis = Basis.looking_at(direction, Vector3.UP)
+	if get_node_or_null("Model/TracerStreak") == null and not is_special:
+		set_variant(_current_variant)
 	_disable_shadows(self)
 
 

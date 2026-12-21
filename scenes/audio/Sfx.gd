@@ -56,7 +56,7 @@ const FILES := {
 	"lunge_whoosh": ["lunge_whoosh_1.ogg", "lunge_whoosh_2.ogg"],                             # RPG cloth4/cloth2 (gövde savrulması)
 }
 ## Kodla sentezlenen sesler (bip/çan/çınlama — sentezin iyi yaptığı basit sesler)
-const SYNTH: Array[String] = ["tinnitus", "smoke", "unlock_tick", "unlock_tick_enemy", "unlock_reset", "match_win", "match_lose", "xp_tick", "xp_roll", "xp_level_up"]
+const SYNTH: Array[String] = ["tinnitus", "smoke", "unlock_tick", "unlock_tick_enemy", "unlock_reset", "match_win", "match_lose", "xp_tick", "xp_roll", "xp_level_up", "kill_card_pop", "kill_card_write", "kill_card_settle"]
 
 static var _cache: Dictionary = {}   # ad → Array[AudioStream]
 static var _mutex := Mutex.new()
@@ -318,6 +318,28 @@ static func _synth(sound: String) -> PackedFloat32Array:
 			for k in 4:
 				_tone(b, 0.055 * k, 0.5, [587.3, 740.0, 880.0, 1174.7][k], 0.0, 0.0, 0.008, 0.65, 0.25, 0.1)
 			return _finish(b, 0.65, 1.05)
+		"kill_card_pop":
+			# Kill kartı çıkışı: kısa taktik kart kayması + ince cam tınısı
+			var b := _buf(0.16)
+			_noise(b, rng, 0.0, 0.45, 0.012, 0.032, 3400.0, 900.0, 1400.0)
+			_tone(b, 0.015, 0.55, 1180.0, 620.0, 0.045, 0.002, 0.032, 0.18, 0.06)
+			return _finish(b, 0.46, 1.0)
+		"kill_card_write":
+			# Kill kartı el yazısı: cam yüzeyde kalem/uç çizik dokusu
+			var b := _buf(0.38)
+			_noise(b, rng, 0.0, 0.85, 0.025, 0.14, 3200.0, 1450.0)
+			# Harf hareketi gibi kesikli organik kalem baskısı
+			for i in b.size():
+				var t := float(i) / RATE
+				var pulse := 0.52 + 0.48 * sin(t * 48.0)
+				b[i] *= pulse
+			return _finish(b, 0.34, 1.0)
+		"kill_card_settle":
+			# Kill kartı alt ortaya yerleşmesi: yumuşak taktik oturma tıkı
+			var b := _buf(0.12)
+			_tone(b, 0.0, 0.65, 520.0, 240.0, 0.045, 0.002, 0.032, 0.12, 0.0)
+			_noise(b, rng, 0.0, 0.28, 0.002, 0.014, 2400.0, 700.0)
+			return _finish(b, 0.40, 1.0)
 	push_warning("Sfx: bilinmeyen ses '%s'" % sound)
 	return _buf(0.05)
 

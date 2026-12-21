@@ -20,6 +20,7 @@ const MENU_OVERLAY := preload("res://scenes/ui/MenuOverlay.gdshader")
 const MENU_BEAM := preload("res://scenes/ui/canvas_ui_menu_beam.gdshader")
 const BLUR_BACKDROP := preload("res://scenes/ui/BlurBackdrop.gdshader")
 const UPGRADE_PAGE := preload("res://scenes/ui/UpgradePage.gd")
+const PROFILE_STAGE := preload("res://scenes/ui/ProfileStage3D.gd")
 const MENU_MUSIC := preload("res://scenes/audio/MenuMusic.gd")
 const PROFILE := preload("res://scenes/profile/PlayerProfile.gd")
 const SETTINGS_WINDOW := preload("res://scenes/ui/SettingsWindow.gd")
@@ -48,8 +49,9 @@ var _menu_bg_setting := true
 # Ana sekmeler (üst bar: OYNA | PROFİL | AYARLAR — modal değil, ana ekranda animasyonlu geçiş)
 var _profile_level_lbl: Label
 var _profile_xp_lbl: Label
-var _profile_page: Node
-var _profile_wrap: MarginContainer
+var _profile_page: UPGRADE_PAGE
+var _profile_stage: PROFILE_STAGE = null   # PROFİL'in 3D arka planı, ilk açılışta kurulur
+var _stage_tween: Tween
 var _nav_profile_badge: PanelContainer = null
 var _quest_shortcut_wrap: MarginContainer = null
 var _quest_shortcut_btn: Button = null
@@ -317,25 +319,14 @@ func _build_ui() -> void:
 	play_sec.add_child(quit_btn)
 	_sections["play"] = play_sec
 
-	# 2) PROFİL bölümü: modal değil, doğrudan ana ekran üzerinde UpgradePage
+	# 2) PROFİL bölümü: tam ekran (üst çubuk yok; dönüş soldaki ANA MENÜ ya da ESC)
 	var prof_sec := _make_section_root()
+	prof_sec.offset_top = 0.0
 	prof_sec.visible = false
-	var prof_scroll := ScrollContainer.new()
-	prof_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	prof_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	prof_scroll.follow_focus = true
-	prof_sec.add_child(prof_scroll)
-	_profile_wrap = MarginContainer.new()
-	_profile_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_profile_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_profile_wrap.add_theme_constant_override("margin_top", 22)
-	_profile_wrap.add_theme_constant_override("margin_bottom", 26)
-	prof_scroll.add_child(_profile_wrap)
 	_profile_page = UPGRADE_PAGE.new()
-	_profile_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_profile_wrap.add_child(_profile_page)
-	_fit_profile_wrap()
-	get_viewport().size_changed.connect(_fit_profile_wrap)
+	_profile_page.exit_requested.connect(func() -> void: _set_section("play", false, false))
+	prof_sec.add_child(_profile_page)
+	_profile_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sections["profile"] = prof_sec
 
 	# 3) AYARLAR bölümü: modal değil, doğrudan ana ekran üzerinde gömülü SettingsWindow
@@ -419,23 +410,21 @@ func _apply_menu_design() -> void:
 		_design_toggle_btn.text = "ESKİ TASARIM" if _use_card_menu else "YENİ TASARIM"
 		_design_toggle_btn.visible = (_section == "play")
 	var show_cards := _use_card_menu and _section == "play"
-	var show_sub_bar := _use_card_menu and _section != "play"
+	var show_sub_bar := _use_card_menu and _section == "settings"   # PROFİL kendi menüsüyle tam ekran
 	if _cards_3d:
 		_cards_3d.set_cards_active(show_cards)
 	if _brand_header:
 		_brand_header.visible = not _use_card_menu
 	if _floor_logo_3d:
-		_floor_logo_3d.set_logo_active(_use_card_menu)
+		_floor_logo_3d.set_logo_active(_use_card_menu and _section != "profile")
 	if _background and _background.has_method("set_avoid_logo_zone"):
 		_background.set_avoid_logo_zone(_use_card_menu)
 	if _background and _background.has_method("set_labyrinth_floor"):
 		_background.set_labyrinth_floor(_use_card_menu)
 	if _top_bar:
-		_top_bar.visible = not _use_card_menu
+		_top_bar.visible = not _use_card_menu and _section != "profile"
 	if _sub_bar:
 		_sub_bar.visible = show_sub_bar
-		if show_sub_bar and _sub_bar_title:
-			_sub_bar_title.text = "PROFİL" if _section == "profile" else "AYARLAR"
 	if _quit_btn:
 		_quit_btn.visible = not _use_card_menu
 	if show_cards and _play_open:
@@ -590,12 +579,16 @@ func _set_section(sec: String, instant: bool = false, open_play: bool = true) ->
 	# Ayrılırken: PROFİL'den dönüyorsak operatör kartındaki seviye/XP'yi güncelle
 	if prev == "profile" and sec != "profile":
 		_refresh_profile_summary()
+		_profile_page.close()
+		_show_profile_stage(false)
 	if prev == "profile" or sec == "play":
 		_refresh_quest_badges()
 
 	# Girerken: veri tazele
 	if sec == "profile":
-		_profile_page.refresh()
+		_show_profile_stage(true)
+		_profile_page.player_name = _name_input.text.strip_edges()
+		_profile_page.open()
 	elif sec == "settings":
 		_menu_bg_setting = bool(GAME_SETTINGS.get_value("menu_background"))
 		_settings_window.open()
@@ -610,7 +603,7 @@ func _set_section(sec: String, instant: bool = false, open_play: bool = true) ->
 	if _section_tween and _section_tween.is_valid():
 		_section_tween.kill()
 
-	var target_scrim := 0.0 if sec == "play" else 0.66
+	var target_scrim := 0.66 if sec == "settings" else 0.0
 	if instant:
 		for k: String in _sections:
 			var node: Control = _sections[k]
@@ -678,8 +671,7 @@ func _sync_nav_strip(instant: bool = false) -> void:
 
 
 func _on_settings_applied() -> void:
-	# UI ölçeği değişmiş olabilir → profil kenar boşluğu ve açık modal boyutunu yenile
-	_fit_profile_wrap.call_deferred()
+	# UI ölçeği değişmiş olabilir → açık modal boyutunu yenile
 	_fit_play_card.call_deferred()
 	# "Menü 3D arka planı" değiştiyse arka planı hemen yenile (askerler eklensin/kalksın)
 	var cur := bool(GAME_SETTINGS.get_value("menu_background"))
@@ -752,6 +744,27 @@ func _fade_layer(layer: Control, mat: ShaderMaterial, card: Control, show: bool)
 		tw.tween_method(func(v: float) -> void: mat.set_shader_parameter("amount", v), 1.0, 0.0, 0.14)
 		tw.tween_property(card, "modulate:a", 0.0, 0.12)
 		tw.chain().tween_callback(func() -> void: layer.visible = false)
+
+
+## PROFİL sahnesi menü zemininin yerine geçer: belirirken menü arka planının 3D çizimi durur (iki sahne birden çizilmesin)
+func _show_profile_stage(on: bool) -> void:
+	if _profile_stage == null:
+		if not on:
+			return
+		_profile_stage = PROFILE_STAGE.new()
+		_profile_stage.modulate.a = 0.0
+		add_child(_profile_stage)
+		move_child(_profile_stage, _floor_logo_3d.get_index() + 1)   # duman/vinyet katmanının altında
+		_profile_page.stage = _profile_stage
+	_background.process_mode = PROCESS_MODE_DISABLED if on else PROCESS_MODE_INHERIT
+	_background.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED if on else SubViewport.UPDATE_ALWAYS
+	_profile_stage.visible = true
+	if _stage_tween and _stage_tween.is_valid():
+		_stage_tween.kill()
+	_stage_tween = create_tween()
+	_stage_tween.tween_property(_profile_stage, "modulate:a", 1.0 if on else 0.0, 0.30).set_trans(Tween.TRANS_SINE)
+	if not on:
+		_stage_tween.tween_callback(_profile_stage.hide)
 
 
 func _refresh_profile_summary() -> void:
@@ -2077,16 +2090,6 @@ func _fit_play_card() -> void:
 		target_h = minf(page_h + 136.0, max_h)
 	_play_card.custom_minimum_size = Vector2(target_w, target_h)
 	_play_card.reset_size()
-
-
-## PROFİL yan boşluklarını UI ölçeğine (%80–%120) göre ayarlar (%100'de 120 px, %120'de ~60 px)
-func _fit_profile_wrap() -> void:
-	if _profile_wrap == null:
-		return
-	var vp := get_viewport_rect().size
-	var side := clampi(int((vp.x - 1480.0) * 0.5), 32, 120)
-	_profile_wrap.add_theme_constant_override("margin_left", side)
-	_profile_wrap.add_theme_constant_override("margin_right", side)
 
 
 func _play_item_text(key: String) -> String:

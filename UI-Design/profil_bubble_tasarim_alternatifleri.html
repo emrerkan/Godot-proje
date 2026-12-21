@@ -1,0 +1,3270 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Profil Ekranı — Dairesel Düğüm (Bubble) Tasarım Alternatifleri</title>
+<style>
+  :root {
+    --bg: #07090c;
+    --bg-deep: #0b0e13;
+    --surface: rgba(15, 19, 25, 0.82);
+    --surface-2: rgba(24, 29, 37, 0.86);
+    --surface-glass: rgba(18, 22, 29, 0.72);
+    --border: rgba(255, 255, 255, 0.12);
+    --border-mid: rgba(255, 255, 255, 0.24);
+    --border-strong: rgba(255, 255, 255, 0.45);
+    --text: #f3f6fa;
+    --text-mid: #c1cbd6;
+    --text-dim: #7f8d9c;
+    --amber: #ffad40;
+    --amber-soft: rgba(255, 173, 64, 0.16);
+    --amber-glow: rgba(255, 173, 64, 0.42);
+    --emerald: #6ee7a8;
+    --emerald-soft: rgba(110, 231, 168, 0.14);
+    --emerald-glow: rgba(110, 231, 168, 0.36);
+    --ice: #8ec5ff;
+    --danger: #ff5d52;
+    --font-ui: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Code", "Consolas", monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+  }
+
+  /* ── TOP PROTOTYPE SWITCHER BAR ── */
+  .proto-bar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 54px;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 18px;
+    background: rgba(8, 10, 14, 0.94);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(14px);
+  }
+
+  .proto-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .proto-brand .dot {
+    width: 8px; height: 8px;
+    background: var(--amber);
+    box-shadow: 0 0 10px var(--amber);
+    transform: rotate(45deg);
+  }
+  .proto-brand h1 {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .proto-brand span {
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .proto-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .proto-tab {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 7px 13px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  }
+  .proto-tab:hover {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text);
+  }
+  .proto-tab.active {
+    background: var(--amber-soft);
+    border-color: var(--amber);
+    color: var(--amber);
+    box-shadow: inset 0 0 14px rgba(255, 173, 64, 0.18);
+  }
+
+  .proto-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ctrl-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+    color: var(--text-mid);
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.15s ease;
+  }
+  .ctrl-btn:hover {
+    border-color: var(--amber);
+    color: var(--amber);
+    background: rgba(255, 173, 64, 0.1);
+  }
+  .ctrl-btn.active-snd {
+    border-color: var(--emerald);
+    color: var(--emerald);
+  }
+
+  /* ── MAIN STAGE ── */
+  .stage {
+    position: fixed;
+    top: 54px; left: 0; right: 0; bottom: 0;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 75% 55% at 50% 10%, rgba(255, 173, 64, 0.065), transparent 60%),
+      radial-gradient(ellipse 60% 60% at 85% 85%, rgba(110, 231, 168, 0.045), transparent 60%),
+      radial-gradient(ellipse 70% 70% at 15% 80%, rgba(120, 155, 210, 0.05), transparent 60%),
+      linear-gradient(180deg, #090c10 0%, #06080b 100%);
+  }
+
+  /* Subtle tactical grid backdrop */
+  .stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.028) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.028) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 80% 75% at 50% 50%, #000 30%, transparent 100%);
+    pointer-events: none;
+  }
+
+  .concept-view {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    padding: 18px 28px 16px;
+    z-index: 2;
+  }
+  .concept-view.active {
+    display: flex;
+    animation: fadeIn 0.28s ease;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── SHARED PROFILE HEADER ── */
+  .prof-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.09);
+    margin-bottom: 14px;
+    flex-shrink: 0;
+  }
+  .prof-left {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .prof-title-block {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .prof-title {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.22em;
+    color: var(--text);
+  }
+  .prof-sub {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.06em;
+  }
+
+  .mode-switch {
+    display: flex;
+    gap: 4px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    padding: 3px;
+    border-radius: 4px;
+  }
+  .mode-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    padding: 7px 16px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.18s ease;
+  }
+  .mode-btn:hover { color: var(--text); }
+  .mode-btn.active {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text);
+    box-shadow: inset 0 -2px 0 var(--amber);
+  }
+
+  .xp-chip {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 16px;
+    background: linear-gradient(135deg, rgba(255, 173, 64, 0.11), rgba(15, 19, 25, 0.85));
+    border: 1px solid rgba(255, 173, 64, 0.42);
+    border-radius: 4px;
+    transition: box-shadow 0.25s ease, border-color 0.25s ease;
+  }
+  .xp-chip.flash-deny {
+    border-color: var(--danger);
+    box-shadow: 0 0 18px rgba(255, 93, 82, 0.5);
+  }
+  .xp-chip.flash-spend {
+    box-shadow: 0 0 22px rgba(255, 173, 64, 0.55);
+  }
+  .xp-diamond {
+    width: 14px; height: 14px;
+    background: var(--amber);
+    transform: rotate(45deg);
+    box-shadow: 0 0 12px var(--amber-glow);
+  }
+  .xp-vals {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .xp-num {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--amber);
+    line-height: 1.1;
+  }
+  .xp-lvl {
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--text-dim);
+  }
+
+  /* ── BUBBLE / MEDALLION CORE STYLES ── */
+  .bubble-node {
+    position: relative;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+  }
+  .bubble-node:hover {
+    transform: scale(1.09);
+    z-index: 20;
+  }
+  .bubble-node.locked {
+    background: radial-gradient(circle at 35% 30%, rgba(30, 36, 44, 0.7), rgba(10, 13, 18, 0.92));
+    border: 1.5px solid rgba(255, 255, 255, 0.13);
+    color: rgba(255, 255, 255, 0.3);
+    box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.7);
+  }
+  .bubble-node.open {
+    background: radial-gradient(circle at 35% 30%, rgba(45, 52, 62, 0.85), rgba(16, 20, 27, 0.95));
+    border: 2px solid rgba(255, 173, 64, 0.65);
+    color: var(--text);
+    box-shadow: 0 0 16px rgba(255, 173, 64, 0.18), inset 0 0 16px rgba(255, 173, 64, 0.1);
+  }
+  .bubble-node.open::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 1px dashed rgba(255, 173, 64, 0.35);
+    animation: slowSpin 18s linear infinite;
+    pointer-events: none;
+  }
+  .bubble-node.owned {
+    background: radial-gradient(circle at 32% 28%, rgba(255, 198, 108, 0.32), rgba(255, 173, 64, 0.14) 55%, rgba(20, 24, 30, 0.95));
+    border: 2.5px solid var(--amber);
+    color: #fff5e4;
+    box-shadow: 0 0 24px rgba(255, 173, 64, 0.38), inset 0 0 18px rgba(255, 173, 64, 0.28);
+  }
+  .bubble-node.owned.emerald-tone {
+    background: radial-gradient(circle at 32% 28%, rgba(110, 231, 168, 0.28), rgba(110, 231, 168, 0.1) 55%, rgba(16, 24, 22, 0.95));
+    border-color: var(--emerald);
+    color: #eafff4;
+    box-shadow: 0 0 22px rgba(110, 231, 168, 0.32), inset 0 0 16px rgba(110, 231, 168, 0.22);
+  }
+  .bubble-node.selected {
+    transform: scale(1.11);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 0 28px rgba(255, 173, 64, 0.55) !important;
+    z-index: 25;
+  }
+  .bubble-node.just-unlocked {
+    animation: unlockBurst 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes slowSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes unlockBurst {
+    0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(255, 173, 64, 0.9); }
+    50% { transform: scale(1.22); box-shadow: 0 0 0 20px rgba(255, 173, 64, 0); }
+    100% { transform: scale(1.08); box-shadow: 0 0 26px rgba(255, 173, 64, 0.45); }
+  }
+
+  .node-badge {
+    position: absolute;
+    bottom: -7px;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 22px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 9px;
+    background: #0d1117;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-mid);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .bubble-node.owned .node-badge {
+    background: var(--amber);
+    border-color: #ffe2b3;
+    color: #111;
+  }
+  .bubble-node.owned.emerald-tone .node-badge {
+    background: var(--emerald);
+    border-color: #d0ffea;
+    color: #09140e;
+  }
+  .bubble-node.open .node-badge {
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+
+  .node-label {
+    position: absolute;
+    top: calc(100% + 12px);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text-mid);
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+    pointer-events: none;
+  }
+  .bubble-node.locked .node-label { color: var(--text-dim); opacity: 0.72; }
+  .bubble-node.owned .node-label { color: var(--text); }
+
+  /* ── ACTION BUTTONS ── */
+  .btn-upgrade {
+    width: 100%;
+    padding: 12px 16px;
+    border-radius: 3px;
+    border: 1px solid var(--amber);
+    background: linear-gradient(180deg, rgba(255, 173, 64, 0.24), rgba(255, 173, 64, 0.1));
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-upgrade:hover:not(:disabled) {
+    background: linear-gradient(180deg, rgba(255, 173, 64, 0.38), rgba(255, 173, 64, 0.18));
+    box-shadow: 0 0 20px rgba(255, 173, 64, 0.3);
+  }
+  .btn-upgrade:active:not(:disabled) { transform: scale(0.985); }
+  .btn-upgrade.owned-btn {
+    border-color: rgba(110, 231, 168, 0.45);
+    background: rgba(110, 231, 168, 0.1);
+    color: var(--emerald);
+    cursor: default;
+  }
+  .btn-upgrade.locked-btn {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-dim);
+    cursor: not-allowed;
+  }
+  .btn-upgrade.poor-btn {
+    border-color: rgba(255, 93, 82, 0.45);
+    background: rgba(255, 93, 82, 0.08);
+    color: #ff9c94;
+  }
+
+  /* ── TACTICAL MINI PREVIEW BOX ── */
+  .preview-box {
+    width: 100%;
+    height: 112px;
+    border-radius: 4px;
+    background: radial-gradient(circle at 50% 50%, rgba(30, 38, 48, 0.9), rgba(9, 12, 16, 0.98));
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .preview-box::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  .preview-tag {
+    position: absolute;
+    top: 7px; left: 9px;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  /* ── CONCEPT 1: ODYSSEY MEDALLION COLUMNS ── */
+  .c1-body {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 330px;
+    gap: 20px;
+    min-height: 0;
+  }
+  .c1-canvas {
+    position: relative;
+    background: var(--surface-glass);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    backdrop-filter: blur(10px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .c1-subtabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: rgba(0,0,0,0.25);
+  }
+  .c1-subtab {
+    flex: 1;
+    padding: 11px 8px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-dim);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all 0.16s ease;
+  }
+  .c1-subtab:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+  .c1-subtab.active {
+    color: var(--text);
+    border-bottom-color: var(--amber);
+    background: rgba(255, 173, 64, 0.06);
+  }
+  .c1-subtab .pill-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+  }
+  .c1-subtab.has-owned .pill-dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  .c1-tree-stage {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .c1-tree-stage svg.links-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .c1-char-medallions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 42px;
+    flex-wrap: wrap;
+    padding: 20px;
+  }
+  .stat-ring-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    transition: transform 0.2s ease;
+  }
+  .stat-ring-wrap:hover { transform: translateY(-4px); }
+  .stat-ring-wrap .ring-name {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--text);
+  }
+  .stat-ring-wrap .ring-pct {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--amber);
+  }
+  .stat-ring-wrap .ring-pct.zero { color: var(--text-dim); }
+
+  .c1-inspector {
+    background: linear-gradient(180deg, rgba(18, 23, 30, 0.94), rgba(11, 14, 19, 0.96));
+    border: 1px solid var(--border-mid);
+    border-radius: 6px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    position: relative;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  }
+  .c1-inspector::before, .c1-inspector::after {
+    content: "";
+    position: absolute;
+    width: 12px; height: 12px;
+    border-color: rgba(255, 255, 255, 0.6);
+    border-style: solid;
+    pointer-events: none;
+  }
+  .c1-inspector::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .c1-inspector::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+
+  .insp-cat {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: var(--amber);
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .insp-name {
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: var(--text);
+    line-height: 1.15;
+  }
+  .insp-desc {
+    font-size: 13px;
+    color: var(--text-mid);
+    line-height: 1.48;
+  }
+  .insp-effects {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 11px 12px;
+    background: rgba(255, 255, 255, 0.035);
+    border-left: 2px solid var(--amber);
+    border-radius: 0 4px 4px 0;
+  }
+  .insp-eff-row {
+    font-size: 12.5px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .insp-eff-row .sq {
+    width: 5px; height: 5px;
+    background: var(--emerald);
+    flex-shrink: 0;
+  }
+  .insp-next {
+    font-size: 11.5px;
+    color: var(--emerald);
+    letter-spacing: 0.04em;
+  }
+  .insp-footer {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .insp-req {
+    font-size: 11.5px;
+    color: var(--text-dim);
+  }
+
+  /* ── CONCEPT 2: RADIAL ORBITAL WHEEL ── */
+  .c2-body {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 220px 1fr 310px;
+    gap: 18px;
+    min-height: 0;
+  }
+  .c2-roster {
+    background: var(--surface-glass);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    overflow-y: auto;
+  }
+  .c2-roster-title {
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    padding: 4px 6px 6px;
+  }
+  .roster-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    background: rgba(255,255,255,0.025);
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .roster-item:hover { background: rgba(255,255,255,0.06); }
+  .roster-item.active {
+    background: var(--amber-soft);
+    border-color: rgba(255, 173, 64, 0.55);
+  }
+  .roster-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--text);
+  }
+  .roster-role {
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+  .roster-mini-ring {
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .c2-wheel-stage {
+    position: relative;
+    background: radial-gradient(circle at 50% 50%, rgba(255, 173, 64, 0.055), rgba(10, 13, 18, 0.85) 68%);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .c2-core {
+    position: absolute;
+    width: 112px; height: 112px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(40, 48, 58, 0.95), rgba(10, 13, 18, 0.98));
+    border: 2px solid rgba(255, 173, 64, 0.6);
+    box-shadow: 0 0 36px rgba(255, 173, 64, 0.2), inset 0 0 22px rgba(255, 173, 64, 0.15);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 5;
+    pointer-events: none;
+  }
+  .c2-core-name {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: var(--text);
+  }
+  .c2-core-sub {
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    color: var(--amber);
+    margin-top: 3px;
+  }
+
+  /* ── CONCEPT 3: SPLIT-SCREEN MODULAR + HOLD BUTTON ── */
+  .c3-body {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    gap: 18px;
+    min-height: 0;
+  }
+  .c3-left {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+  }
+  .c3-char-strip {
+    background: var(--surface-glass);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .c3-char-pills {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .c3-char-tabs {
+    display: flex;
+    gap: 5px;
+  }
+  .mini-pill {
+    padding: 5px 10px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mini-pill:hover { color: var(--text); }
+  .mini-pill.active {
+    background: var(--amber-soft);
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+  .c3-stat-bubbles {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .c3-power-panel {
+    flex: 1;
+    background: var(--surface-glass);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .hold-btn {
+    width: 100%;
+    height: 52px;
+    border-radius: 4px;
+    border: 1px solid var(--amber);
+    background: rgba(255, 173, 64, 0.1);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  .hold-fill {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 0%;
+    background: linear-gradient(90deg, rgba(255, 173, 64, 0.42), rgba(255, 173, 64, 0.72));
+    pointer-events: none;
+    transition: width 0.05s linear;
+  }
+  .hold-btn span { position: relative; z-index: 2; }
+  .hold-btn.disabled {
+    border-color: rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.03);
+    color: var(--text-dim);
+    cursor: not-allowed;
+  }
+  .hold-btn.owned-done {
+    border-color: rgba(110, 231, 168, 0.45);
+    background: rgba(110, 231, 168, 0.1);
+    color: var(--emerald);
+    cursor: default;
+  }
+
+  /* ── CONCEPT 4: FULL-CANVAS CONSTELLATION (ALL 6 POWERS AT ONCE!) ── */
+  .c4-stage {
+    flex: 1;
+    position: relative;
+    background: radial-gradient(ellipse 80% 70% at 50% 45%, rgba(255, 173, 64, 0.04), rgba(7, 9, 12, 0.92));
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .c4-columns {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    position: relative;
+    padding: 18px 16px 12px;
+    gap: 8px;
+  }
+  .c4-col {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    border-right: 1px solid rgba(255, 255, 255, 0.045);
+    padding: 4px 6px;
+    transition: opacity 0.22s ease, background 0.22s ease;
+  }
+  .c4-col:last-child { border-right: none; }
+  .c4-col.dimmed { opacity: 0.38; }
+  .c4-col.focused { background: radial-gradient(ellipse 90% 80% at 50% 50%, rgba(255, 173, 64, 0.055), transparent 72%); }
+
+  .c4-col-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  .c4-col-title {
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    color: var(--text);
+  }
+  .c4-col-cost {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--amber);
+    opacity: 0.85;
+  }
+  .c4-tree-box {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    min-height: 310px;
+  }
+
+  /* Odyssey-style floating tooltip card for Concept 4 */
+  .c4-float-card {
+    position: absolute;
+    width: 310px;
+    background: linear-gradient(180deg, rgba(16, 21, 28, 0.96), rgba(10, 13, 18, 0.98));
+    border: 1px solid rgba(255, 173, 64, 0.45);
+    border-radius: 5px;
+    padding: 15px;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.78), 0 0 24px rgba(255, 173, 64, 0.12);
+    backdrop-filter: blur(14px);
+    z-index: 60;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    transition: left 0.16s ease, top 0.16s ease;
+  }
+  .c4-float-card.visible { display: flex; }
+
+  .c4-bottom-bar {
+    height: 68px;
+    border-top: 1px solid var(--border);
+    background: rgba(8, 11, 15, 0.9);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 22px;
+    gap: 18px;
+  }
+  .c4-ops-strip {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .c4-op-chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px 6px 8px;
+    border-radius: 26px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .c4-op-chip:hover {
+    border-color: var(--amber);
+    background: var(--amber-soft);
+  }
+  .c4-op-chip-name {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+  }
+  .c4-op-chip-sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--amber);
+  }
+
+  /* Operator Drawer in Concept 4 */
+  .c4-drawer {
+    position: absolute;
+    left: 22px; right: 22px; bottom: 76px;
+    background: rgba(13, 17, 23, 0.96);
+    border: 1px solid var(--amber);
+    border-radius: 6px;
+    padding: 16px 22px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    z-index: 70;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(14px);
+  }
+  .c4-drawer.open { display: flex; animation: fadeIn 0.2s ease; }
+
+  /* ── CONCEPT 5: UNIFIED 4-TAB PROFILE (STATS + QUESTS + ORBITAL + CONSTELLATION) ── */
+  .c5-subview {
+    flex: 1;
+    display: none;
+    min-height: 0;
+  }
+  .c5-subview.active {
+    display: flex;
+    flex-direction: column;
+    animation: fadeIn 0.22s ease;
+  }
+
+  /* C5 Stats Layout */
+  .c5-stats-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 330px;
+    gap: 18px;
+    min-height: 0;
+  }
+  .c5-stats-left {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+  }
+  .c5-hero-rings {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  .c5-gauge-card {
+    background: var(--surface-glass);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    backdrop-filter: blur(10px);
+  }
+  .c5-gauge-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .c5-gauge-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: var(--text-dim);
+  }
+  .c5-gauge-big {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--text);
+    line-height: 1.1;
+  }
+  .c5-gauge-sub {
+    font-size: 11px;
+    color: var(--text-mid);
+  }
+
+  .c5-op-stats-panel {
+    flex: 1;
+    background: var(--surface-glass);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+  }
+  .c5-op-bubbles-row {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    align-items: center;
+  }
+  .c5-op-stat-card {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .c5-op-stat-card:hover {
+    background: rgba(255, 255, 255, 0.055);
+    border-color: rgba(255, 173, 64, 0.4);
+    transform: translateY(-3px);
+  }
+  .c5-op-stat-card.active {
+    background: rgba(255, 173, 64, 0.09);
+    border-color: var(--amber);
+    box-shadow: 0 0 20px rgba(255, 173, 64, 0.14);
+  }
+  .c5-op-kd-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--amber);
+    font-weight: 700;
+  }
+  .c5-analysis-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .c5-analysis-item {
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.03);
+    border-left: 2px solid var(--amber);
+    border-radius: 0 4px 4px 0;
+  }
+  .c5-analysis-item.emerald { border-left-color: var(--emerald); }
+  .c5-analysis-k {
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .c5-analysis-v {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    margin-top: 2px;
+  }
+
+  /* C5 Quests Layout */
+  .c5-quests-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 350px;
+    gap: 18px;
+    min-height: 0;
+  }
+  .c5-qtree-panel {
+    background: var(--surface-glass);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+  .c5-qtree-stage {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+  .c5-qnode-detail {
+    border-top: 1px solid var(--border);
+    background: rgba(10, 13, 18, 0.9);
+    padding: 13px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .c5-contracts-panel {
+    background: linear-gradient(180deg, rgba(18, 23, 30, 0.92), rgba(11, 14, 19, 0.96));
+    border: 1px solid var(--border-mid);
+    border-radius: 6px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+  }
+  .c5-contract-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 5px;
+    padding: 11px 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: all 0.18s ease;
+  }
+  .c5-contract-card.claimable {
+    border-color: var(--amber);
+    background: linear-gradient(135deg, rgba(255, 173, 64, 0.14), rgba(15, 19, 25, 0.85));
+    box-shadow: 0 0 18px rgba(255, 173, 64, 0.15);
+  }
+  .c5-contract-card.claimed {
+    border-color: rgba(110, 231, 168, 0.3);
+    opacity: 0.65;
+  }
+  .c5-claim-btn {
+    padding: 7px 11px;
+    border-radius: 3px;
+    border: 1px solid var(--amber);
+    background: rgba(255, 173, 64, 0.22);
+    color: var(--text);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .c5-claim-btn:hover {
+    background: var(--amber);
+    color: #111;
+    box-shadow: 0 0 14px rgba(255, 173, 64, 0.5);
+  }
+  .c5-claim-btn.done {
+    border-color: rgba(110, 231, 168, 0.4);
+    background: rgba(110, 231, 168, 0.1);
+    color: var(--emerald);
+    cursor: default;
+  }
+
+  /* ── FOOTER NOTE ── */
+  .stage-note {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+  .stage-note b { color: var(--text-mid); font-weight: 600; }
+
+  /* ── SVG PREVIEW ANIMATIONS ── */
+  @keyframes pulseRing {
+    0% { r: 8; opacity: 0.9; stroke-width: 2.5; }
+    100% { r: 38; opacity: 0; stroke-width: 0.5; }
+  }
+  @keyframes sweepSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .anim-ring { animation: pulseRing 1.8s ease-out infinite; }
+  .anim-ring-2 { animation: pulseRing 1.8s ease-out 0.6s infinite; }
+  .anim-sweep { transform-origin: 120px 56px; animation: sweepSpin 3s linear infinite; }
+</style>
+</head>
+<body>
+
+<!-- TOP SWITCHER BAR -->
+<div class="proto-bar">
+  <div class="proto-brand">
+    <div class="dot"></div>
+    <h1>PROFİL · BUBBLE TASARIMLARI</h1>
+    <span>Sis &amp; Cam · 4 İnteraktif Konsept</span>
+  </div>
+  <div class="proto-tabs">
+    <button class="proto-tab" data-view="c1">1 · Madalyon</button>
+    <button class="proto-tab" data-view="c2">2 · Radar Çarkı</button>
+    <button class="proto-tab" data-view="c3">3 · Basılı Tut</button>
+    <button class="proto-tab" data-view="c4">4 · Takımyıldızı</button>
+    <button class="proto-tab active" data-view="c5">5 ★ Bütünleşik Profil</button>
+  </div>
+  <div class="proto-controls">
+    <button class="ctrl-btn" id="btnAddXp">+2500 XP</button>
+    <button class="ctrl-btn" id="btnReset">Sıfırla</button>
+    <button class="ctrl-btn active-snd" id="btnSound">Ses: AÇIK</button>
+  </div>
+</div>
+
+<!-- MAIN STAGE -->
+<div class="stage">
+
+  <!-- ═══════════════════════════════════════════════════════
+       CONCEPT 1: TAKTİK MADALYON (AC ODYSSEY → SİS & CAM)
+       ═══════════════════════════════════════════════════════ -->
+  <section class="concept-view" id="view-c1">
+    <div class="prof-header">
+      <div class="prof-left">
+        <div class="prof-title-block">
+          <div class="prof-title">PROFİL</div>
+          <div class="prof-sub">Konsept 1 · Dairesel madalyon düğümler + canlı taktik önizleme kartı</div>
+        </div>
+        <div class="mode-switch">
+          <button class="mode-btn active" data-c1mode="powers">GÜÇ GELİŞİMİ</button>
+          <button class="mode-btn" data-c1mode="chars">KARAKTER GELİŞİMİ</button>
+        </div>
+      </div>
+      <div class="xp-chip" id="xp-c1">
+        <div class="xp-diamond"></div>
+        <div class="xp-vals">
+          <div class="xp-num"><span class="xp-val">2450</span> XP</div>
+          <div class="xp-lvl">PROFİL SEVİYESİ 8</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="c1-body">
+      <div class="c1-canvas">
+        <div class="c1-subtabs" id="c1-subtabs"></div>
+        <div class="c1-tree-stage" id="c1-tree-stage"></div>
+      </div>
+      <div class="c1-inspector" id="c1-inspector"></div>
+    </div>
+
+    <div class="stage-note">
+      <span><b>Etkileşim:</b> Dairelere gelerek önizle, tıklayarak seç ve sağ karttan yükselt.</span>
+      <span id="c1-cost-note">Güç gelişimi tüm karakterlerde geçerli</span>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════
+       CONCEPT 2: YÖRÜNGE RADAR ÇARKI
+       ═══════════════════════════════════════════════════════ -->
+  <section class="concept-view" id="view-c2">
+    <div class="prof-header">
+      <div class="prof-left">
+        <div class="prof-title-block">
+          <div class="prof-title">PROFİL</div>
+          <div class="prof-sub">Konsept 2 · Merkez çekirdek etrafında yörünge küreleri &amp; canlı radar ağı</div>
+        </div>
+        <div class="mode-switch">
+          <button class="mode-btn active" data-c2mode="chars">KARAKTER ÇEKİRDEĞİ</button>
+          <button class="mode-btn" data-c2mode="powers">GÜÇ YÖRÜNGESİ</button>
+        </div>
+      </div>
+      <div class="xp-chip" id="xp-c2">
+        <div class="xp-diamond"></div>
+        <div class="xp-vals">
+          <div class="xp-num"><span class="xp-val">2450</span> XP</div>
+          <div class="xp-lvl">PROFİL SEVİYESİ 8</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="c2-body">
+      <div class="c2-roster" id="c2-roster"></div>
+      <div class="c2-wheel-stage" id="c2-wheel-stage"></div>
+      <div class="c1-inspector" id="c2-inspector"></div>
+    </div>
+
+    <div class="stage-note">
+      <span><b>Etkileşim:</b> Sol listeden karakter/güç seç; yörüngedeki kürelere tıkla — radar grafiği anında büyür.</span>
+      <span id="c2-cost-note">Yükseltmeler anında uygulanır</span>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════
+       CONCEPT 3: ÇEKİRDEK ŞERİDİ + BASILI TUTARAK YÜKSELT
+       ═══════════════════════════════════════════════════════ -->
+  <section class="concept-view" id="view-c3">
+    <div class="prof-header">
+      <div class="prof-left">
+        <div class="prof-title-block">
+          <div class="prof-title">PROFİL</div>
+          <div class="prof-sub">Konsept 3 · Tek ekranda hem karakter stat halkaları hem güç madalyonları · Basılı tutarak aç</div>
+        </div>
+      </div>
+      <div class="xp-chip" id="xp-c3">
+        <div class="xp-diamond"></div>
+        <div class="xp-vals">
+          <div class="xp-num"><span class="xp-val">2450</span> XP</div>
+          <div class="xp-lvl">PROFİL SEVİYESİ 8</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="c3-body">
+      <div class="c3-left">
+        <div class="c3-char-strip">
+          <div class="c3-char-pills">
+            <div style="font-size:10px;letter-spacing:0.16em;color:var(--text-dim);">OPERATÖR STAT HALKALARI</div>
+            <div class="c3-char-tabs" id="c3-char-tabs"></div>
+          </div>
+          <div class="c3-stat-bubbles" id="c3-stat-bubbles"></div>
+        </div>
+
+        <div class="c3-power-panel">
+          <div class="c1-subtabs" id="c3-power-tabs"></div>
+          <div class="c1-tree-stage" id="c3-tree-stage"></div>
+        </div>
+      </div>
+
+      <div class="c1-inspector" id="c3-inspector"></div>
+    </div>
+
+    <div class="stage-note">
+      <span><b>Etkileşim:</b> Üstte karakter stat halkasına, altta güç madalyonuna tıkla; sağda <b>BASILI TUT</b> (veya tıkla) ile yükselt.</span>
+      <span>Sekme değiştirmeden hem karakter hem güç tek bakışta</span>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════
+       CONCEPT 4: TEK BAKIŞTA TAKIMYILDIZI (6 GÜÇ AYNI ANDA)
+       ═══════════════════════════════════════════════════════ -->
+  <section class="concept-view" id="view-c4">
+    <div class="prof-header">
+      <div class="prof-left">
+        <div class="prof-title-block">
+          <div class="prof-title">PROFİL</div>
+          <div class="prof-sub">Konsept 4 · Alt sekmesiz tam tuval — 6 güç takımyıldızı tek bakışta + Odyssey yüzen kart</div>
+        </div>
+      </div>
+      <div class="xp-chip" id="xp-c4">
+        <div class="xp-diamond"></div>
+        <div class="xp-vals">
+          <div class="xp-num"><span class="xp-val">2450</span> XP</div>
+          <div class="xp-lvl">PROFİL SEVİYESİ 8</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="c4-stage" id="c4-stage">
+      <div class="c4-columns" id="c4-columns"></div>
+      <div class="c4-float-card" id="c4-float-card"></div>
+      <div class="c4-drawer" id="c4-drawer"></div>
+      <div class="c4-bottom-bar">
+        <div style="font-size:10.5px;letter-spacing:0.15em;color:var(--text-dim);text-transform:uppercase;">
+          OPERATÖR ÇEKİRDEKLERİ <span style="color:var(--amber);margin-left:6px;">(Açmak için tıkla)</span>
+        </div>
+        <div class="c4-ops-strip" id="c4-ops-strip"></div>
+      </div>
+    </div>
+
+    <div class="stage-note">
+      <span><b>Etkileşim:</b> Herhangi bir küreye tıkla → yanında Odyssey tarzı taktik kart açılır. Alt şeritten operatör çekirdeğini aç.</span>
+      <span>6 güç ağacı sıfır sekme kaybıyla aynı tuvalde</span>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════
+       CONCEPT 5: BÜTÜNLEŞİK PROFİL (KARAKTER RADAR + GÜÇ TAKIMYILDIZI + İSTATİSTİK + GÖREVLER)
+       ═══════════════════════════════════════════════════════ -->
+  <section class="concept-view active" id="view-c5">
+    <div class="prof-header">
+      <div class="prof-left">
+        <div class="prof-title-block">
+          <div class="prof-title">PROFİL</div>
+          <div class="prof-sub">Bütünleşik Final Tasarım · Yörünge Radar + Takımyıldızı + İstatistik + Görevler</div>
+        </div>
+        <div class="mode-switch">
+          <button class="mode-btn active" data-c5tab="chars">KARAKTER GELİŞİMİ</button>
+          <button class="mode-btn" data-c5tab="powers">GÜÇ GELİŞİMİ</button>
+          <button class="mode-btn" data-c5tab="stats">İSTATİSTİK</button>
+          <button class="mode-btn" data-c5tab="quests">GÖREVLER <span id="c5-qbadge" style="margin-left:5px;padding:1px 6px;border-radius:8px;background:var(--amber);color:#111;font-size:10px;font-weight:800;">3</span></button>
+        </div>
+      </div>
+      <div class="xp-chip" id="xp-c5">
+        <div class="xp-diamond"></div>
+        <div class="xp-vals">
+          <div class="xp-num"><span class="xp-val">2450</span> XP</div>
+          <div class="xp-lvl">PROFİL SEVİYESİ 8</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 1: KARAKTER GELİŞİMİ (Yörünge Radar Çarkı) -->
+    <div class="c5-subview active" id="c5-tab-chars">
+      <div class="c2-body">
+        <div class="c2-roster" id="c5-char-roster"></div>
+        <div class="c2-wheel-stage" id="c5-char-wheel"></div>
+        <div class="c1-inspector" id="c5-char-inspector"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: GÜÇ GELİŞİMİ (Tek Bakışta Takımyıldızı) -->
+    <div class="c5-subview" id="c5-tab-powers">
+      <div class="c4-stage" id="c5-power-stage">
+        <div class="c4-columns" id="c5-power-columns"></div>
+        <div class="c4-float-card" id="c5-power-float"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: İSTATİSTİK (Dairesel Göstergeler + Operatör Küreleri) -->
+    <div class="c5-subview" id="c5-tab-stats">
+      <div class="c5-stats-grid" id="c5-stats-root"></div>
+    </div>
+
+    <!-- TAB 4: GÖREVLER (Operasyon Takımyıldızı + Günlük/Haftalık Halka Kontratlar) -->
+    <div class="c5-subview" id="c5-tab-quests">
+      <div class="c5-quests-grid" id="c5-quests-root"></div>
+    </div>
+
+    <div class="stage-note">
+      <span id="c5-note-left"><b>Karakter Gelişimi:</b> Sol listeden operatör seç; yörünge kürelerini yükselttikçe radar ağı genişler.</span>
+      <span id="c5-note-right">Tek görsel dil · Dairesel düğüm &amp; Sis &amp; Cam</span>
+    </div>
+  </section>
+
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   AUTHENTIC GAME DATA (from PlayerProfile.gd & PowerTrees.gd)
+   ═══════════════════════════════════════════════════════════════ */
+const CHARACTERS = [
+  { id: "Tank",     role: "ÖN HAT",   desc: "Ağır zırh ve yüksek dayanım." },
+  { id: "Visioner", role: "KEŞİF",    desc: "Harita kontrolü ve bilgi üstünlüğü." },
+  { id: "Runner",   role: "BASKIN",   desc: "Yüksek hareketlilik ve hızlı kanat." },
+  { id: "Sniper",   role: "KESKİN",   desc: "Uzak mesafe kritik hasar." },
+  { id: "Medic",    role: "DESTEK",   desc: "Takım iyileştirme ve ayakta tutma." },
+];
+
+const STATS = [
+  { id: "health",  name: "CAN",          perLevel: 2.5, fmt: p => `Can %${p} artar` },
+  { id: "speed",   name: "HIZ",          perLevel: 1.5, fmt: p => `Hareket hızı %${p} artar` },
+  { id: "damage",  name: "HASAR",        perLevel: 2.0, fmt: p => `Mermi hasarı %${p} artar` },
+  { id: "weapon",  name: "SİLAH",        perLevel: 3.0, fmt: p => `Şarjör süresi %${p} kısalır` },
+  { id: "stamina", name: "DAYANIKLILIK", perLevel: 5.0, fmt: p => `Koşu ve çömelme süresi %${p} uzar` },
+];
+
+const POWER_TREES = {
+  bomb: {
+    name: "BOMBA", short: "BOMBA",
+    nodes: [
+      { id: "root", name: "Kısa Fitil",    desc: "Bomba yere düştükten sonra daha çabuk patlar.", req: "", pos: [0, 1], eff: "Fitil süresi %17 kısalır" },
+      { id: "a1",   name: "Geniş Patlama", desc: "Patlama alanı büyür.",                          req: "root", pos: [1, 0], eff: "Patlama alanı %15 artar" },
+      { id: "a2",   name: "Sert Kenar",    desc: "Patlama alanının kenarındakiler daha çok hasar alır.", req: "a1", pos: [2, 0], eff: "Kenar hasarı %29 artar" },
+      { id: "b1",   name: "Uzun Kol",      desc: "Bombayı daha uzağa atarsın.",                   req: "root", pos: [1, 2], eff: "Atış menzili %21 artar" },
+      { id: "b2",   name: "Sert Atış",     desc: "Bomba havada daha kısa kalır, hedefe çabuk varır.", req: "b1", pos: [2, 2], eff: "Uçuş süresi %18 kısalır" },
+      { id: "b3",   name: "Anlık Fitil",   desc: "Yere düşer düşmez patlar — rakibe kaçacak vakit kalmaz.", req: "b2", pos: [3, 2], eff: "Fitil süresi %30 kısalır" },
+    ]
+  },
+  heal: {
+    name: "SAĞLIK", short: "SAĞLIK",
+    nodes: [
+      { id: "root", name: "Sıkı Sargı",    desc: "Sağlık gücü daha çok iyileştirir.", req: "", pos: [0, 1], eff: "İyileştirme %14 artar" },
+      { id: "a1",   name: "Yenilenme",     desc: "İyileştirmeden sonra bir süre ek can dolar.", req: "root", pos: [1, 0], eff: "İyileştirmeden sonra ek can dolar" },
+      { id: "a2",   name: "Güçlü Sargı",   desc: "Sağlık gücü daha da çok iyileştirir.", req: "a1", pos: [2, 0], eff: "İyileştirme %13 artar" },
+      { id: "b1",   name: "Uzak Tedavi",   desc: "Medic ile takım arkadaşını daha uzaktan iyileştirirsin.", req: "root", pos: [1, 2], eff: "Medic menzili %33 artar" },
+      { id: "b2",   name: "Acil Müdahale", desc: "Canı kritik seviyedeki oyuncuda iyileştirme güçlenir.", req: "b1", pos: [2, 2], eff: "Kritik canda iyileştirme %50 artar" },
+      { id: "b3",   name: "Grup Şifası",   desc: "İyileştirilenin yakınındaki takım arkadaşları da iyileşir.", req: "b2", pos: [3, 2], eff: "Yakındaki takım arkadaşları da iyileşir" },
+    ]
+  },
+  sat: {
+    name: "UYDU", short: "UYDU",
+    nodes: [
+      { id: "root", name: "Kalibrasyon",   desc: "Uydu daha uzun süre açık kalır.", req: "", pos: [0, 1], eff: "Uydu süresi %19 uzar" },
+      { id: "a1",   name: "Uzun Yörünge",  desc: "Uydu daha uzun süre açık kalır.", req: "root", pos: [1, 1], eff: "Uydu süresi %16 uzar" },
+      { id: "a2",   name: "Sabit Yörünge", desc: "Uydu daha uzun süre açık kalır.", req: "a1", pos: [2, 1], eff: "Uydu süresi %14 uzar" },
+    ]
+  },
+  flash: {
+    name: "FLAŞ BOMBASI", short: "FLAŞ",
+    nodes: [
+      { id: "root", name: "Hızlı Pim",     desc: "Flaş yere düştükten sonra daha çabuk patlar.", req: "", pos: [0, 1], eff: "Flaş fitil süresi %19 kısalır" },
+      { id: "a1",   name: "Parlak Flaş",   desc: "Flaş daha uzaktakileri kör eder.", req: "root", pos: [1, 0], eff: "Flaş etki alanı %14 artar" },
+      { id: "a2",   name: "Derin Körlük",  desc: "Körlük daha güçlü ve uzun sürer.", req: "a1", pos: [2, 0], eff: "Körlük şiddeti %15 artar" },
+      { id: "b1",   name: "Göz Kırpma",    desc: "Kendi flaşın seni daha az kör eder.", req: "root", pos: [1, 2], eff: "Sana körlük %40 azalır" },
+      { id: "b2",   name: "Uzun Kol",      desc: "Flaşı daha uzağa atarsın.", req: "b1", pos: [2, 2], eff: "Flaş atış menzili %21 artar" },
+      { id: "b3",   name: "Dost Uyarısı",  desc: "Takım arkadaşların senin flaşından daha az etkilenir.", req: "b2", pos: [3, 2], eff: "Takımına körlük %50 azalır" },
+    ]
+  },
+  smoke: {
+    name: "SİS BOMBASI", short: "SİS",
+    nodes: [
+      { id: "root", name: "Yoğun Sis",     desc: "Sis daha uzun süre kalır.", req: "", pos: [0, 1], eff: "Sis süresi %10 uzar" },
+      { id: "a1",   name: "Geniş Sis",     desc: "Sis bulutu büyür.", req: "root", pos: [1, 0], eff: "Sis alanı %13 artar" },
+      { id: "a2",   name: "Kalıcı Perde",  desc: "Sis daha da uzun süre kalır.", req: "a1", pos: [2, 0], eff: "Sis süresi %18 uzar" },
+      { id: "b1",   name: "Hızlı Duman",   desc: "Duman yere düşer düşmez çıkar.", req: "root", pos: [1, 2], eff: "Duman çıkış süresi %75 kısalır" },
+      { id: "b2",   name: "Uzun Kol",      desc: "Sis bombasını daha uzağa atarsın.", req: "b1", pos: [2, 2], eff: "Sis atış menzili %21 artar" },
+      { id: "b3",   name: "Radar Örtüsü",  desc: "Sisin içindekiler uydu haritasında görünmez.", req: "b2", pos: [3, 2], eff: "Sistekiler uyduda görünmez" },
+    ]
+  },
+  trap: {
+    name: "TUZAK", short: "TUZAK",
+    nodes: [
+      { id: "root", name: "Paslı Diş",     desc: "Yakalanan saniyede daha çok hasar alır.", req: "", pos: [0, 1], eff: "Saniyelik hasar %17 artar" },
+      { id: "a1",   name: "Keskin Diş",    desc: "Yakalanan saniyede daha da çok hasar alır.", req: "root", pos: [1, 0], eff: "Saniyelik hasar %14 artar" },
+      { id: "a2",   name: "Sıkı Kenet",    desc: "Yakalananı kurtarmak daha uzun sürer.", req: "a1", pos: [2, 0], eff: "Kurtarma süresi %25 uzar" },
+      { id: "b1",   name: "Geniş Çene",    desc: "Tuzağın tetik alanı büyür.", req: "root", pos: [1, 2], eff: "Tetik alanı %22 artar" },
+      { id: "b2",   name: "Kamuflaj",      desc: "Tuzak ancak daha yakından fark edilir.", req: "b1", pos: [2, 2], eff: "Fark edilme mesafesi %20 azalır" },
+      { id: "b3",   name: "Dev Çene",      desc: "Tetik alanı daha da büyür.", req: "b2", pos: [3, 2], eff: "Tetik alanı %18 artar" },
+    ]
+  }
+};
+const TREE_ORDER = ["bomb", "heal", "sat", "flash", "smoke", "trap"];
+
+/* ── AUTHENTIC STATS & QUESTS DATA (from 09_Profil_Istatistik.png & data/quests_default.json) ── */
+const OP_STATS = {
+  Tank:     { kills: 52, deaths: 29, matches: 14, wins: 8,  kd: 1.79, winPct: 57, best: "7 öldürme, 2 ölüm" },
+  Visioner: { kills: 68, deaths: 31, matches: 18, wins: 11, kd: 2.19, winPct: 61, best: "9 öldürme, 1 ölüm" },
+  Runner:   { kills: 49, deaths: 34, matches: 12, wins: 6,  kd: 1.44, winPct: 50, best: "8 öldürme, 3 ölüm" },
+  Sniper:   { kills: 41, deaths: 19, matches: 9,  wins: 5,  kd: 2.16, winPct: 56, best: "7 öldürme, 1 ölüm" },
+  Medic:    { kills: 33, deaths: 22, matches: 11, wins: 7,  kd: 1.50, winPct: 64, best: "5 öldürme, 1 ölüm" },
+};
+
+const QUEST_TREES = {
+  combat_ops: {
+    name: "ÇATIŞMA", desc: "PvP çatışma ve yakın dövüş ustalığı operasyon zinciri", icon: "damage",
+    nodes: [
+      { id: "combat_root", title: "İlk Temas",       desc: "PvP maçlarda 25 rakip öldür",           req: "",            pos: [0, 1], cur: 25, target: 25, xp: 800,  status: "claimed" },
+      { id: "combat_a1",   title: "Yakın Temas",     desc: "PvP maçlarda 15 bıçak öldürmesi yap",   req: "combat_root", pos: [1, 0], cur: 15, target: 15, xp: 1000, status: "claimable" },
+      { id: "combat_a2",   title: "Sessiz Bıçak",    desc: "PvP maçlarda 50 bıçak öldürmesi yap",   req: "combat_a1",   pos: [2, 0], cur: 15, target: 50, xp: 2000, status: "locked" },
+      { id: "combat_b1",   title: "Saha Hakimiyeti", desc: "PvP maçlarda 50 rakip öldür",           req: "combat_root", pos: [1, 2], cur: 38, target: 50, xp: 1200, status: "active" },
+      { id: "combat_b2",   title: "Ağır Ateş",       desc: "PvP maçlarda 100 rakip öldür",          req: "combat_b1",   pos: [2, 2], cur: 38, target: 100, xp: 2500, status: "locked" },
+      { id: "combat_mvp",  title: "Saha Lideri",     desc: "20 maçta MVP ol · UNVAN: SAHA LİDERİ",  req: "combat_b2",   pos: [3, 1], cur: 0,  target: 20, xp: 5000, status: "locked", titleReward: "UNVAN: SAHA LİDERİ" },
+    ]
+  },
+  extract_ops: {
+    name: "KART OP.", desc: "Erişim kartı ele geçirme, teslimat ve taşıyıcı avı", icon: "sat",
+    nodes: [
+      { id: "ex_root",  title: "Kart Teması",     desc: "5 erişim kartı topla",                  req: "",        pos: [0, 1], cur: 5, target: 5, xp: 600,  status: "claimed" },
+      { id: "ex_a1",    title: "Kart Taşıyıcısı", desc: "5 kartı başarıyla tahliye et",          req: "ex_root", pos: [1, 0], cur: 3, target: 5, xp: 1500, status: "active" },
+      { id: "ex_b1",    title: "Kurye Avcısı",    desc: "8 kart taşıyıcısı rakibi indir",        req: "ex_root", pos: [1, 2], cur: 8, target: 8, xp: 1500, status: "claimable" },
+      { id: "ex_final", title: "Çoklu Tahliye",   desc: "Tek maçta 3 kez kart tahliyesi yap",    req: "ex_a1",   pos: [2, 1], cur: 0, target: 3, xp: 3000, status: "locked" },
+    ]
+  },
+  bot_bootcamp: {
+    name: "BOT EĞİTİMİ", desc: "Botlu maçlarda saha taktiklerini pekiştiren eğitim zinciri", icon: "speed",
+    nodes: [
+      { id: "bot_easy", title: "Temel Tatbikat",  desc: "Kolay botlara karşı 2 maç kazan",       req: "",         pos: [0, 1], cur: 2, target: 2, xp: 300, status: "claimed" },
+      { id: "bot_med",  title: "Taktik Tatbikat", desc: "Orta botlara karşı 2 maç kazan",        req: "bot_easy", pos: [1, 1], cur: 2, target: 2, xp: 450, status: "claimed" },
+      { id: "bot_hard", title: "Zorlu Tatbikat",  desc: "Zor botlara karşı 3 maç kazan",         req: "bot_med",  pos: [2, 1], cur: 1, target: 3, xp: 750, status: "active" },
+    ]
+  }
+};
+
+function makeInitialContracts() {
+  return [
+    { id: "d1", tag: "GÜNLÜK",   title: "Kart Avcısı",      desc: "2 erişim kartı ele geçir",   cur: 2,  target: 2,  xp: 350,  claimed: false },
+    { id: "d2", tag: "GÜNLÜK",   title: "Keskin Hamle",     desc: "3 bıçak öldürmesi yap",      cur: 2,  target: 3,  xp: 450,  claimed: false },
+    { id: "d3", tag: "GÜNLÜK",   title: "Günün Zaferi",     desc: "1 maç kazan",                cur: 0,  target: 1,  xp: 400,  claimed: false },
+    { id: "w1", tag: "HAFTALIK", title: "Haftalık Tahliye", desc: "3 erişim kartı tahliye et",  cur: 3,  target: 3,  xp: 1400, claimed: false },
+    { id: "w2", tag: "HAFTALIK", title: "Haftalık Av",      desc: "30 rakip öldür",             cur: 19, target: 30, xp: 1200, claimed: false },
+  ];
+}
+
+/* ── SVG VECTOR ICONS (clean Sis & Cam geometric glyphs) ── */
+function iconSvg(id, size = 24) {
+  const s = `width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"`;
+  switch (id) {
+    case "health":  return `<svg ${s}><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/><path d="M9.5 11.5h5M12 9v5"/></svg>`;
+    case "speed":   return `<svg ${s}><path d="M5 17l6-5-6-5M13 17l6-5-6-5"/></svg>`;
+    case "damage":  return `<svg ${s}><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>`;
+    case "weapon":  return `<svg ${s}><path d="M3 10h14l4-2v4l-4 1H9l-2 5H4l1-5H3z"/><path d="M10 13l1 3"/></svg>`;
+    case "stamina": return `<svg ${s}><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>`;
+    case "bomb":    return `<svg ${s}><circle cx="11" cy="14" r="6.5"/><path d="M15 9l2.5-2.5M18 4v2M20 6h-2M11 11v6M8 14h6"/></svg>`;
+    case "heal":    return `<svg ${s}><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>`;
+    case "sat":     return `<svg ${s}><circle cx="12" cy="12" r="2.5"/><path d="M6.5 6.5a8 8 0 0 1 11 0M17.5 17.5a8 8 0 0 1-11 0M3.5 3.5l4 4M16.5 16.5l4 4"/></svg>`;
+    case "flash":   return `<svg ${s}><rect x="8" y="6" width="8" height="13" rx="2"/><path d="M10 6V4h4v2M4 12h2M18 12h2M5.5 7.5l1.5 1.5M18.5 7.5L17 9"/></svg>`;
+    case "smoke":   return `<svg ${s}><path d="M6 17h11a4 4 0 0 0 .5-7.95A5.5 5.5 0 0 0 7 7.5 3.5 3.5 0 0 0 6 17z"/></svg>`;
+    case "trap":    return `<svg ${s}><path d="M3 16l3-6 3 4 3-5 3 5 3-4 3 6"/><path d="M3 18h18"/></svg>`;
+    case "lock":    return `<svg ${s}><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>`;
+    case "check":   return `<svg ${s}><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+    default:        return `<svg ${s}><circle cx="12" cy="12" r="6"/></svg>`;
+  }
+}
+
+/* ── ANIMATED TACTICAL MINI-PREVIEW SVG ── */
+function previewSvg(kind, key) {
+  if (kind === "power") {
+    if (key === "bomb") return `
+      <svg width="240" height="112" viewBox="0 0 240 112">
+        <circle cx="120" cy="56" r="10" fill="rgba(255,173,64,0.2)" stroke="#ffad40" stroke-width="1.5"/>
+        <circle cx="120" cy="56" r="10" fill="none" stroke="#ffad40" class="anim-ring"/>
+        <circle cx="120" cy="56" r="10" fill="none" stroke="#ffad40" class="anim-ring-2"/>
+        <circle cx="120" cy="56" r="4" fill="#ffad40"/>
+        <line x1="60" y1="56" x2="180" y2="56" stroke="rgba(255,255,255,0.12)" stroke-dasharray="3 3"/>
+        <line x1="120" y1="12" x2="120" y2="100" stroke="rgba(255,255,255,0.12)" stroke-dasharray="3 3"/>
+      </svg>`;
+    if (key === "heal") return `
+      <svg width="240" height="112" viewBox="0 0 240 112">
+        <circle cx="120" cy="56" r="12" fill="rgba(110,231,168,0.18)" stroke="#6ee7a8" stroke-width="1.5"/>
+        <circle cx="120" cy="56" r="12" fill="none" stroke="#6ee7a8" class="anim-ring"/>
+        <path d="M120 48v16M112 56h16" stroke="#6ee7a8" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>`;
+    if (key === "sat") return `
+      <svg width="240" height="112" viewBox="0 0 240 112">
+        <circle cx="120" cy="56" r="36" fill="none" stroke="rgba(142,197,255,0.22)" stroke-width="1"/>
+        <circle cx="120" cy="56" r="20" fill="none" stroke="rgba(142,197,255,0.22)" stroke-width="1"/>
+        <g class="anim-sweep">
+          <path d="M120 56 L120 20 A36 36 0 0 1 151 38 Z" fill="rgba(142,197,255,0.24)"/>
+          <line x1="120" y1="56" x2="120" y2="20" stroke="#8ec5ff" stroke-width="1.8"/>
+        </g>
+        <circle cx="136" cy="44" r="3" fill="#ffad40"/>
+        <circle cx="102" cy="68" r="2.5" fill="#ffad40"/>
+      </svg>`;
+    if (key === "flash") return `
+      <svg width="240" height="112" viewBox="0 0 240 112">
+        <circle cx="120" cy="56" r="10" fill="rgba(255,255,255,0.2)" stroke="#ffffff" class="anim-ring"/>
+        <path d="M120 26v14M120 72v14M90 56h14M136 56h14M98 34l10 10M132 68l10 10M142 34l-10 10M108 68l-10 10" stroke="#ffe7b8" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="120" cy="56" r="6" fill="#fff"/>
+      </svg>`;
+    if (key === "smoke") return `
+      <svg width="240" height="112" viewBox="0 0 240 112">
+        <circle cx="104" cy="58" r="22" fill="rgba(193,203,214,0.16)" stroke="rgba(255,255,255,0.22)"/>
+        <circle cx="124" cy="48" r="26" fill="rgba(193,203,214,0.2)" stroke="rgba(255,255,255,0.28)"/>
+        <circle cx="140" cy="62" r="19" fill="rgba(193,203,214,0.14)" stroke="rgba(255,255,255,0.2)"/>
+        <circle cx="120" cy="56" r="10" fill="none" stroke="rgba(255,255,255,0.35)" class="anim-ring"/>
+      </svg>`;
+    return `
+      <svg width="240" height="112" viewBox="0 0 240 112">
+        <circle cx="120" cy="56" r="28" fill="none" stroke="rgba(255,93,82,0.3)" stroke-dasharray="4 4"/>
+        <path d="M96 66 L104 46 L112 60 L120 42 L128 60 L136 46 L144 66" fill="none" stroke="#ffad40" stroke-width="2" stroke-linejoin="round"/>
+        <line x1="92" y1="68" x2="148" y2="68" stroke="rgba(255,255,255,0.4)" stroke-width="2"/>
+      </svg>`;
+  } else {
+    return `
+      <svg width="240" height="112" viewBox="0 0 240 112">
+        <circle cx="120" cy="56" r="32" fill="none" stroke="rgba(255,173,64,0.18)" stroke-width="1.5"/>
+        <circle cx="120" cy="56" r="12" fill="none" stroke="#ffad40" class="anim-ring"/>
+        <g transform="translate(104, 40)" color="#ffad40">${iconSvg(key, 32)}</g>
+      </svg>`;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SHARED LIVE STATE & SOUND SYNTH
+   ═══════════════════════════════════════════════════════════════ */
+let state = {};
+let soundOn = true;
+let audioCtx = null;
+
+function initState() {
+  state = {
+    xp: 2450,
+    upgrades: {
+      Tank:     { health: 4, speed: 2, damage: 3, weapon: 5, stamina: 2 },
+      Visioner: { health: 2, speed: 3, damage: 3, weapon: 2, stamina: 1 },
+      Runner:   { health: 1, speed: 4, damage: 2, weapon: 2, stamina: 4 },
+      Sniper:   { health: 1, speed: 1, damage: 4, weapon: 3, stamina: 1 },
+      Medic:    { health: 3, speed: 2, damage: 1, weapon: 2, stamina: 3 },
+    },
+    powers: {
+      bomb:  ["root", "a1"],
+      heal:  ["root", "b1"],
+      sat:   ["root"],
+      flash: ["root"],
+      smoke: [],
+      trap:  ["root", "a1"],
+    },
+    // View states
+    c1Mode: "powers",
+    c1Tree: "bomb",
+    c1Char: "Tank",
+    c1SelNode: "a2",
+    c1SelStat: "health",
+
+    c2Mode: "chars",
+    c2Char: "Tank",
+    c2Tree: "bomb",
+    c2SelStat: "health",
+    c2SelNode: "a2",
+
+    c3Char: "Tank",
+    c3Tree: "bomb",
+    c3Focus: { kind: "power", tree: "bomb", id: "a2" },
+
+    c4Focus: null, // { tree, id, el }
+    c4DrawerChar: null,
+    lastUnlockedKey: null,
+
+    // C5 Unified Profile state
+    c5Tab: "chars",
+    c5Char: "Tank",
+    c5SelStat: "health",
+    c5PowerFocus: null,
+    c5StatOp: "Visioner",
+    c5QTree: "combat_ops",
+    c5QNode: "combat_a1",
+    qStatus: {
+      combat_root: "claimed", combat_a1: "claimable", combat_a2: "locked",
+      combat_b1: "active", combat_b2: "locked", combat_mvp: "locked",
+      ex_root: "claimed", ex_a1: "active", ex_b1: "claimable", ex_final: "locked",
+      bot_easy: "claimed", bot_med: "claimed", bot_hard: "active",
+    },
+    contracts: makeInitialContracts(),
+  };
+}
+
+function playTone(type) {
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    if (type === "hover") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, now);
+      gain.gain.setValueAtTime(0.025, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+      osc.start(now); osc.stop(now + 0.05);
+    } else if (type === "unlock") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.14);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      osc.start(now); osc.stop(now + 0.25);
+    } else if (type === "deny") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(170, now);
+      osc.frequency.linearRampToValueAtTime(125, now + 0.12);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+      osc.start(now); osc.stop(now + 0.15);
+    }
+  } catch (e) {}
+}
+
+function charUpgradeCount(c) {
+  return Object.values(state.upgrades[c]).reduce((a, b) => a + b, 0);
+}
+function charNextCost(c) {
+  return Math.round(150 * Math.pow(1.18, charUpgradeCount(c)) / 5) * 5;
+}
+function powerNextCost(tree) {
+  return Math.round(300 * Math.pow(1.4, state.powers[tree].length) / 5) * 5;
+}
+function powerNodeStatus(tree, nodeId) {
+  const owned = state.powers[tree];
+  if (owned.includes(nodeId)) return "owned";
+  const def = POWER_TREES[tree].nodes.find(n => n.id === nodeId);
+  if (!def.req || owned.includes(def.req)) return "open";
+  return "locked";
+}
+function statPct(statId, lvl) {
+  const def = STATS.find(s => s.id === statId);
+  return Math.round(lvl * def.perLevel * 100);
+}
+
+function flashXpChips(cls) {
+  document.querySelectorAll(".xp-chip").forEach(el => {
+    el.classList.remove("flash-deny", "flash-spend");
+    void el.offsetWidth;
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove(cls), 380);
+  });
+}
+
+function buyStat(charId, statId) {
+  const lvl = state.upgrades[charId][statId];
+  const cost = charNextCost(charId);
+  if (lvl >= 5) return false;
+  if (state.xp < cost) {
+    playTone("deny");
+    flashXpChips("flash-deny");
+    return false;
+  }
+  state.xp -= cost;
+  state.upgrades[charId][statId] = lvl + 1;
+  state.lastUnlockedKey = `stat:${charId}:${statId}`;
+  playTone("unlock");
+  flashXpChips("flash-spend");
+  renderAll();
+  return true;
+}
+
+function buyPower(tree, nodeId) {
+  if (powerNodeStatus(tree, nodeId) !== "open") return false;
+  const cost = powerNextCost(tree);
+  if (state.xp < cost) {
+    playTone("deny");
+    flashXpChips("flash-deny");
+    return false;
+  }
+  state.xp -= cost;
+  state.powers[tree].push(nodeId);
+  state.lastUnlockedKey = `power:${tree}:${nodeId}`;
+  playTone("unlock");
+  flashXpChips("flash-spend");
+  renderAll();
+  return true;
+}
+
+/* ── SEGMENTED CIRCULAR RING SVG (for 5-level character stats) ── */
+function statRingSvg(statId, lvl, size = 86, selected = false) {
+  const r = size / 2 - 7;
+  const cx = size / 2, cy = size / 2;
+  const segs = 5;
+  const gap = 8; // degrees
+  const segSpan = (360 - segs * gap) / segs;
+  let paths = "";
+  for (let i = 0; i < segs; i++) {
+    const startDeg = -90 + i * (segSpan + gap) + gap / 2;
+    const endDeg = startDeg + segSpan;
+    const a1 = (startDeg * Math.PI) / 180;
+    const a2 = (endDeg * Math.PI) / 180;
+    const x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
+    const x2 = cx + r * Math.cos(a2), y2 = cy + r * Math.sin(a2);
+    const filled = i < lvl;
+    const stroke = filled ? (lvl === 5 ? "#6ee7a8" : "#ffad40") : "rgba(255,255,255,0.14)";
+    paths += `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="${filled ? 4.5 : 3}" stroke-linecap="round"/>`;
+  }
+  const innerFill = lvl === 5
+    ? "rgba(110,231,168,0.13)"
+    : lvl > 0 ? "rgba(255,173,64,0.10)" : "rgba(18,22,28,0.9)";
+  const ringGlow = selected ? `filter="drop-shadow(0 0 10px rgba(255,173,64,0.65))"` : "";
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" ${ringGlow}>
+      <circle cx="${cx}" cy="${cy}" r="${r - 6}" fill="${innerFill}" stroke="${selected ? '#ffffff' : 'rgba(255,255,255,0.12)'}" stroke-width="${selected ? 2 : 1}"/>
+      ${paths}
+      <g transform="translate(${cx - 12}, ${cy - 12})" color="${lvl === 5 ? '#6ee7a8' : lvl > 0 ? '#ffad40' : '#7f8d9c'}">${iconSvg(statId, 24)}</g>
+    </svg>`;
+}
+
+function miniProgressRing(done, total, size = 30) {
+  const r = size / 2 - 3;
+  const c = 2 * Math.PI * r;
+  const pct = total > 0 ? done / total : 0;
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2.5"/>
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${pct >= 1 ? '#6ee7a8' : '#ffad40'}" stroke-width="2.5"
+        stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - pct)).toFixed(1)}"
+        transform="rotate(-90 ${size/2} ${size/2})" stroke-linecap="round"/>
+      <text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" fill="#c1cbd6" font-size="9" font-family="Consolas, monospace" font-weight="700">${done}</text>
+    </svg>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RENDER CONCEPT 1: ODYSSEY MEDALLION TREE + INSPECTOR
+   ═══════════════════════════════════════════════════════════════ */
+function renderC1() {
+  const subtabs = document.getElementById("c1-subtabs");
+  const stage = document.getElementById("c1-tree-stage");
+  const insp = document.getElementById("c1-inspector");
+  const note = document.getElementById("c1-cost-note");
+
+  if (state.c1Mode === "powers") {
+    subtabs.innerHTML = TREE_ORDER.map(t => {
+      const owned = state.powers[t].length;
+      return `<button class="c1-subtab ${state.c1Tree === t ? 'active' : ''} ${owned > 0 ? 'has-owned' : ''}" data-c1tree="${t}">
+        ${iconSvg(t, 15)} <span>${POWER_TREES[t].short}</span> <span class="pill-dot"></span>
+      </button>`;
+    }).join("");
+
+    subtabs.querySelectorAll("[data-c1tree]").forEach(b => {
+      b.onclick = () => {
+        state.c1Tree = b.dataset.c1tree;
+        state.c1SelNode = POWER_TREES[state.c1Tree].nodes[0].id;
+        playTone("hover");
+        renderC1();
+      };
+    });
+
+    const tree = POWER_TREES[state.c1Tree];
+    const cost = powerNextCost(state.c1Tree);
+    const cols = Math.max(...tree.nodes.map(n => n.pos[0])) + 1;
+    // Compute percentage coordinates for clean responsive layout
+    const coords = {};
+    tree.nodes.forEach(n => {
+      const xPct = cols === 3 ? (20 + n.pos[0] * 30) : (14 + n.pos[0] * 24);
+      const yPct = n.pos[1] === 0 ? 28 : n.pos[1] === 1 ? 50 : 72;
+      coords[n.id] = { x: xPct, y: yPct };
+    });
+
+    let svgLines = `<svg class="links-svg" viewBox="0 0 100 100" preserveAspectRatio="none">`;
+    tree.nodes.forEach(n => {
+      if (!n.req) return;
+      const p1 = coords[n.req], p2 = coords[n.id];
+      const st = powerNodeStatus(state.c1Tree, n.id);
+      const mx = (p1.x + p2.x) / 2;
+      const d = `M ${p1.x} ${p1.y} C ${mx} ${p1.y}, ${mx} ${p2.y}, ${p2.x} ${p2.y}`;
+      const stroke = st === "owned" ? "#ffad40" : st === "open" ? "rgba(255,173,64,0.45)" : "rgba(255,255,255,0.14)";
+      const sw = st === "owned" ? 0.65 : 0.42;
+      const dash = st === "locked" ? `stroke-dasharray="1.4 1.2"` : "";
+      svgLines += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" ${dash}/>`;
+    });
+    svgLines += `</svg>`;
+
+    const bubbles = tree.nodes.map(n => {
+      const st = powerNodeStatus(state.c1Tree, n.id);
+      const sel = state.c1SelNode === n.id;
+      const burst = state.lastUnlockedKey === `power:${state.c1Tree}:${n.id}` ? "just-unlocked" : "";
+      const c = coords[n.id];
+      const badge = st === "owned" ? "✓" : st === "open" ? `${cost}` : "🔒";
+      return `
+        <div class="bubble-node ${st} ${sel ? 'selected' : ''} ${burst}"
+             data-c1node="${n.id}"
+             style="position:absolute; left:${c.x}%; top:${c.y}%; width:76px; height:76px; margin:-38px 0 0 -38px;">
+          ${st === "locked" ? iconSvg("lock", 24) : iconSvg(state.c1Tree, 28)}
+          <div class="node-badge">${badge}</div>
+          <div class="node-label">${n.name}</div>
+        </div>`;
+    }).join("");
+
+    stage.innerHTML = svgLines + bubbles;
+    stage.querySelectorAll("[data-c1node]").forEach(el => {
+      el.onmouseenter = () => {
+        if (state.c1SelNode !== el.dataset.c1node) {
+          state.c1SelNode = el.dataset.c1node;
+          playTone("hover");
+          renderC1Inspector();
+          stage.querySelectorAll(".bubble-node").forEach(b => b.classList.toggle("selected", b.dataset.c1node === state.c1SelNode));
+        }
+      };
+      el.onclick = () => {
+        state.c1SelNode = el.dataset.c1node;
+        if (powerNodeStatus(state.c1Tree, state.c1SelNode) === "open") {
+          buyPower(state.c1Tree, state.c1SelNode);
+        } else {
+          renderC1Inspector();
+        }
+      };
+    });
+
+    note.textContent = `Güç gelişimi tüm karakterlerde geçerli · bu ağaçta sonraki düğüm: ${cost} XP`;
+    renderC1Inspector();
+  } else {
+    // Character Mode
+    subtabs.innerHTML = CHARACTERS.map(c => `
+      <button class="c1-subtab ${state.c1Char === c.id ? 'active' : ''}" data-c1char="${c.id}">
+        <span>${c.id.toUpperCase()}</span>
+      </button>`).join("");
+
+    subtabs.querySelectorAll("[data-c1char]").forEach(b => {
+      b.onclick = () => { state.c1Char = b.dataset.c1char; playTone("hover"); renderC1(); };
+    });
+
+    const lvls = state.upgrades[state.c1Char];
+    stage.innerHTML = `<div class="c1-char-medallions">` + STATS.map(s => {
+      const lv = lvls[s.id];
+      const pct = statPct(s.id, lv);
+      const sel = state.c1SelStat === s.id;
+      return `
+        <div class="stat-ring-wrap" data-c1stat="${s.id}">
+          ${statRingSvg(s.id, lv, 108, sel)}
+          <div class="ring-name">${s.name}</div>
+          <div class="ring-pct ${lv === 0 ? 'zero' : ''}">${lv > 0 ? '+%' + pct : '—'}</div>
+        </div>`;
+    }).join("") + `</div>`;
+
+    stage.querySelectorAll("[data-c1stat]").forEach(el => {
+      el.onmouseenter = () => {
+        state.c1SelStat = el.dataset.c1stat;
+        renderC1Inspector();
+      };
+      el.onclick = () => {
+        state.c1SelStat = el.dataset.c1stat;
+        buyStat(state.c1Char, state.c1SelStat);
+      };
+    });
+
+    note.textContent = `${state.c1Char.toUpperCase()} karakterine özel yükseltme · sonraki maliyet: ${charNextCost(state.c1Char)} XP`;
+    renderC1Inspector();
+  }
+}
+
+function renderC1Inspector() {
+  const insp = document.getElementById("c1-inspector");
+  if (state.c1Mode === "powers") {
+    const tree = POWER_TREES[state.c1Tree];
+    const node = tree.nodes.find(n => n.id === state.c1SelNode) || tree.nodes[0];
+    const st = powerNodeStatus(state.c1Tree, node.id);
+    const cost = powerNextCost(state.c1Tree);
+    const reqDef = node.req ? tree.nodes.find(n => n.id === node.req) : null;
+    const canAfford = state.xp >= cost;
+
+    let btnHtml = "";
+    if (st === "owned") btnHtml = `<button class="btn-upgrade owned-btn" disabled>AÇIK · AKTİF</button>`;
+    else if (st === "locked") btnHtml = `<button class="btn-upgrade locked-btn" disabled>KİLİTLİ</button>`;
+    else if (!canAfford) btnHtml = `<button class="btn-upgrade poor-btn" id="c1-buy-btn">XP YETERSİZ · ${cost} XP</button>`;
+    else btnHtml = `<button class="btn-upgrade" id="c1-buy-btn">AÇ · ${cost} XP</button>`;
+
+    insp.innerHTML = `
+      <div class="insp-cat">${iconSvg(state.c1Tree, 15)} <span>${tree.name}</span></div>
+      <div class="insp-name">${node.name}</div>
+      <div class="preview-box">
+        <div class="preview-tag">TAKTİK ÖNİZLEME</div>
+        ${previewSvg("power", state.c1Tree)}
+      </div>
+      <div class="insp-desc">${node.desc}</div>
+      <div class="insp-effects">
+        <div class="insp-eff-row"><span class="sq"></span><span>${node.eff}</span></div>
+      </div>
+      <div class="insp-footer">
+        ${st === "locked" && reqDef ? `<div class="insp-req">Önce şunu aç: <b style="color:var(--text)">${reqDef.name}</b></div>` : ""}
+        ${btnHtml}
+      </div>`;
+
+    const buyBtn = document.getElementById("c1-buy-btn");
+    if (buyBtn) buyBtn.onclick = () => buyPower(state.c1Tree, node.id);
+  } else {
+    const stat = STATS.find(s => s.id === state.c1SelStat) || STATS[0];
+    const lv = state.upgrades[state.c1Char][stat.id];
+    const pct = statPct(stat.id, lv);
+    const nextPct = statPct(stat.id, Math.min(5, lv + 1));
+    const cost = charNextCost(state.c1Char);
+    const canAfford = state.xp >= cost;
+
+    let btnHtml = "";
+    if (lv >= 5) btnHtml = `<button class="btn-upgrade owned-btn" disabled>MAKSİMUM SEVİYE</button>`;
+    else if (!canAfford) btnHtml = `<button class="btn-upgrade poor-btn" id="c1-buy-stat">XP YETERSİZ · ${cost} XP</button>`;
+    else btnHtml = `<button class="btn-upgrade" id="c1-buy-stat">YÜKSELT · ${cost} XP</button>`;
+
+    insp.innerHTML = `
+      <div class="insp-cat">${iconSvg(stat.id, 15)} <span>${state.c1Char.toUpperCase()} · OPERATÖR</span></div>
+      <div class="insp-name">${stat.name}</div>
+      <div class="preview-box">
+        <div class="preview-tag">MEVCUT ETKİ</div>
+        ${previewSvg("stat", stat.id)}
+      </div>
+      <div class="insp-effects">
+        <div class="insp-eff-row"><span class="sq"></span><span>${lv > 0 ? stat.fmt(pct) : "Henüz yükseltilmedi"}</span></div>
+        ${lv < 5 ? `<div class="insp-next">SONRAKİ ADIM → ${stat.fmt(nextPct)}</div>` : `<div class="insp-next">Bu özellik en üst seviyede</div>`}
+      </div>
+      <div class="insp-footer">${btnHtml}</div>`;
+
+    const buyBtn = document.getElementById("c1-buy-stat");
+    if (buyBtn) buyBtn.onclick = () => buyStat(state.c1Char, stat.id);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RENDER CONCEPT 2: ORBITAL RADAR WHEEL
+   ═══════════════════════════════════════════════════════════════ */
+function renderC2() {
+  const roster = document.getElementById("c2-roster");
+  const wheel = document.getElementById("c2-wheel-stage");
+  const insp = document.getElementById("c2-inspector");
+
+  if (state.c2Mode === "chars") {
+    roster.innerHTML = `<div class="c2-roster-title">OPERATÖRLER</div>` + CHARACTERS.map(c => {
+      const cnt = charUpgradeCount(c.id);
+      return `
+        <div class="roster-item ${state.c2Char === c.id ? 'active' : ''}" data-c2char="${c.id}">
+          <div>
+            <div class="roster-name">${c.id.toUpperCase()}</div>
+            <div class="roster-role">${c.role}</div>
+          </div>
+          <div class="roster-mini-ring">${miniProgressRing(cnt, 25, 32)}</div>
+        </div>`;
+    }).join("");
+
+    roster.querySelectorAll("[data-c2char]").forEach(el => {
+      el.onclick = () => { state.c2Char = el.dataset.c2char; playTone("hover"); renderC2(); };
+    });
+
+    const lvls = state.upgrades[state.c2Char];
+    const R = 36; // percent radius in 100x100 viewBox
+    const angles = [-90, -18, 54, 126, 198];
+    const polyPts = STATS.map((s, i) => {
+      const a = angles[i] * Math.PI / 180;
+      const rad = 12 + (lvls[s.id] / 5) * 23;
+      return `${(50 + rad * Math.cos(a)).toFixed(1)},${(50 + rad * Math.sin(a)).toFixed(1)}`;
+    }).join(" ");
+
+    let svg = `<svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="36" fill="none" stroke="rgba(255,255,255,0.08)" stroke-dasharray="1.5 1.5" stroke-width="0.35"/>
+      <circle cx="50" cy="50" r="24" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="0.3"/>
+      <polygon points="${polyPts}" fill="rgba(255,173,64,0.16)" stroke="#ffad40" stroke-width="0.65" stroke-linejoin="round"/>
+      ${STATS.map((s, i) => {
+        const a = angles[i] * Math.PI / 180;
+        const x = 50 + R * Math.cos(a), y = 50 + R * Math.sin(a);
+        const sel = state.c2SelStat === s.id;
+        return `<line x1="50" y1="50" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${sel ? '#ffad40' : 'rgba(255,255,255,0.12)'}" stroke-width="${sel ? 0.6 : 0.3}"/>`;
+      }).join("")}
+    </svg>`;
+
+    const charObj = CHARACTERS.find(c => c.id === state.c2Char);
+    const core = `<div class="c2-core">
+      <div class="c2-core-name">${charObj.id.toUpperCase()}</div>
+      <div class="c2-core-sub">${charObj.role}</div>
+    </div>`;
+
+    const nodes = STATS.map((s, i) => {
+      const a = angles[i] * Math.PI / 180;
+      const x = 50 + R * Math.cos(a), y = 50 + R * Math.sin(a);
+      const lv = lvls[s.id];
+      const sel = state.c2SelStat === s.id;
+      const pct = statPct(s.id, lv);
+      return `
+        <div data-c2stat="${s.id}" style="position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-50%);cursor:pointer;display:flex;flex-direction:column;align-items:center;z-index:${sel?15:10};">
+          ${statRingSvg(s.id, lv, 86, sel)}
+          <div style="margin-top:4px;font-size:11px;font-weight:700;letter-spacing:0.12em;color:${sel ? '#ffad40' : '#f3f6fa'};text-shadow:0 2px 8px #000;">${s.name}</div>
+          <div style="font-family:var(--font-mono);font-size:11px;color:${lv>0?'#ffad40':'#7f8d9c'};">${lv>0 ? '+%'+pct : '—'}</div>
+        </div>`;
+    }).join("");
+
+    wheel.innerHTML = svg + core + nodes;
+    wheel.querySelectorAll("[data-c2stat]").forEach(el => {
+      el.onclick = () => { state.c2SelStat = el.dataset.c2stat; playTone("hover"); renderC2(); };
+    });
+
+    // Inspector
+    const stat = STATS.find(s => s.id === state.c2SelStat) || STATS[0];
+    const lv = lvls[stat.id];
+    const cost = charNextCost(state.c2Char);
+    const canAfford = state.xp >= cost;
+    const btnHtml = lv >= 5
+      ? `<button class="btn-upgrade owned-btn" disabled>MAKSİMUM</button>`
+      : canAfford
+        ? `<button class="btn-upgrade" id="c2-buy-btn">YÜKSELT · ${cost} XP</button>`
+        : `<button class="btn-upgrade poor-btn" id="c2-buy-btn">XP YETERSİZ · ${cost} XP</button>`;
+
+    insp.innerHTML = `
+      <div class="insp-cat">${iconSvg(stat.id, 15)} <span>${charObj.id.toUpperCase()} · ${charObj.role}</span></div>
+      <div class="insp-name">${stat.name}</div>
+      <div class="insp-desc">${charObj.desc}</div>
+      <div class="insp-effects">
+        <div class="insp-eff-row"><span class="sq"></span><span>${lv > 0 ? stat.fmt(statPct(stat.id, lv)) : "Henüz yükseltilmedi"}</span></div>
+        ${lv < 5 ? `<div class="insp-next">SONRAKİ → ${stat.fmt(statPct(stat.id, lv + 1))}</div>` : ""}
+      </div>
+      <div class="insp-footer">${btnHtml}</div>`;
+    const btn = document.getElementById("c2-buy-btn");
+    if (btn) btn.onclick = () => buyStat(state.c2Char, stat.id);
+  } else {
+    // Orbital Power Tree
+    roster.innerHTML = `<div class="c2-roster-title">GÜÇ AĞAÇLARI</div>` + TREE_ORDER.map(t => {
+      const done = state.powers[t].length;
+      const tot = POWER_TREES[t].nodes.length;
+      return `
+        <div class="roster-item ${state.c2Tree === t ? 'active' : ''}" data-c2tree="${t}">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="color:var(--amber)">${iconSvg(t, 18)}</span>
+            <div>
+              <div class="roster-name">${POWER_TREES[t].short}</div>
+              <div class="roster-role">${powerNextCost(t)} XP</div>
+            </div>
+          </div>
+          <div class="roster-mini-ring">${miniProgressRing(done, tot, 30)}</div>
+        </div>`;
+    }).join("");
+
+    roster.querySelectorAll("[data-c2tree]").forEach(el => {
+      el.onclick = () => {
+        state.c2Tree = el.dataset.c2tree;
+        state.c2SelNode = POWER_TREES[state.c2Tree].nodes[0].id;
+        playTone("hover");
+        renderC2();
+      };
+    });
+
+    const tree = POWER_TREES[state.c2Tree];
+    const cost = powerNextCost(state.c2Tree);
+    // Radial layout: root at center, branch A upper arc, branch B lower arc
+    const posMap = {};
+    tree.nodes.forEach(n => {
+      if (n.id === "root") posMap[n.id] = { x: 50, y: 50 };
+      else if (n.id === "a1") posMap[n.id] = { x: 32, y: 24 };
+      else if (n.id === "a2") posMap[n.id] = { x: 68, y: 24 };
+      else if (n.id === "b1") posMap[n.id] = { x: 24, y: 72 };
+      else if (n.id === "b2") posMap[n.id] = { x: 50, y: 80 };
+      else if (n.id === "b3") posMap[n.id] = { x: 76, y: 72 };
+    });
+
+    let svg = `<svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="32" fill="none" stroke="rgba(255,255,255,0.07)" stroke-dasharray="1.5 1.5" stroke-width="0.35"/>`;
+    tree.nodes.forEach(n => {
+      if (!n.req) return;
+      const p1 = posMap[n.req], p2 = posMap[n.id];
+      const st = powerNodeStatus(state.c2Tree, n.id);
+      const col = st === "owned" ? "#ffad40" : st === "open" ? "rgba(255,173,64,0.45)" : "rgba(255,255,255,0.14)";
+      svg += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${col}" stroke-width="${st==='owned'?0.7:0.4}" ${st==='locked'?'stroke-dasharray="1.4 1.2"':''}/>`;
+    });
+    svg += `</svg>`;
+
+    const bubbles = tree.nodes.map(n => {
+      const p = posMap[n.id];
+      const st = powerNodeStatus(state.c2Tree, n.id);
+      const sel = state.c2SelNode === n.id;
+      const sz = n.id === "root" ? 84 : 68;
+      return `
+        <div class="bubble-node ${st} ${sel ? 'selected' : ''}" data-c2node="${n.id}"
+             style="position:absolute;left:${p.x}%;top:${p.y}%;width:${sz}px;height:${sz}px;margin:-${sz/2}px 0 0 -${sz/2}px;">
+          ${st === "locked" ? iconSvg("lock", 22) : iconSvg(state.c2Tree, n.id === "root" ? 30 : 24)}
+          <div class="node-badge">${st === "owned" ? "✓" : st === "open" ? cost : "🔒"}</div>
+          <div class="node-label">${n.name}</div>
+        </div>`;
+    }).join("");
+
+    wheel.innerHTML = svg + bubbles;
+    wheel.querySelectorAll("[data-c2node]").forEach(el => {
+      el.onclick = () => { state.c2SelNode = el.dataset.c2node; playTone("hover"); renderC2(); };
+    });
+
+    const node = tree.nodes.find(n => n.id === state.c2SelNode) || tree.nodes[0];
+    const st = powerNodeStatus(state.c2Tree, node.id);
+    const reqDef = node.req ? tree.nodes.find(n => n.id === node.req) : null;
+    const btnHtml = st === "owned"
+      ? `<button class="btn-upgrade owned-btn" disabled>AÇIK · AKTİF</button>`
+      : st === "locked"
+        ? `<button class="btn-upgrade locked-btn" disabled>KİLİTLİ</button>`
+        : state.xp >= cost
+          ? `<button class="btn-upgrade" id="c2-buy-p">AÇ · ${cost} XP</button>`
+          : `<button class="btn-upgrade poor-btn" id="c2-buy-p">XP YETERSİZ · ${cost} XP</button>`;
+
+    insp.innerHTML = `
+      <div class="insp-cat">${iconSvg(state.c2Tree, 15)} <span>${tree.name}</span></div>
+      <div class="insp-name">${node.name}</div>
+      <div class="preview-box"><div class="preview-tag">YÖRÜNGE ETKİSİ</div>${previewSvg("power", state.c2Tree)}</div>
+      <div class="insp-desc">${node.desc}</div>
+      <div class="insp-effects"><div class="insp-eff-row"><span class="sq"></span><span>${node.eff}</span></div></div>
+      <div class="insp-footer">
+        ${st === "locked" && reqDef ? `<div class="insp-req">Önce şunu aç: <b style="color:var(--text)">${reqDef.name}</b></div>` : ""}
+        ${btnHtml}
+      </div>`;
+    const btn = document.getElementById("c2-buy-p");
+    if (btn) btn.onclick = () => buyPower(state.c2Tree, node.id);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RENDER CONCEPT 3: SPLIT-SCREEN + HOLD-TO-UPGRADE
+   ═══════════════════════════════════════════════════════════════ */
+let holdTimer = null;
+let holdPct = 0;
+
+function renderC3() {
+  const charTabs = document.getElementById("c3-char-tabs");
+  const statBubbles = document.getElementById("c3-stat-bubbles");
+  const powerTabs = document.getElementById("c3-power-tabs");
+  const treeStage = document.getElementById("c3-tree-stage");
+  const insp = document.getElementById("c3-inspector");
+
+  charTabs.innerHTML = CHARACTERS.map(c => `
+    <button class="mini-pill ${state.c3Char === c.id ? 'active' : ''}" data-c3char="${c.id}">${c.id.toUpperCase()}</button>
+  `).join("");
+  charTabs.querySelectorAll("[data-c3char]").forEach(b => {
+    b.onclick = () => {
+      state.c3Char = b.dataset.c3char;
+      state.c3Focus = { kind: "stat", char: state.c3Char, id: "health" };
+      playTone("hover");
+      renderC3();
+    };
+  });
+
+  const lvls = state.upgrades[state.c3Char];
+  statBubbles.innerHTML = STATS.map(s => {
+    const lv = lvls[s.id];
+    const sel = state.c3Focus.kind === "stat" && state.c3Focus.id === s.id;
+    return `
+      <div data-c3stat="${s.id}" style="display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;">
+        ${statRingSvg(s.id, lv, 64, sel)}
+        <span style="font-size:9.5px;font-weight:700;letter-spacing:0.1em;color:${sel ? '#ffad40' : '#9aa6b2'}">${s.name}</span>
+      </div>`;
+  }).join("");
+  statBubbles.querySelectorAll("[data-c3stat]").forEach(el => {
+    el.onclick = () => {
+      state.c3Focus = { kind: "stat", char: state.c3Char, id: el.dataset.c3stat };
+      playTone("hover");
+      renderC3();
+    };
+  });
+
+  powerTabs.innerHTML = TREE_ORDER.map(t => `
+    <button class="c1-subtab ${state.c3Tree === t ? 'active' : ''} ${state.powers[t].length ? 'has-owned' : ''}" data-c3tree="${t}">
+      ${iconSvg(t, 14)} <span>${POWER_TREES[t].short}</span> <span class="pill-dot"></span>
+    </button>`).join("");
+  powerTabs.querySelectorAll("[data-c3tree]").forEach(b => {
+    b.onclick = () => {
+      state.c3Tree = b.dataset.c3tree;
+      state.c3Focus = { kind: "power", tree: state.c3Tree, id: POWER_TREES[state.c3Tree].nodes[0].id };
+      playTone("hover");
+      renderC3();
+    };
+  });
+
+  const tree = POWER_TREES[state.c3Tree];
+  const cost = powerNextCost(state.c3Tree);
+  const cols = Math.max(...tree.nodes.map(n => n.pos[0])) + 1;
+  const coords = {};
+  tree.nodes.forEach(n => {
+    coords[n.id] = {
+      x: cols === 3 ? (20 + n.pos[0] * 30) : (14 + n.pos[0] * 24),
+      y: n.pos[1] === 0 ? 27 : n.pos[1] === 1 ? 50 : 73,
+    };
+  });
+
+  let svgLines = `<svg class="links-svg" viewBox="0 0 100 100" preserveAspectRatio="none">`;
+  tree.nodes.forEach(n => {
+    if (!n.req) return;
+    const p1 = coords[n.req], p2 = coords[n.id];
+    const st = powerNodeStatus(state.c3Tree, n.id);
+    const stroke = st === "owned" ? "#6ee7a8" : st === "open" ? "rgba(255,173,64,0.45)" : "rgba(255,255,255,0.14)";
+    svgLines += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${stroke}" stroke-width="${st==='owned'?0.65:0.4}" ${st==='locked'?'stroke-dasharray="1.4 1.2"':''}/>`;
+  });
+  svgLines += `</svg>`;
+
+  const bubbles = tree.nodes.map(n => {
+    const st = powerNodeStatus(state.c3Tree, n.id);
+    const sel = state.c3Focus.kind === "power" && state.c3Focus.tree === state.c3Tree && state.c3Focus.id === n.id;
+    const c = coords[n.id];
+    return `
+      <div class="bubble-node ${st} ${st === 'owned' ? 'emerald-tone' : ''} ${sel ? 'selected' : ''}"
+           data-c3node="${n.id}"
+           style="position:absolute;left:${c.x}%;top:${c.y}%;width:68px;height:68px;margin:-34px 0 0 -34px;">
+        ${st === "locked" ? iconSvg("lock", 21) : iconSvg(state.c3Tree, 25)}
+        <div class="node-badge">${st === "owned" ? "✓" : st === "open" ? cost : "🔒"}</div>
+        <div class="node-label">${n.name}</div>
+      </div>`;
+  }).join("");
+
+  treeStage.innerHTML = svgLines + bubbles;
+  treeStage.querySelectorAll("[data-c3node]").forEach(el => {
+    el.onclick = () => {
+      state.c3Focus = { kind: "power", tree: state.c3Tree, id: el.dataset.c3node };
+      playTone("hover");
+      renderC3();
+    };
+  });
+
+  // Inspector with Hold-to-Confirm button
+  const f = state.c3Focus;
+  let title, cat, desc, eff, nextTxt, actionLabel, canAct = false, done = false, reqTxt = "", onCommit = null, prevKind, prevKey;
+
+  if (f.kind === "stat") {
+    const stat = STATS.find(s => s.id === f.id);
+    const lv = state.upgrades[f.char][f.id];
+    const c = charNextCost(f.char);
+    cat = `${f.char.toUpperCase()} · STAT HALKASI`;
+    title = stat.name;
+    desc = "Yükseltme yalnızca seçili operatöre uygulanır.";
+    eff = lv > 0 ? stat.fmt(statPct(stat.id, lv)) : "Henüz yükseltilmedi";
+    nextTxt = lv < 5 ? `SONRAKİ → ${stat.fmt(statPct(stat.id, lv + 1))}` : "Maksimum seviyeye ulaşıldı";
+    done = lv >= 5;
+    canAct = !done && state.xp >= c;
+    actionLabel = done ? "MAKSİMUM SEVİYE" : state.xp >= c ? `BASILI TUT · YÜKSELT (${c} XP)` : `XP YETERSİZ · ${c} XP`;
+    onCommit = () => buyStat(f.char, f.id);
+    prevKind = "stat"; prevKey = f.id;
+  } else {
+    const tr = POWER_TREES[f.tree];
+    const node = tr.nodes.find(n => n.id === f.id) || tr.nodes[0];
+    const st = powerNodeStatus(f.tree, node.id);
+    const c = powerNextCost(f.tree);
+    const reqDef = node.req ? tr.nodes.find(n => n.id === node.req) : null;
+    cat = `${tr.name} · GÜÇ DÜĞÜMÜ`;
+    title = node.name;
+    desc = node.desc;
+    eff = node.eff;
+    nextTxt = st === "owned" ? "Bu güç düğümü aktif" : "Tüm operatörlerde geçerlidir";
+    done = st === "owned";
+    canAct = st === "open" && state.xp >= c;
+    if (st === "locked" && reqDef) reqTxt = `Önce şunu aç: <b style="color:var(--text)">${reqDef.name}</b>`;
+    actionLabel = done ? "AÇIK · AKTİF" : st === "locked" ? "KİLİTLİ" : state.xp >= c ? `BASILI TUT · AÇ (${c} XP)` : `XP YETERSİZ · ${c} XP`;
+    onCommit = () => buyPower(f.tree, node.id);
+    prevKind = "power"; prevKey = f.tree;
+  }
+
+  insp.innerHTML = `
+    <div class="insp-cat">${iconSvg(prevKey, 15)} <span>${cat}</span></div>
+    <div class="insp-name">${title}</div>
+    <div class="preview-box"><div class="preview-tag">CANLI SİMÜLASYON</div>${previewSvg(prevKind, prevKey)}</div>
+    <div class="insp-desc">${desc}</div>
+    <div class="insp-effects">
+      <div class="insp-eff-row"><span class="sq"></span><span>${eff}</span></div>
+      <div class="insp-next">${nextTxt}</div>
+    </div>
+    <div class="insp-footer">
+      ${reqTxt ? `<div class="insp-req">${reqTxt}</div>` : ""}
+      <button class="hold-btn ${done ? 'owned-done' : !canAct ? 'disabled' : ''}" id="c3-hold-btn">
+        <div class="hold-fill" id="c3-hold-fill"></div>
+        <span>${actionLabel}</span>
+      </button>
+    </div>`;
+
+  const hBtn = document.getElementById("c3-hold-btn");
+  const hFill = document.getElementById("c3-hold-fill");
+  if (hBtn && canAct) {
+    const startHold = () => {
+      clearInterval(holdTimer);
+      holdPct = 0;
+      holdTimer = setInterval(() => {
+        holdPct += 9;
+        hFill.style.width = Math.min(100, holdPct) + "%";
+        if (holdPct >= 100) {
+          clearInterval(holdTimer);
+          onCommit();
+        }
+      }, 28);
+    };
+    const cancelHold = () => {
+      clearInterval(holdTimer);
+      if (holdPct > 0 && holdPct < 100) {
+        hFill.style.width = "0%";
+      }
+    };
+    hBtn.onmousedown = startHold;
+    hBtn.onmouseup = cancelHold;
+    hBtn.onmouseleave = cancelHold;
+    hBtn.ondblclick = () => { clearInterval(holdTimer); onCommit(); };
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RENDER CONCEPT 4: FULL-CANVAS CONSTELLATION (ALL 6 POWERS!)
+   ═══════════════════════════════════════════════════════════════ */
+function renderC4() {
+  const colsEl = document.getElementById("c4-columns");
+  const floatCard = document.getElementById("c4-float-card");
+  const opsStrip = document.getElementById("c4-ops-strip");
+  const drawer = document.getElementById("c4-drawer");
+
+  // Vertical bottom-to-top constellation layout for each of the 6 powers (like Odyssey's columns!)
+  colsEl.innerHTML = TREE_ORDER.map(t => {
+    const tree = POWER_TREES[t];
+    const cost = powerNextCost(t);
+    const focused = state.c4Focus && state.c4Focus.tree === t;
+    const dimmed = state.c4Focus && state.c4Focus.tree !== t;
+
+    // Map (col, row) into vertical constellation coordinates inside the column box
+    const pos = {};
+    tree.nodes.forEach(n => {
+      if (n.id === "root") pos[n.id] = { x: 50, y: 84 };
+      else if (n.id === "a1") pos[n.id] = { x: tree.nodes.length === 3 ? 50 : 28, y: 58 };
+      else if (n.id === "a2") pos[n.id] = { x: tree.nodes.length === 3 ? 50 : 28, y: 32 };
+      else if (n.id === "b1") pos[n.id] = { x: 74, y: 60 };
+      else if (n.id === "b2") pos[n.id] = { x: 74, y: 36 };
+      else if (n.id === "b3") pos[n.id] = { x: 74, y: 12 };
+    });
+
+    let svg = `<svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;" viewBox="0 0 100 100" preserveAspectRatio="none">`;
+    tree.nodes.forEach(n => {
+      if (!n.req) return;
+      const p1 = pos[n.req], p2 = pos[n.id];
+      const st = powerNodeStatus(t, n.id);
+      const col = st === "owned" ? "#ffad40" : st === "open" ? "rgba(255,173,64,0.45)" : "rgba(255,255,255,0.14)";
+      svg += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${col}" stroke-width="${st==='owned'?1.2:0.7}" ${st==='locked'?'stroke-dasharray="2.5 2"':''}/>`;
+    });
+    svg += `</svg>`;
+
+    const nodesHtml = tree.nodes.map(n => {
+      const p = pos[n.id];
+      const st = powerNodeStatus(t, n.id);
+      const sel = state.c4Focus && state.c4Focus.tree === t && state.c4Focus.id === n.id;
+      const burst = state.lastUnlockedKey === `power:${t}:${n.id}` ? "just-unlocked" : "";
+      return `
+        <div class="bubble-node ${st} ${sel ? 'selected' : ''} ${burst}"
+             data-c4tree="${t}" data-c4node="${n.id}"
+             style="position:absolute;left:${p.x}%;top:${p.y}%;width:52px;height:52px;margin:-26px 0 0 -26px;">
+          ${st === "locked" ? iconSvg("lock", 17) : iconSvg(t, 20)}
+          <div class="node-badge" style="font-size:9px;height:15px;">${st === "owned" ? "✓" : st === "open" ? cost : "🔒"}</div>
+        </div>`;
+    }).join("");
+
+    return `
+      <div class="c4-col ${focused ? 'focused' : ''} ${dimmed ? 'dimmed' : ''}">
+        <div class="c4-col-head">
+          <span style="color:var(--amber)">${iconSvg(t, 18)}</span>
+          <div class="c4-col-title">${tree.short}</div>
+          <div class="c4-col-cost">${state.powers[t].length}/${tree.nodes.length} · ${cost} XP</div>
+        </div>
+        <div class="c4-tree-box">${svg}${nodesHtml}</div>
+      </div>`;
+  }).join("");
+
+  // Bind clicks on all constellation bubbles
+  colsEl.querySelectorAll("[data-c4node]").forEach(el => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      state.c4DrawerChar = null;
+      const rect = el.getBoundingClientRect();
+      const stageRect = document.getElementById("c4-stage").getBoundingClientRect();
+      const relX = rect.left - stageRect.left;
+      const relY = rect.top - stageRect.top;
+      state.c4Focus = { tree: el.dataset.c4tree, id: el.dataset.c4node, x: relX, y: relY };
+      playTone("hover");
+      renderC4();
+    };
+  });
+
+  // Floating Odyssey-style card
+  if (state.c4Focus) {
+    const { tree: t, id, x, y } = state.c4Focus;
+    const tree = POWER_TREES[t];
+    const node = tree.nodes.find(n => n.id === id);
+    const st = powerNodeStatus(t, id);
+    const cost = powerNextCost(t);
+    const reqDef = node.req ? tree.nodes.find(n => n.id === node.req) : null;
+
+    const stageW = document.getElementById("c4-stage").clientWidth || 1100;
+    const cardLeft = (x + 390 > stageW) ? Math.max(16, x - 330) : (x + 68);
+    const cardTop = Math.max(16, Math.min(y - 70, 175));
+
+    floatCard.style.left = cardLeft + "px";
+    floatCard.style.top = cardTop + "px";
+    floatCard.classList.add("visible");
+
+    const btnHtml = st === "owned"
+      ? `<button class="btn-upgrade owned-btn" disabled>AÇIK · AKTİF</button>`
+      : st === "locked"
+        ? `<button class="btn-upgrade locked-btn" disabled>KİLİTLİ</button>`
+        : state.xp >= cost
+          ? `<button class="btn-upgrade" id="c4-buy-btn">AÇ · ${cost} XP</button>`
+          : `<button class="btn-upgrade poor-btn" id="c4-buy-btn">XP YETERSİZ · ${cost} XP</button>`;
+
+    floatCard.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div class="insp-cat">${iconSvg(t, 14)} <span>${tree.name}</span></div>
+        <button id="c4-close-card" style="background:none;border:none;color:var(--text-dim);cursor:pointer;font-size:15px;">✕</button>
+      </div>
+      <div class="insp-name" style="font-size:18px;">${node.name}</div>
+      <div class="preview-box" style="height:92px;"><div class="preview-tag">ÖNİZLEME</div>${previewSvg("power", t)}</div>
+      <div class="insp-desc" style="font-size:12px;">${node.desc}</div>
+      <div class="insp-effects" style="padding:8px 10px;">
+        <div class="insp-eff-row" style="font-size:12px;"><span class="sq"></span><span>${node.eff}</span></div>
+      </div>
+      ${st === "locked" && reqDef ? `<div class="insp-req">Önce şunu aç: <b style="color:var(--text)">${reqDef.name}</b></div>` : ""}
+      ${btnHtml}`;
+
+    document.getElementById("c4-close-card").onclick = (e) => {
+      e.stopPropagation();
+      state.c4Focus = null;
+      renderC4();
+    };
+    const buyBtn = document.getElementById("c4-buy-btn");
+    if (buyBtn) buyBtn.onclick = (e) => { e.stopPropagation(); buyPower(t, id); };
+  } else {
+    floatCard.classList.remove("visible");
+  }
+
+  // Bottom operator strip
+  opsStrip.innerHTML = CHARACTERS.map(c => {
+    const cnt = charUpgradeCount(c.id);
+    const open = state.c4DrawerChar === c.id;
+    return `
+      <div class="c4-op-chip" data-c4op="${c.id}" style="${open ? 'border-color:var(--amber);background:var(--amber-soft);' : ''}">
+        ${miniProgressRing(cnt, 25, 30)}
+        <div>
+          <div class="c4-op-chip-name">${c.id.toUpperCase()}</div>
+          <div class="c4-op-chip-sub">${charNextCost(c.id)} XP</div>
+        </div>
+      </div>`;
+  }).join("");
+
+  opsStrip.querySelectorAll("[data-c4op]").forEach(el => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      state.c4Focus = null;
+      state.c4DrawerChar = state.c4DrawerChar === el.dataset.c4op ? null : el.dataset.c4op;
+      playTone("hover");
+      renderC4();
+    };
+  });
+
+  // Operator Drawer
+  if (state.c4DrawerChar) {
+    const cId = state.c4DrawerChar;
+    const lvls = state.upgrades[cId];
+    const cost = charNextCost(cId);
+    drawer.classList.add("open");
+    drawer.innerHTML = `
+      <div>
+        <div style="font-size:10px;letter-spacing:0.16em;color:var(--amber);">OPERATÖR ÇEKİRDEĞİ · TIKLA YÜKSELT (${cost} XP)</div>
+        <div style="font-size:18px;font-weight:800;letter-spacing:0.12em;margin-top:2px;">${cId.toUpperCase()}</div>
+      </div>
+      <div style="display:flex;gap:22px;align-items:center;">
+        ${STATS.map(s => {
+          const lv = lvls[s.id];
+          return `
+            <div data-c4stat="${s.id}" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+              ${statRingSvg(s.id, lv, 72, false)}
+              <span style="font-size:10px;font-weight:700;letter-spacing:0.1em;">${s.name}</span>
+              <span style="font-family:var(--font-mono);font-size:10px;color:${lv>0?'#ffad40':'#7f8d9c'};">${lv>0 ? '+%'+statPct(s.id,lv) : '—'}</span>
+            </div>`;
+        }).join("")}
+      </div>
+      <button id="c4-close-drawer" class="ctrl-btn">Kapat ✕</button>`;
+
+    drawer.querySelectorAll("[data-c4stat]").forEach(el => {
+      el.onclick = (e) => { e.stopPropagation(); buyStat(cId, el.dataset.c4stat); };
+    });
+    document.getElementById("c4-close-drawer").onclick = (e) => {
+      e.stopPropagation();
+      state.c4DrawerChar = null;
+      renderC4();
+    };
+  } else {
+    drawer.classList.remove("open");
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RENDER CONCEPT 5: BÜTÜNLEŞİK PROFİL (4 SEKME TEK DİL)
+   ═══════════════════════════════════════════════════════════════ */
+function circularGaugeSvg(pct, color, labelTop, size = 66) {
+  const r = size / 2 - 5;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.max(0, Math.min(1, pct));
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="flex-shrink:0;">
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.1)" stroke-width="4.5"/>
+      <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="4.5"
+        stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - clamped)).toFixed(1)}"
+        transform="rotate(-90 ${size/2} ${size/2})" stroke-linecap="round"/>
+      <text x="50%" y="53%" text-anchor="middle" dominant-baseline="middle" fill="#f3f6fa" font-size="${size > 60 ? 13 : 11}" font-family="Consolas, monospace" font-weight="800">${labelTop}</text>
+    </svg>`;
+}
+
+function claimableCount() {
+  let n = 0;
+  Object.values(state.qStatus).forEach(st => { if (st === "claimable") n++; });
+  state.contracts.forEach(c => { if (!c.claimed && c.cur >= c.target) n++; });
+  return n;
+}
+
+function claimQuestNode(treeKey, nodeId) {
+  if (state.qStatus[nodeId] !== "claimable") return;
+  const tree = QUEST_TREES[treeKey];
+  const node = tree.nodes.find(n => n.id === nodeId);
+  state.qStatus[nodeId] = "claimed";
+  // Unlock direct children
+  tree.nodes.forEach(ch => {
+    if (ch.req === nodeId && state.qStatus[ch.id] === "locked") {
+      state.qStatus[ch.id] = ch.cur >= ch.target ? "claimable" : "active";
+    }
+  });
+  state.xp += node.xp;
+  playTone("unlock");
+  flashXpChips("flash-spend");
+  renderAll();
+}
+
+function claimContract(id) {
+  const c = state.contracts.find(x => x.id === id);
+  if (!c || c.claimed || c.cur < c.target) return;
+  c.claimed = true;
+  state.xp += c.xp;
+  playTone("unlock");
+  flashXpChips("flash-spend");
+  renderAll();
+}
+
+function renderC5() {
+  // Update quest badge
+  const badge = document.getElementById("c5-qbadge");
+  const cnt = claimableCount();
+  badge.textContent = cnt;
+  badge.style.display = cnt > 0 ? "inline-block" : "none";
+
+  // Update footer notes per tab
+  const noteL = document.getElementById("c5-note-left");
+  const noteR = document.getElementById("c5-note-right");
+  if (state.c5Tab === "chars") {
+    noteL.innerHTML = `<b>Karakter Gelişimi:</b> Sol listeden operatör seç; yörünge kürelerini yükselttikçe radar ağı genişler.`;
+    noteR.textContent = `${state.c5Char.toUpperCase()} sonraki yükseltme: ${charNextCost(state.c5Char)} XP`;
+  } else if (state.c5Tab === "powers") {
+    noteL.innerHTML = `<b>Güç Gelişimi:</b> 6 güç takımyıldızı tek tuvalde. Herhangi bir küreye tıkla → yanında taktik kart açılır.`;
+    noteR.textContent = `Güç gelişimi tüm operatörlerde geçerlidir`;
+  } else if (state.c5Tab === "stats") {
+    noteL.innerHTML = `<b>İstatistik:</b> Operatör kürelerine tıklayarak detaylı K/D, kazanma oranı ve en iyi maç kıyasını incele.`;
+    noteR.textContent = `Karşılaştırmalar en az 5 maç sonra görünür`;
+  } else {
+    noteL.innerHTML = `<b>Görevler:</b> Parlayan kehribar görev kürelerinden veya sağdaki kontratlardan XP ödülünü anında topla!`;
+    noteR.textContent = cnt > 0 ? `${cnt} adet alınabilir ödül bekliyor` : `Tüm hazır ödüller toplandı`;
+  }
+
+  renderC5Chars();
+  renderC5Powers();
+  renderC5Stats();
+  renderC5Quests();
+}
+
+function renderC5Chars() {
+  const roster = document.getElementById("c5-char-roster");
+  const wheel = document.getElementById("c5-char-wheel");
+  const insp = document.getElementById("c5-char-inspector");
+
+  roster.innerHTML = `<div class="c2-roster-title">OPERATÖRLER</div>` + CHARACTERS.map(c => `
+    <div class="roster-item ${state.c5Char === c.id ? 'active' : ''}" data-c5char="${c.id}">
+      <div>
+        <div class="roster-name">${c.id.toUpperCase()}</div>
+        <div class="roster-role">${c.role}</div>
+      </div>
+      <div class="roster-mini-ring">${miniProgressRing(charUpgradeCount(c.id), 25, 32)}</div>
+    </div>`).join("");
+
+  roster.querySelectorAll("[data-c5char]").forEach(el => {
+    el.onclick = () => { state.c5Char = el.dataset.c5char; playTone("hover"); renderC5(); };
+  });
+
+  const lvls = state.upgrades[state.c5Char];
+  const R = 36;
+  const angles = [-90, -18, 54, 126, 198];
+  const polyPts = STATS.map((s, i) => {
+    const a = angles[i] * Math.PI / 180;
+    const rad = 12 + (lvls[s.id] / 5) * 23;
+    return `${(50 + rad * Math.cos(a)).toFixed(1)},${(50 + rad * Math.sin(a)).toFixed(1)}`;
+  }).join(" ");
+
+  const svg = `<svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;" viewBox="0 0 100 100">
+    <circle cx="50" cy="50" r="36" fill="none" stroke="rgba(255,255,255,0.08)" stroke-dasharray="1.5 1.5" stroke-width="0.35"/>
+    <circle cx="50" cy="50" r="24" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="0.3"/>
+    <polygon points="${polyPts}" fill="rgba(255,173,64,0.16)" stroke="#ffad40" stroke-width="0.65" stroke-linejoin="round"/>
+    ${STATS.map((s, i) => {
+      const a = angles[i] * Math.PI / 180;
+      const x = 50 + R * Math.cos(a), y = 50 + R * Math.sin(a);
+      const sel = state.c5SelStat === s.id;
+      return `<line x1="50" y1="50" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${sel ? '#ffad40' : 'rgba(255,255,255,0.12)'}" stroke-width="${sel ? 0.6 : 0.3}"/>`;
+    }).join("")}
+  </svg>`;
+
+  const charObj = CHARACTERS.find(c => c.id === state.c5Char);
+  const core = `<div class="c2-core">
+    <div class="c2-core-name">${charObj.id.toUpperCase()}</div>
+    <div class="c2-core-sub">${charObj.role}</div>
+  </div>`;
+
+  const nodes = STATS.map((s, i) => {
+    const a = angles[i] * Math.PI / 180;
+    const x = 50 + R * Math.cos(a), y = 50 + R * Math.sin(a);
+    const lv = lvls[s.id];
+    const sel = state.c5SelStat === s.id;
+    const pct = statPct(s.id, lv);
+    return `
+      <div data-c5stat="${s.id}" style="position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-50%);cursor:pointer;display:flex;flex-direction:column;align-items:center;z-index:${sel?15:10};">
+        ${statRingSvg(s.id, lv, 86, sel)}
+        <div style="margin-top:4px;font-size:11px;font-weight:700;letter-spacing:0.12em;color:${sel ? '#ffad40' : '#f3f6fa'};text-shadow:0 2px 8px #000;">${s.name}</div>
+        <div style="font-family:var(--font-mono);font-size:11px;color:${lv>0?'#ffad40':'#7f8d9c'};">${lv>0 ? '+%'+pct : '—'}</div>
+      </div>`;
+  }).join("");
+
+  wheel.innerHTML = svg + core + nodes;
+  wheel.querySelectorAll("[data-c5stat]").forEach(el => {
+    el.onclick = () => { state.c5SelStat = el.dataset.c5stat; playTone("hover"); renderC5Chars(); };
+  });
+
+  const stat = STATS.find(s => s.id === state.c5SelStat) || STATS[0];
+  const lv = lvls[stat.id];
+  const cost = charNextCost(state.c5Char);
+  const btnHtml = lv >= 5
+    ? `<button class="btn-upgrade owned-btn" disabled>MAKSİMUM SEVİYE</button>`
+    : state.xp >= cost
+      ? `<button class="btn-upgrade" id="c5-buy-stat">YÜKSELT · ${cost} XP</button>`
+      : `<button class="btn-upgrade poor-btn" id="c5-buy-stat">XP YETERSİZ · ${cost} XP</button>`;
+
+  insp.innerHTML = `
+    <div class="insp-cat">${iconSvg(stat.id, 15)} <span>${charObj.id.toUpperCase()} · ${charObj.role}</span></div>
+    <div class="insp-name">${stat.name}</div>
+    <div class="preview-box"><div class="preview-tag">OPERATÖR ETKİSİ</div>${previewSvg("stat", stat.id)}</div>
+    <div class="insp-desc">${charObj.desc}</div>
+    <div class="insp-effects">
+      <div class="insp-eff-row"><span class="sq"></span><span>${lv > 0 ? stat.fmt(statPct(stat.id, lv)) : "Henüz yükseltilmedi"}</span></div>
+      ${lv < 5 ? `<div class="insp-next">SONRAKİ ADIM → ${stat.fmt(statPct(stat.id, lv + 1))}</div>` : `<div class="insp-next">Maksimum seviyeye ulaşıldı</div>`}
+    </div>
+    <div class="insp-footer">${btnHtml}</div>`;
+  const btn = document.getElementById("c5-buy-stat");
+  if (btn) btn.onclick = () => buyStat(state.c5Char, stat.id);
+}
+
+function renderC5Powers() {
+  const colsEl = document.getElementById("c5-power-columns");
+  const floatCard = document.getElementById("c5-power-float");
+
+  colsEl.innerHTML = TREE_ORDER.map(t => {
+    const tree = POWER_TREES[t];
+    const cost = powerNextCost(t);
+    const focused = state.c5PowerFocus && state.c5PowerFocus.tree === t;
+    const dimmed = state.c5PowerFocus && state.c5PowerFocus.tree !== t;
+
+    const pos = {};
+    tree.nodes.forEach(n => {
+      if (n.id === "root") pos[n.id] = { x: 50, y: 84 };
+      else if (n.id === "a1") pos[n.id] = { x: tree.nodes.length === 3 ? 50 : 28, y: 58 };
+      else if (n.id === "a2") pos[n.id] = { x: tree.nodes.length === 3 ? 50 : 28, y: 32 };
+      else if (n.id === "b1") pos[n.id] = { x: 74, y: 60 };
+      else if (n.id === "b2") pos[n.id] = { x: 74, y: 36 };
+      else if (n.id === "b3") pos[n.id] = { x: 74, y: 12 };
+    });
+
+    let svg = `<svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;" viewBox="0 0 100 100" preserveAspectRatio="none">`;
+    tree.nodes.forEach(n => {
+      if (!n.req) return;
+      const p1 = pos[n.req], p2 = pos[n.id];
+      const st = powerNodeStatus(t, n.id);
+      const col = st === "owned" ? "#ffad40" : st === "open" ? "rgba(255,173,64,0.45)" : "rgba(255,255,255,0.14)";
+      svg += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${col}" stroke-width="${st==='owned'?1.2:0.7}" ${st==='locked'?'stroke-dasharray="2.5 2"':''}/>`;
+    });
+    svg += `</svg>`;
+
+    const nodesHtml = tree.nodes.map(n => {
+      const p = pos[n.id];
+      const st = powerNodeStatus(t, n.id);
+      const sel = state.c5PowerFocus && state.c5PowerFocus.tree === t && state.c5PowerFocus.id === n.id;
+      const burst = state.lastUnlockedKey === `power:${t}:${n.id}` ? "just-unlocked" : "";
+      return `
+        <div class="bubble-node ${st} ${sel ? 'selected' : ''} ${burst}"
+             data-c5ptree="${t}" data-c5pnode="${n.id}"
+             style="position:absolute;left:${p.x}%;top:${p.y}%;width:54px;height:54px;margin:-27px 0 0 -27px;">
+          ${st === "locked" ? iconSvg("lock", 17) : iconSvg(t, 21)}
+          <div class="node-badge" style="font-size:9px;height:15px;">${st === "owned" ? "✓" : st === "open" ? cost : "🔒"}</div>
+        </div>`;
+    }).join("");
+
+    return `
+      <div class="c4-col ${focused ? 'focused' : ''} ${dimmed ? 'dimmed' : ''}">
+        <div class="c4-col-head">
+          <span style="color:var(--amber)">${iconSvg(t, 18)}</span>
+          <div class="c4-col-title">${tree.short}</div>
+          <div class="c4-col-cost">${state.powers[t].length}/${tree.nodes.length} · ${cost} XP</div>
+        </div>
+        <div class="c4-tree-box">${svg}${nodesHtml}</div>
+      </div>`;
+  }).join("");
+
+  colsEl.querySelectorAll("[data-c5pnode]").forEach(el => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      const rect = el.getBoundingClientRect();
+      const stageRect = document.getElementById("c5-power-stage").getBoundingClientRect();
+      state.c5PowerFocus = {
+        tree: el.dataset.c5ptree,
+        id: el.dataset.c5pnode,
+        x: rect.left - stageRect.left,
+        y: rect.top - stageRect.top,
+      };
+      playTone("hover");
+      renderC5Powers();
+    };
+  });
+
+  if (state.c5PowerFocus) {
+    const { tree: t, id, x, y } = state.c5PowerFocus;
+    const tree = POWER_TREES[t];
+    const node = tree.nodes.find(n => n.id === id);
+    const st = powerNodeStatus(t, id);
+    const cost = powerNextCost(t);
+    const reqDef = node.req ? tree.nodes.find(n => n.id === node.req) : null;
+
+    const stageW = document.getElementById("c5-power-stage").clientWidth || 1100;
+    const cardLeft = (x + 390 > stageW) ? Math.max(16, x - 330) : (x + 70);
+    const cardTop = Math.max(16, Math.min(y - 70, 195));
+
+    floatCard.style.left = cardLeft + "px";
+    floatCard.style.top = cardTop + "px";
+    floatCard.classList.add("visible");
+
+    const btnHtml = st === "owned"
+      ? `<button class="btn-upgrade owned-btn" disabled>AÇIK · AKTİF</button>`
+      : st === "locked"
+        ? `<button class="btn-upgrade locked-btn" disabled>KİLİTLİ</button>`
+        : state.xp >= cost
+          ? `<button class="btn-upgrade" id="c5-buy-p">AÇ · ${cost} XP</button>`
+          : `<button class="btn-upgrade poor-btn" id="c5-buy-p">XP YETERSİZ · ${cost} XP</button>`;
+
+    floatCard.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div class="insp-cat">${iconSvg(t, 14)} <span>${tree.name}</span></div>
+        <button id="c5-close-p" style="background:none;border:none;color:var(--text-dim);cursor:pointer;font-size:15px;">✕</button>
+      </div>
+      <div class="insp-name" style="font-size:18px;">${node.name}</div>
+      <div class="preview-box" style="height:92px;"><div class="preview-tag">TAKTİK ÖNİZLEME</div>${previewSvg("power", t)}</div>
+      <div class="insp-desc" style="font-size:12px;">${node.desc}</div>
+      <div class="insp-effects" style="padding:8px 10px;">
+        <div class="insp-eff-row" style="font-size:12px;"><span class="sq"></span><span>${node.eff}</span></div>
+      </div>
+      ${st === "locked" && reqDef ? `<div class="insp-req">Önce şunu aç: <b style="color:var(--text)">${reqDef.name}</b></div>` : ""}
+      ${btnHtml}`;
+
+    document.getElementById("c5-close-p").onclick = (e) => {
+      e.stopPropagation();
+      state.c5PowerFocus = null;
+      renderC5Powers();
+    };
+    const buyBtn = document.getElementById("c5-buy-p");
+    if (buyBtn) buyBtn.onclick = (e) => { e.stopPropagation(); buyPower(t, id); };
+  } else {
+    floatCard.classList.remove("visible");
+  }
+}
+
+function renderC5Stats() {
+  const root = document.getElementById("c5-stats-root");
+  const selOp = state.c5StatOp;
+  const s = OP_STATS[selOp];
+  const opMeta = CHARACTERS.find(c => c.id === selOp);
+
+  // Small 5-axis operator match-share radar
+  const angles = [-90, -18, 54, 126, 198];
+  const radarPts = CHARACTERS.map((c, i) => {
+    const a = angles[i] * Math.PI / 180;
+    const v = OP_STATS[c.id].kd / 2.5;
+    const rad = 10 + v * 28;
+    return `${(50 + rad * Math.cos(a)).toFixed(1)},${(50 + rad * Math.sin(a)).toFixed(1)}`;
+  }).join(" ");
+
+  root.innerHTML = `
+    <div class="c5-stats-left">
+      <div class="c5-hero-rings">
+        <div class="c5-gauge-card">
+          ${circularGaugeSvg(0.58, "#6ee7a8", "%58", 68)}
+          <div class="c5-gauge-meta">
+            <div class="c5-gauge-label">KAZANMA ORANI</div>
+            <div class="c5-gauge-big">37 <span style="font-size:13px;color:var(--text-dim);font-weight:600;">/ 64 MAÇ</span></div>
+            <div class="c5-gauge-sub">Son 10 maç: 7 zafer</div>
+          </div>
+        </div>
+        <div class="c5-gauge-card">
+          ${circularGaugeSvg(1.80 / 2.5, "#ffad40", "1.80", 68)}
+          <div class="c5-gauge-meta">
+            <div class="c5-gauge-label">K/D ORANI</div>
+            <div class="c5-gauge-big">243 <span style="font-size:13px;color:var(--text-dim);font-weight:600;">/ 135</span></div>
+            <div class="c5-gauge-sub">Öldürme / Ölüm dengesi</div>
+          </div>
+        </div>
+        <div class="c5-gauge-card">
+          ${circularGaugeSvg(0.76, "#8ec5ff", "SV 8", 68)}
+          <div class="c5-gauge-meta">
+            <div class="c5-gauge-label">KARİYER AKTİVİTESİ</div>
+            <div class="c5-gauge-big">64 <span style="font-size:13px;color:var(--text-dim);font-weight:600;">MAÇ</span></div>
+            <div class="c5-gauge-sub">En iyi seri: 9 öldürme</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="c5-op-stats-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-size:11px;font-weight:700;letter-spacing:0.16em;color:var(--text-dim);">OPERATÖR PERFORMANS KÜRELERİ</div>
+          <div style="font-size:11px;color:var(--amber);">Detay için operatör küresine tıkla</div>
+        </div>
+        <div class="c5-op-bubbles-row">
+          ${CHARACTERS.map(c => {
+            const d = OP_STATS[c.id];
+            const active = selOp === c.id;
+            return `
+              <div class="c5-op-stat-card ${active ? 'active' : ''}" data-c5statop="${c.id}">
+                ${circularGaugeSvg(d.winPct / 100, active ? "#ffad40" : "#6ee7a8", "%" + d.winPct, 74)}
+                <div style="font-size:12px;font-weight:800;letter-spacing:0.12em;">${c.id.toUpperCase()}</div>
+                <div class="c5-op-kd-pill">K/D ${d.kd.toFixed(2)}</div>
+                <div style="font-size:10.5px;color:var(--text-dim);">${d.wins}/${d.matches} Zafer · ${d.kills} Öld.</div>
+              </div>`;
+          }).join("")}
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:5px;">
+          <div>
+            <div style="font-size:10px;letter-spacing:0.16em;color:var(--amber);">SEÇİLİ OPERATÖR · ${opMeta.role}</div>
+            <div style="font-size:16px;font-weight:800;letter-spacing:0.1em;margin-top:2px;">${selOp.toUpperCase()}</div>
+          </div>
+          <div style="display:flex;gap:24px;font-family:var(--font-mono);font-size:12.5px;">
+            <div><span style="color:var(--text-dim);">ÖLDÜRME:</span> <b>${s.kills}</b></div>
+            <div><span style="color:var(--text-dim);">ÖLÜM:</span> <b>${s.deaths}</b></div>
+            <div><span style="color:var(--text-dim);">EN İYİ MAÇ:</span> <b style="color:var(--emerald);">${s.best}</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="c1-inspector">
+      <div class="insp-cat">${iconSvg("sat", 15)} <span>TAKTİK ANALİZ</span></div>
+      <div class="insp-name" style="font-size:18px;">Kariyer Özeti</div>
+      <div class="preview-box" style="height:126px;">
+        <div class="preview-tag">OPERATÖR K/D RADARI</div>
+        <svg width="240" height="120" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="36" fill="none" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 2" stroke-width="0.6"/>
+          <circle cx="50" cy="50" r="20" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="0.5"/>
+          <polygon points="${radarPts}" fill="rgba(110,231,168,0.18)" stroke="#6ee7a8" stroke-width="1.2"/>
+          ${CHARACTERS.map((c, i) => {
+            const a = angles[i] * Math.PI / 180;
+            const x = 50 + 44 * Math.cos(a), y = 50 + 44 * Math.sin(a);
+            return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="${selOp===c.id?'#ffad40':'#9aa6b2'}" font-size="6.5" font-weight="700">${c.id.slice(0,3).toUpperCase()}</text>`;
+          }).join("")}
+        </svg>
+      </div>
+      <div class="c5-analysis-list">
+        <div class="c5-analysis-item">
+          <div class="c5-analysis-k">En Verimli Operatör</div>
+          <div class="c5-analysis-v">Visioner · K/D 2.19</div>
+        </div>
+        <div class="c5-analysis-item emerald">
+          <div class="c5-analysis-k">En Çok Kazandıran</div>
+          <div class="c5-analysis-v">Medic · %64 Kazanma</div>
+        </div>
+        <div class="c5-analysis-item">
+          <div class="c5-analysis-k">En Çok Oynanan</div>
+          <div class="c5-analysis-v">Visioner · 18 Maç</div>
+        </div>
+        <div class="c5-analysis-item emerald">
+          <div class="c5-analysis-k">Kariyer Rekoru</div>
+          <div class="c5-analysis-v">Visioner ile 9 öldürme, 1 ölüm</div>
+        </div>
+      </div>
+    </div>`;
+
+  root.querySelectorAll("[data-c5statop]").forEach(el => {
+    el.onclick = () => { state.c5StatOp = el.dataset.c5statop; playTone("hover"); renderC5Stats(); };
+  });
+}
+
+function renderC5Quests() {
+  const root = document.getElementById("c5-quests-root");
+  const tKey = state.c5QTree;
+  const tree = QUEST_TREES[tKey];
+  const qNode = tree.nodes.find(n => n.id === state.c5QNode) || tree.nodes[0];
+  const qSt = state.qStatus[qNode.id];
+
+  const cols = Math.max(...tree.nodes.map(n => n.pos[0])) + 1;
+  const coords = {};
+  tree.nodes.forEach(n => {
+    coords[n.id] = {
+      x: cols === 3 ? (20 + n.pos[0] * 30) : (14 + n.pos[0] * 24),
+      y: n.pos[1] === 0 ? 28 : n.pos[1] === 1 ? 50 : 72,
+    };
+  });
+
+  let svgLines = `<svg class="links-svg" viewBox="0 0 100 100" preserveAspectRatio="none">`;
+  tree.nodes.forEach(n => {
+    if (!n.req) return;
+    const p1 = coords[n.req], p2 = coords[n.id];
+    const st = state.qStatus[n.id];
+    const mx = (p1.x + p2.x) / 2;
+    const d = `M ${p1.x} ${p1.y} C ${mx} ${p1.y}, ${mx} ${p2.y}, ${p2.x} ${p2.y}`;
+    const stroke = st === "claimed" ? "#6ee7a8" : (st === "claimable" || st === "active") ? "#ffad40" : "rgba(255,255,255,0.14)";
+    svgLines += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${st==='claimed'?0.7:0.45}" ${st==='locked'?'stroke-dasharray="1.4 1.2"':''}/>`;
+  });
+  svgLines += `</svg>`;
+
+  const qBubbles = tree.nodes.map(n => {
+    const st = state.qStatus[n.id];
+    const c = coords[n.id];
+    const sel = qNode.id === n.id;
+    const bCls = st === "claimed" ? "owned emerald-tone" : st === "claimable" ? "owned" : st === "active" ? "open" : "locked";
+    const badge = st === "claimed" ? "✓" : st === "claimable" ? "AL!" : st === "active" ? `${n.cur}/${n.target}` : "🔒";
+    return `
+      <div class="bubble-node ${bCls} ${sel ? 'selected' : ''}" data-c5qnode="${n.id}"
+           style="position:absolute;left:${c.x}%;top:${c.y}%;width:72px;height:72px;margin:-36px 0 0 -36px;">
+        ${st === "locked" ? iconSvg("lock", 22) : iconSvg(tree.icon, 26)}
+        <div class="node-badge">${badge}</div>
+        <div class="node-label">${n.title}</div>
+      </div>`;
+  }).join("");
+
+  const qActionBtn = qSt === "claimable"
+    ? `<button class="c5-claim-btn" id="c5-claim-node">ÖDÜLÜ AL · +${qNode.xp} XP</button>`
+    : qSt === "claimed"
+      ? `<button class="c5-claim-btn done" disabled>TAMAMLANDI ✓</button>`
+      : qSt === "active"
+        ? `<div style="font-family:var(--font-mono);font-size:12px;color:var(--amber);font-weight:700;">${qNode.cur} / ${qNode.target} · +${qNode.xp} XP</div>`
+        : `<div style="font-size:11.5px;color:var(--text-dim);">Önceki operasyon gerekli</div>`;
+
+  root.innerHTML = `
+    <div class="c5-qtree-panel">
+      <div class="c1-subtabs">
+        ${Object.keys(QUEST_TREES).map(k => {
+          const hasReady = QUEST_TREES[k].nodes.some(n => state.qStatus[n.id] === "claimable");
+          return `<button class="c1-subtab ${tKey === k ? 'active' : ''} ${hasReady ? 'has-owned' : ''}" data-c5qtree="${k}">
+            ${iconSvg(QUEST_TREES[k].icon, 15)} <span>${QUEST_TREES[k].name}</span> <span class="pill-dot"></span>
+          </button>`;
+        }).join("")}
+      </div>
+      <div class="c5-qtree-stage">${svgLines}${qBubbles}</div>
+      <div class="c5-qnode-detail">
+        <div>
+          <div style="font-size:10px;letter-spacing:0.15em;color:var(--amber);">${tree.name} · OPERASYON DÜĞÜMÜ</div>
+          <div style="font-size:16px;font-weight:800;margin-top:2px;">${qNode.title} <span style="font-size:12px;color:var(--text-mid);font-weight:400;margin-left:8px;">${qNode.desc}</span></div>
+        </div>
+        ${qActionBtn}
+      </div>
+    </div>
+
+    <div class="c5-contracts-panel">
+      <div class="insp-cat">${iconSvg("stamina", 15)} <span>GÜNLÜK &amp; HAFTALIK KONTRATLAR</span></div>
+      <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:2px;">Tamamlanan kontratların XP ödülünü hemen toplayıp yükseltmelerde harca.</div>
+      ${state.contracts.map(c => {
+        const ready = !c.claimed && c.cur >= c.target;
+        const pct = c.cur / c.target;
+        const col = c.claimed ? "#6ee7a8" : ready ? "#ffad40" : "#8ec5ff";
+        return `
+          <div class="c5-contract-card ${ready ? 'claimable' : c.claimed ? 'claimed' : ''}">
+            ${circularGaugeSvg(pct, col, `${c.cur}/${c.target}`, 48)}
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:9.5px;letter-spacing:0.14em;color:${c.tag==='HAFTALIK'?'var(--ice)':'var(--amber)'};font-weight:700;">${c.tag}</div>
+              <div style="font-size:13px;font-weight:700;color:var(--text);">${c.title}</div>
+              <div style="font-size:11px;color:var(--text-dim);">${c.desc}</div>
+            </div>
+            ${c.claimed
+              ? `<button class="c5-claim-btn done" disabled>ALINDI</button>`
+              : ready
+                ? `<button class="c5-claim-btn" data-claim-c="${c.id}">+${c.xp} XP</button>`
+                : `<div style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim);">+${c.xp} XP</div>`}
+          </div>`;
+      }).join("")}
+    </div>`;
+
+  root.querySelectorAll("[data-c5qtree]").forEach(b => {
+    b.onclick = () => {
+      state.c5QTree = b.dataset.c5qtree;
+      state.c5QNode = QUEST_TREES[state.c5QTree].nodes[0].id;
+      playTone("hover");
+      renderC5Quests();
+    };
+  });
+  root.querySelectorAll("[data-c5qnode]").forEach(el => {
+    el.onclick = () => {
+      state.c5QNode = el.dataset.c5qnode;
+      playTone("hover");
+      renderC5Quests();
+    };
+  });
+  const claimBtn = document.getElementById("c5-claim-node");
+  if (claimBtn) claimBtn.onclick = () => claimQuestNode(tKey, qNode.id);
+
+  root.querySelectorAll("[data-claim-c]").forEach(b => {
+    b.onclick = () => claimContract(b.dataset.claimC);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   MASTER RENDER & EVENTS
+   ═══════════════════════════════════════════════════════════════ */
+function renderAll() {
+  document.querySelectorAll(".xp-val").forEach(el => el.textContent = state.xp);
+  renderC1();
+  renderC2();
+  renderC3();
+  renderC4();
+  renderC5();
+  state.lastUnlockedKey = null;
+}
+
+// Top switcher
+document.querySelectorAll(".proto-tab").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".proto-tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll(".concept-view").forEach(v => v.classList.remove("active"));
+    document.getElementById("view-" + btn.dataset.view).classList.add("active");
+    playTone("hover");
+  };
+});
+
+// C1 & C2 mode toggles
+document.querySelectorAll("[data-c1mode]").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("[data-c1mode]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.c1Mode = b.dataset.c1mode;
+    playTone("hover");
+    renderC1();
+  };
+});
+document.querySelectorAll("[data-c2mode]").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("[data-c2mode]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.c2Mode = b.dataset.c2mode;
+    playTone("hover");
+    renderC2();
+  };
+});
+
+// Click empty C4 / C5 power stage to dismiss floating card
+document.getElementById("c4-stage").onclick = () => {
+  if (state.c4Focus || state.c4DrawerChar) {
+    state.c4Focus = null;
+    state.c4DrawerChar = null;
+    renderC4();
+  }
+};
+document.getElementById("c5-power-stage").onclick = () => {
+  if (state.c5PowerFocus) {
+    state.c5PowerFocus = null;
+    renderC5Powers();
+  }
+};
+
+// C5 4-tab switcher
+document.querySelectorAll("[data-c5tab]").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("[data-c5tab]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.c5Tab = b.dataset.c5tab;
+    document.querySelectorAll(".c5-subview").forEach(v => v.classList.remove("active"));
+    document.getElementById("c5-tab-" + state.c5Tab).classList.add("active");
+    playTone("hover");
+    renderC5();
+  };
+});
+
+// Top utility controls
+document.getElementById("btnAddXp").onclick = () => {
+  state.xp += 2500;
+  playTone("unlock");
+  flashXpChips("flash-spend");
+  renderAll();
+};
+document.getElementById("btnReset").onclick = () => {
+  initState();
+  playTone("hover");
+  renderAll();
+};
+document.getElementById("btnSound").onclick = (e) => {
+  soundOn = !soundOn;
+  e.target.textContent = soundOn ? "Ses: AÇIK" : "Ses: KAPALI";
+  e.target.classList.toggle("active-snd", soundOn);
+};
+
+initState();
+renderAll();
+</script>
+</body>
+</html>

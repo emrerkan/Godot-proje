@@ -62,11 +62,11 @@ const CHARACTER_STATS: Dictionary = {
 }
 
 const WEAPON_CONFIGS: Dictionary = {
-	"Tank":     {"damage": 17.0,  "fire_rate": 0.10, "max_ammo": 30, "reload_time": 2.0, "spread_degrees": 3.0, "bullet_speed": 32.0, "is_semi_auto": false, "max_distance": 45.0},
-	"Visioner": {"damage": 18.0,  "fire_rate": 0.09, "max_ammo": 28, "reload_time": 1.7, "spread_degrees": 2.5, "bullet_speed": 32.0, "is_semi_auto": false, "max_distance": 35.0},
-	"Runner":   {"damage": 13.0,  "fire_rate": 0.06, "max_ammo": 40, "reload_time": 1.2, "spread_degrees": 3.5, "bullet_speed": 30.0, "is_semi_auto": false, "max_distance": 25.0},
-	"Sniper":   {"damage": 120.0, "fire_rate": 1.3,  "max_ammo": 5,  "reload_time": 2.5, "spread_degrees": 0.0, "bullet_speed": 80.0, "is_semi_auto": true,  "max_distance": 400.0, "pierce_walls": false, "max_wall_pierces": 1, "wall_damage_mult": 0.50, "one_shot_radius": 18.0, "one_shot_damage": 999.0, "falloff_end": 80.0, "min_damage_ratio": 0.20},  # çember içi (18 m) tek atış, dışı 80 m'ye kadar %20 hasara düşer; en fazla 1 duvar deler (duvar arkasında tek atış iptal, %50 hasar: ≤18 m 60, >18 m düşerek)
-	"Medic":    {"damage": 45.0,  "fire_rate": 0.32, "max_ammo": 10, "reload_time": 2.0, "spread_degrees": 1.5, "bullet_speed": 35.0, "is_semi_auto": true,  "max_distance": 55.0},
+	"Tank":     {"damage": 17.0,  "fire_rate": 0.10, "max_ammo": 30, "reload_time": 2.0, "spread_degrees": 3.0, "bullet_speed": 32.0, "is_semi_auto": false, "max_distance": 45.0, "bullet_variant": &"r2"},
+	"Visioner": {"damage": 18.0,  "fire_rate": 0.09, "max_ammo": 28, "reload_time": 1.7, "spread_degrees": 2.5, "bullet_speed": 32.0, "is_semi_auto": false, "max_distance": 35.0, "bullet_variant": &"r2"},
+	"Runner":   {"damage": 13.0,  "fire_rate": 0.06, "max_ammo": 40, "reload_time": 1.2, "spread_degrees": 3.5, "bullet_speed": 30.0, "is_semi_auto": false, "max_distance": 25.0, "bullet_variant": &"r3"},
+	"Sniper":   {"damage": 120.0, "fire_rate": 1.3,  "max_ammo": 5,  "reload_time": 2.5, "spread_degrees": 0.0, "bullet_speed": 80.0, "is_semi_auto": true,  "max_distance": 400.0, "pierce_walls": false, "max_wall_pierces": 1, "wall_damage_mult": 0.50, "one_shot_radius": 18.0, "one_shot_damage": 999.0, "falloff_end": 80.0, "min_damage_ratio": 0.20, "bullet_variant": &"r4"},  # çember içi (18 m) tek atış, dışı 80 m'ye kadar %20 hasara düşer; en fazla 1 duvar deler (duvar arkasında tek atış iptal, %50 hasar: ≤18 m 60, >18 m düşerek)
+	"Medic":    {"damage": 45.0,  "fire_rate": 0.32, "max_ammo": 10, "reload_time": 2.0, "spread_degrees": 1.5, "bullet_speed": 35.0, "is_semi_auto": true,  "max_distance": 55.0, "bullet_variant": &"r2"},
 }
 
 var peer_id: int = 0
@@ -1908,12 +1908,65 @@ func _update_spawn_blink() -> void:
 			gi.transparency = trans
 
 
+var _aim_ray_tick: int = -1
+var _aim_ray_hit: Dictionary = {}
+var _aim_plane_y: float = 0.0
+var _aim_has_plane_y: bool = false
+
+
+func _get_aim_ray_hit(cam: Camera3D, mouse: Vector2) -> Dictionary:
+	if not Engine.is_in_physics_frame():
+		return {}
+	var tick := Engine.get_physics_frames()
+	if tick == _aim_ray_tick:
+		return _aim_ray_hit
+	_aim_ray_tick = tick
+	var world := get_world_3d()
+	if world == null:
+		_aim_ray_hit = {}
+		_aim_has_plane_y = false
+		return _aim_ray_hit
+	var from := cam.project_ray_origin(mouse)
+	var q := PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(mouse) * 250.0, 1)
+	q.exclude = [get_rid()]
+	_aim_ray_hit = world.direct_space_state.intersect_ray(q)
+	if not _aim_ray_hit.is_empty():
+		var col: Object = _aim_ray_hit["collider"]
+		if col is CharacterBody3D:
+			_aim_plane_y = (col as Node3D).global_position.y
+		else:
+			_aim_plane_y = (_aim_ray_hit["position"] as Vector3).y
+		_aim_has_plane_y = true
+	else:
+		_aim_has_plane_y = false
+	return _aim_ray_hit
+
+
 func _get_aim_target() -> Vector3:
 	return get_aim_target_at(global_position.y + 0.9)
 
 
-## Nişangah ışınının verilen yükseklikteki yatay düzlemi kestiği nokta. Weapon mermiyi namlu yüksekliğindeki
-## noktaya yollar → mermi çizgisi ekranda TAM nişangahın altından geçer (0.9 m düzlemi perspektifte kaydırıyordu).
+## Nişangah ışınının verilen mutlak yükseklikteki yatay düzlemle kesişimi.
+## Weapon yatay atışta (eğim ölü bölgesindeyken) namlu yüksekliği spawn.y ile çağırır →
+## mermi 3B düzlemde ekranda TAM nişangahın merkezinden geçer.
+func get_aim_plane_at(height: float) -> Vector3:
+	if _bot_driven:
+		return _bot_aim if _bot_has_aim else global_position - global_transform.basis.z
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return global_position + Vector3(0, 0, -1)
+	var mouse: Vector2 = GAME_SETTINGS.aim_screen_position(get_viewport())
+	var from  := cam.project_ray_origin(mouse)
+	var dir   := cam.project_ray_normal(mouse)
+	if absf(dir.y) < 0.001:
+		return global_position
+	var t := (height - from.y) / dir.y
+	return from + dir * t
+
+
+## Nişangah ışınının hedef noktası: önce gerçek fizik ışınıyla (rakip / zemin / duvar) kesişim aranır;
+## böylece yüksek bir yere çıkıp aşağıya (ya da aşağıdan yukarıya) nişan alırken paralaks sapması oluşmaz.
+## Işın boşluğa giderse verilen yükseklikteki yatay düzleme düşer.
 func get_aim_target_at(height: float) -> Vector3:
 	if _bot_driven:
 		# Bot: BotBrain'in nişan noktası (host'un kamerası/faresi DEĞİL); henüz yoksa mevcut bakış yönü
@@ -1925,15 +1978,31 @@ func get_aim_target_at(height: float) -> Vector3:
 	var mouse: Vector2 = GAME_SETTINGS.aim_screen_position(get_viewport())
 	var from  := cam.project_ray_origin(mouse)
 	var dir   := cam.project_ray_normal(mouse)
+	var height_offset := height - global_position.y
+	var hit := _get_aim_ray_hit(cam, mouse)
+	if not hit.is_empty():
+		var col: Object = hit["collider"]
+		if col is CharacterBody3D:
+			return (col as Node3D).global_position + Vector3(0, SHOT_AIM_CHEST, 0)
+		var hit_pos: Vector3 = hit["position"]
+		if (hit["normal"] as Vector3).y > 0.6:
+			var target_y := hit_pos.y + height_offset
+			if absf(dir.y) >= 0.001:
+				var th := (target_y - from.y) / dir.y
+				if th > 0.0:
+					return from + dir * th
+			return hit_pos + Vector3(0, height_offset, 0)
+		return hit_pos
 	if absf(dir.y) < 0.001:
 		return global_position
-	# Nişan düzlemi oyuncuya göreli (engebeli haritalarda — kum tepesi, arazi — sabit yükseklik sapıyordu)
-	var t := (height - from.y) / dir.y
+	var fallback_y := (_aim_plane_y + height_offset) if (not Engine.is_in_physics_frame() and _aim_has_plane_y) else height
+	var t := (fallback_y - from.y) / dir.y
 	return from + dir * t
 
 
-## Merminin dikey hedefi (Weapon._pitched): nişangahın altındaki RAKİBİN ya da ZEMİNİN göğüs hizası — farklı katta/yükseklikteki
-## rakip vurulabilsin. Duvar yüzeyi / hiçbir şey → INF (yatay atış, eski davranış). Sadece atış anında (her kare değil).
+## Merminin 3B hedefi (Weapon._aim_forward + Weapon._pitched): nişangahın altındaki RAKİBİN göğüs hizası,
+## ZEMİNİN üstünde nişangah ışınıyla hizalı göğüs hizası, ya da oyuncudan alçaktaki duvar yüzeyi.
+## Aynı/yüksek duvar veya boşluk → INF (yatay atış, eski davranış).
 const SHOT_AIM_CHEST := 1.15   # vuruş kutusu 1.8 m; ölçeksiz namlu ~1.2 m → düzde fark ölü bölgede kalır
 func _get_shot_aim_point() -> Vector3:
 	if _bot_driven:
@@ -1942,17 +2011,24 @@ func _get_shot_aim_point() -> Vector3:
 	if cam == null:
 		return Vector3.INF
 	var mouse: Vector2 = GAME_SETTINGS.aim_screen_position(get_viewport())
-	var from := cam.project_ray_origin(mouse)
-	var q := PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(mouse) * 250.0, 1)
-	q.exclude = [get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var hit := _get_aim_ray_hit(cam, mouse)
 	if hit.is_empty():
 		return Vector3.INF
 	var col: Object = hit["collider"]
 	if col is CharacterBody3D:
 		return (col as Node3D).global_position + Vector3(0, SHOT_AIM_CHEST, 0)
+	var hit_pos: Vector3 = hit["position"]
 	if (hit["normal"] as Vector3).y > 0.6:   # zemin / rampa / platform üstü
-		return (hit["position"] as Vector3) + Vector3(0, SHOT_AIM_CHEST, 0)
+		var from := cam.project_ray_origin(mouse)
+		var dir  := cam.project_ray_normal(mouse)
+		var target_y := hit_pos.y + SHOT_AIM_CHEST
+		if absf(dir.y) >= 0.001:
+			var t := (target_y - from.y) / dir.y
+			if t > 0.0:
+				return from + dir * t
+		return hit_pos + Vector3(0, SHOT_AIM_CHEST, 0)
+	if hit_pos.y < global_position.y - 0.2:   # yüksekteyken aşağıdaki duvar/siper yüzeyi
+		return hit_pos
 	return Vector3.INF
 
 

@@ -16,15 +16,16 @@ seviyeleri yollar → host `players[peer]["upgrades"]` (sanitize) → herkes ayn
 XP: `GameManager.gain_xp(amount, reason)` YEREL (her peer kendine): `_announce_kill_rpc` (kill/taşıyıcı bonusu),
 `_apply_card_pickup_rpc`, `_process` (hayatta kalma/kart taşıma tick'leri), `_end_game_rpc` (maç+zafer, `match_xp`),
 PowerupManager `_set_item_rpc(..., picked_up)` ve `_medic_heal_rpc`. `xp_gained` → HUD `_xp_feed`. UI: MainMenu sol alttaki operatör
-kartında profil seviyesi + XP; sağ üst gezinmedeki **PROFİL** → `_open_profile()` bulanık modal (`_profile_modal`, ESC/✕/dışına tık kapatır)
-içinde `UpgradePage.gd` (oda sekmeleri sadece oyun bulmak için — profil oraya konmayacak, kullanıcı isteği). **UpgradePage kuralları:** stat başına TEK bar,
-ilerleme metni yok ("%40 yükseltildi" yazılmaz), satırda sadece `PlayerProfile.stat_effect_text` ("%15 can artar"), özet kartı yüzde `stat_percent`, güç detayı
-`PowerTrees.change_text`; oyuncuya MUTLAK sayı gösterilmez (kullanıcı kuralı), emoji yok, sade palet (kehribar sadece birincil eylem + XP; CoD tarzı, şimdilik sadece bu ekran). İSTİSNA: güç ağacı düğüm çerçeveleri
-durum renkli `STATE_COLORS` (açık yeşil / sırası gelen sarı / kilitli kırmızı; bağlantı çizgileri de); düğüm ve XP çipi İÇİ SAYDAM, sadece çerçeve
-renkli; açık düğümde yazı/ikon yok (sadece yeşil); KİLİTLİ düğüme tıklamak detay AÇMAZ (`_select_node` reddeder, ret sesi, imleç yasak). Panel yüksekliği SABİT (güç sekmesi
-`custom_minimum_size.y` = karakter sekmesi; stat düğmesi 380×65 → MAKS satırı kısalmaz). İkon kutuları `_icon_box`: arkada `canvas_ui_menu_beam`
-fener lekesi + toz, satır üstünde/odakta yanar (`_process`, `BEAM_IDLE`→`BEAM_LIT`), detay kutusu hep yanık.
-YÜKSELT/AÇ = tema PrimaryButton (aşağıda, ButtonGlow); "XP YETERSİZ" `_set_soft(btn,true)` → stil override + meta `glow_off` (fener yok).
+kartında profil seviyesi + XP. **PROFİL ekranı (2026-12-20, "ana menü çizgisi" — kullanıcı HTML'den seçti: `UI-Design/profil_tasarim_secilen.html`, SİLME):**
+`UpgradePage.gd` (Control, TAM EKRAN MainMenu bölümü; modal/üst çubuk yok): solda eğik altın kenarlı menü kartı (GENEL BAKIŞ / KARAKTER / GÜÇ / GÖREVLER / İSTATİSTİK + ANA MENÜ)
++ operatör kartı, ortada `ProfileStage3D.gd` (SharpViewport; seçili operatör ya da güç modeli, yakın tepeden kamera), sağda sekmenin kartı. Çizim parçaları `ProfileKit.gd` (Plate/Bar/Recent/NodeButton/Links).
+Yerleşim 1920×1080 MUTLAK koordinat, `_fit` orantılı küçültür (UI ölçeği etkisiz). API: `open()` (Genel Bakış + en çok oynanan operatör), `close()`, `refresh()` (seçim korunur), `open_quests_tab(jump)`,
+`stage`, `player_name`, sinyal `exit_requested`. MainMenu `_show_profile_stage(on)`: sahne ilk açılışta tembel kurulur; profil açıkken menü arka planı + zemin logosu çizimi DURUR, kapanınca profil sahnesi durur.
+Girdi `_handle_input` (Godot odağı YOK): Q/E sekme, A/D operatör/güç/grup, oklar, Enter eylem, F tümünü al; gamepad LB/RB, LT/RT, yön, A, X. Metinler elle `tr()`, dil değişince `_build` yeniden kurar.
+**Kurallar (kullanıcı):** yönlendirme düğmesi YOK ("Sıradaki", "Maça gir"); Genel Bakış'ta harcanabilir/bekleyen ödül/toplam XP YAZILMAZ; stat başına TEK bar + yüzde (`stat_percent`), güç detayı
+`PowerTrees.change_text`; oyuncuya MUTLAK stat sayısı gösterilmez, emoji yok; kehribar yalnız XP/ödül/birincil eylem + kart kenarı, seçim beyaz. Düğüm çerçeveleri durum renkli `ProfileKit.STATE_COLORS`
+(açık yeşil / sırası gelen sarı / ödül hazır kehribar / kilitli kırmızı); KİLİTLİ düğüme tıklamak detay AÇMAZ (`_refuse_node`: ret sesi + sallanma, ön koşul parlar).
+Sağ altta TEK eylem `_set_action(go/soft/done/note)`: YÜKSELT/AÇ/ÖDÜLÜ AL = PrimaryButton (ButtonGlow); "XP YETERSİZ" = soft, meta `glow_off`. Seçimde düğmeler yeniden KURULMAZ, yerinde güncellenir (yoksa hover sesi tekrar çalar).
 İkonlar `scenes/ui/IconSet.gd` (statik, `IconSet.make(id, size, color)`; kodla çizilen vektör: health/speed/damage/weapon/stamina/bomb/heal/sat/flash/smoke/trap/lock/check;
 stil: docs/SANAT_KITABI.md "İkon dili v1", UX spec: docs/ux/upgrade-page.md). CharacterSelect kartları yükseltilmiş değer + "SV n". Kurallar/fikir havuzu: docs/PROJE_GECMISI.md §5.
 **Güç ağaçları (HESAP GENELİ)** — `scenes/profile/PowerTrees.gd` (statik, preload): `TREES` (bomb/heal/sat/flash/smoke/trap; düğüm
@@ -34,12 +35,12 @@ Ağ: `register_player(..., powers)` + `_apply_character_selection(..., powers)` 
 Uygulama: PowerupManager `_m(peer)` (kullanan/atan) — sağlık `_use_heal` (kritik çarpan, `_heal_over_time`, grup), fırlatma menzili,
 `_bomb_rpc` atanın fitil/uçuş/yarıçap/sis değerleri (her peer aynı hesap, RPC'ye alan eklenmedi), `_on_bomb_exploded.bind(thrower, team)`
 flaş körlük çarpanları, `_radar_smokes` + `hidden_from_satellite` (Minimap uydu çizimi), Trap.setup koyanın `trap_*` değerleri,
-HUD kurtarma `trap_rescue_time`. UpgradePage: sekmeler KARAKTER/GÜÇ GELİŞİMİ/İSTATİSTİK, güç sekmesi ağaç tuvali (`_draw_links`) + detay paneli.
+HUD kurtarma `trap_rescue_time`. UpgradePage GÜÇ sekmesi: ağaç tuvali `_build_canvas` (görev zincirleriyle ortak) + altta seçili düğüm.
 **İstatistik (YEREL, doğrulanmamış)** — `scenes/profile/MatchStats.gd` (statik, preload; depolama TAMAMEN burada → backend'e geçişte sadece bu dosya değişir):
 `user://stats.cfg`; karakter başına `{matches, wins, kills, deaths}` toplamları, maç listesinden AYRI (son `RECENT_MAX` 100 maç + en iyi maç; eski kayıt atılınca toplamlar düşmez).
 Sonuç `win/loss/draw/abandoned` (draw ve abandoned maç sayılır, galibiyet değil). İSABET tutulmaz (kullanıcı: vurmak = öldürmek). `insights()` = `{text, args}` çeviri anahtarları
 (karakter başına en az 5 maç, eğilim için 25 maç). Kayıt: `GameManager._apply_end_game` (win/loss/draw) + `return_to_menu` (maç sürerken ayrılma → abandoned); `match_live` false (ısınma) ise kaydetmez.
-Test: `_set_save_path_for_tests(yol)`. UI: `scenes/ui/StatsPage.gd` (UpgradePage İSTATİSTİK sekmesi; üst şerit toplamlar, karakter başına öldürme/ölüm çubukları + K/D + MAÇ + KAZANMA, sağda ANALİZ).
+Test: `_set_save_path_for_tests(yol)`. UI: UpgradePage İSTATİSTİK sekmesi (`_build_stats`; eski `StatsPage.gd` artık KULLANILMIYOR, dosya duruyor).
 
 ## Dinamik Görev Sistemi (Aşama 1 — Yerel)
 
@@ -48,7 +49,7 @@ Test: `_set_save_path_for_tests(yol)`. UI: `scenes/ui/StatsPage.gd` (UpgradePage
   - **Sinyaller (`QuestManager.events()`):** `quests_changed()`, `claim_finished(quest_id, reset_key, ok, rewards, error_code)`.
   - **Sözleşmeler:** `apply_match_events(events)` yalnız maç başında `active` olan görevleri ilerletir (`locked` aynı maçta ilerlemez, ön koşul dolunca `newly_unlocked` olur); `prereq_mode` `"all"` / `"any"`; UTC sıfırlama + süresi dolan tamamlanmış görevlerde 7 günlük ödül alma penceresi (`EXPIRED_CLAIM_WINDOW_SEC`); `request_claim()` idempotent (çift XP yok); `get_claim_all_eligible()` / `request_claim_all()` süreli boost (`has_timed_reward`) içerenleri dışarıda bırakır. Testlerde `_set_save_path_for_tests(path)` kullanılır.
 - **Maç İçi Toplayıcı:** `scenes/profile/MatchEventCollector.gd` (`preload`, statik): `begin_match(ctx)` → `record_event(type, meta)` (sıfır maç içi ağ/disk yükü) → normal maç sonunda `flush_to_quests()` (`GameManager._finalize_match_quests`), erken çıkışta `abandon()` tamponu siler; `mark_has_bots()` ile bot görüldüğünde `has_bots = true` kilitlenir; host migration için `get_migration_snapshot()` / `restore_migration_snapshot()`. Kancalar: `GameManager.gd` (`kill`, `card_pickup`, `card_extract_win`, `match_mvp`, `match_complete`) ve `PowerupManager.gd` (`powerup_use`, `ally_heal`).
-- **Arayüz:** `scenes/ui/QuestPage.gd` (`UpgradePage.gd` içinde 4. sekme `"GÖREVLER"`), `scenes/ui/QuestTreeCanvas.gd` (soldan sağa elmas DAG tuvali + `VE`/`VEYA` kapı etiketleri + yakınlaştırma/sığdırma; düğümde `"ÖDÜL ALINDI"` kullanılır, `CharacterSelect.gd` `"ALINDI"` çakışmaz), `scenes/ui/QuestRewardBadges.gd` (kural/ödül çipleri + kehribar bildirim rozeti), `scenes/ui/IconSet.gd` (`trophy`, `card`, `clock`, `bot`, `pvp`, `gift`, `star`, `boost`, `diamond` eklendi → `docs/SANAT_KITABI.md` §8.2).
+- **Arayüz:** `UpgradePage.gd` GÖREVLER sekmesi (`_build_quests`: SÜRELİ iki sütun + ağaç grupları; 2026-12'den beri). Eski `scenes/ui/QuestPage.gd` + `scenes/ui/QuestTreeCanvas.gd` ekranda KULLANILMIYOR, sadece `tools/test_quests.gd` örnekliyor (soldan sağa elmas DAG tuvali + `VE`/`VEYA` kapı etiketleri + yakınlaştırma/sığdırma; düğümde `"ÖDÜL ALINDI"` kullanılır, `CharacterSelect.gd` `"ALINDI"` çakışmaz), `scenes/ui/QuestRewardBadges.gd` (kural/ödül çipleri + kehribar bildirim rozeti), `scenes/ui/IconSet.gd` (`trophy`, `card`, `clock`, `bot`, `pvp`, `gift`, `star`, `boost`, `diamond` eklendi → `docs/SANAT_KITABI.md` §8.2).
 - **Giriş Noktaları & Maç Sonu:** `MainMenu.gd` / `MenuCards3D.gd` (`PROFİL` kehribar rozeti + kısayol şeridi `_open_quests_directly()`), `MatchEndOverlay.gd` (XP & Görev İlerlemesi yan yana kartları + `newly_unlocked` / `TAMAMLANDI` satır animasyonları).
 - **Otomatik Test:** `Godot.exe --headless --path . --script tools/test_quests.gd` (66 kontrol: bot/PvP izolasyonu, PvP olayları, DAG `locked`/`all`/`any`, `abandoned`, idempotent claim + `TÜMÜNÜ AL` boost koruması, canlı `TR↔EN` çeviri, UI örnekleme ve sinyal sızıntısı).
 
@@ -571,7 +572,7 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   bırakıp maddeye kilitlenir, `release_light`). Maddeye tık → `_open_play_panel(key)`: `_make_blur_layer` (BlurBackdrop) + cam kart
   (`PLAY_CARD_SIZE` sayfaya göre, ekranı kaplamaz), başlık "OYNA / …", sayfalar `_pages` + `_status_lbl`. Panel kapalıyken `_set_status`
   → alt orta `_toast`. ESC sırası: şifre modalı → oyun paneli → profil → alt menü. Oda keşfi (`_update_listening`) alt menü veya panel açıkken.
-  PROFİL penceresi başlıksız (UpgradePage ~1000 px), ✕ ekranın sağ üstünde.
+  PROFİL tam ekran bölüm (üst çubuk gizli; bkz. "Profil / XP").
   ODA KUR: ad + şifre yan yana + **HARİTA** (tam satır OptionButton, sağda "EN FAZLA …") + **FORMAT** (4 bölümlü toggle düğme `_size_buttons`,
   sağda "n OYUNCU"; `_update_size_options` haritanın `max_team`'i üstünü kapatır, panel ~810 px,
   son seçim `settings.cfg [room]`) → `create_server(..., {map, team_size})` (yayına ilk andan doğru girer; Lobby ⚙ ile sonra da değişir).

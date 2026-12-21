@@ -11,6 +11,9 @@
 
 ---
 
+> **GÜNCELLEME 2026-12-20:** yerleşim tamamen değişti (tam ekran, "ana menü çizgisi"). Güncel tasarım: `UI-Design/profil_tasarim_secilen.html`, kurallar: `CLAUDE.md` "Profil / XP".
+> Aşağıdaki yerleşim ve odak (focus) bölümleri eski sürüme aittir; yüzde dili, MAKS ve XP yetersiz kuralları geçerlidir.
+
 ## Purpose & Player Need
 
 Oyuncu bu ekrana **"kazandığım XP'yi karakterimi/gücümü güçlendirmeye harcamak"** için gelir.

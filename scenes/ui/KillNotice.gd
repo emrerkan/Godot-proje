@@ -7,6 +7,8 @@
 
 extends Control
 
+const SFX := preload("res://scenes/audio/Sfx.gd")
+
 # ── Kart Ölçüleri & Renk Paleti (Card.gd / MenuCards3D.gd ile birebir) ──
 const CARD_W := 170.0
 const CARD_H := 244.0
@@ -109,8 +111,8 @@ func show_kill(victim_name: String) -> void:
 	_process_queue()
 
 
-## Maç/raunt başında biriken kill kartlarını temizler.
-func clear_cards() -> void:
+## Maç/raunt başında veya oyuncu ölünce biriken kill kartlarını temizler.
+func clear_cards(animated: bool = false) -> void:
 	_run_gen += 1
 	_queue.clear()
 	_is_animating = false
@@ -118,9 +120,21 @@ func clear_cards() -> void:
 	_sparks.clear()
 	_edge_flash_t = 99.0
 	_pen_active = false
-	for c: Control in _cards_layer.get_children():
-		c.queue_free()
+	var old_cards := _cards_layer.get_children()
 	_settled_cards.clear()
+	for c: Node in old_cards:
+		if not is_instance_valid(c):
+			continue
+		if animated and c is Control:
+			var ctrl := c as Control
+			var tw := create_tween()
+			tw.set_parallel(true)
+			tw.tween_property(ctrl, "modulate:a", 0.0, 0.24)
+			tw.tween_property(ctrl, "position:y", ctrl.position.y + 42.0, 0.24)\
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.chain().tween_callback(ctrl.queue_free)
+		else:
+			c.queue_free()
 	_fx.queue_redraw()
 	set_process(false)
 
@@ -156,6 +170,7 @@ func _animate_kill_card(victim_name: String, gen: int) -> void:
 	card.modulate.a = 0.0
 
 	# AŞAMA 1: Alt taraftan büyüyerek ekranın orta-altına çıkış + cam parlama geçişi
+	SFX.play_ui(get_tree(), "kill_card_pop", -6.0, _rng.randf_range(0.96, 1.05))
 	var rise_tw := create_tween()
 	rise_tw.set_parallel(true)
 	rise_tw.tween_property(card, "position", Vector2(base_x, base_y + HERO_PEAK_Y), RISE_PEAK_TIME * fast)\
@@ -184,6 +199,7 @@ func _animate_kill_card(victim_name: String, gen: int) -> void:
 
 	# AŞAMA 2: Satır satır el yazısı animasyonu + kalem ucu + kıvılcımlar
 	var total_write := clampf(float(victim_name.length()) * 0.040, 0.30, 0.58) * fast
+	SFX.play_ui(get_tree(), "kill_card_write", -7.0, _rng.randf_range(0.94, 1.08))
 	await _animate_handwriting(card, total_write, gen)
 	if gen != _run_gen or not is_instance_valid(card):
 		return
@@ -202,6 +218,7 @@ func _animate_kill_card(victim_name: String, gen: int) -> void:
 		return
 
 	# AŞAMA 3: Küçülerek ekranın alt orta kısmına iskambil yelpazesi şeklinde yerleşme
+	SFX.play_ui(get_tree(), "kill_card_settle", -8.0, _rng.randf_range(0.95, 1.05))
 	_settled_cards.append(card)
 	_trim_overflow_cards()
 

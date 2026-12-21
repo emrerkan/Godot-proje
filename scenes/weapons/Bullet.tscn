@@ -1,17 +1,7 @@
-[gd_scene load_steps=5 format=3 uid="uid://bullet_3d_scene"]
+[gd_scene load_steps=4 format=3 uid="uid://bullet_3d_scene"]
 
 [ext_resource type="Script" path="res://scenes/weapons/Bullet.gd" id="1_bullet"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tracer"]
-shading_mode = 0
-albedo_color = Color(1, 0.78, 0.32, 1)
-emission_enabled = true
-emission = Color(1, 0.52, 0.12, 1)
-emission_energy_multiplier = 2.6
-
-[sub_resource type="BoxMesh" id="BoxMesh_tracer"]
-material = SubResource("StandardMaterial3D_tracer")
-size = Vector3(0.055, 0.055, 0.62)
+[ext_resource type="PackedScene" path="res://asset model/mermiler/bullet_r2_m62_tracer.glb" id="2_r2_model"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_1"]
 radius = 0.12
@@ -23,9 +13,9 @@ monitoring = true
 monitorable = false
 script = ExtResource("1_bullet")
 
-[node name="Model" type="MeshInstance3D" parent="."]
-cast_shadow = 0
-mesh = SubResource("BoxMesh_tracer")
+[node name="Model" type="Node3D" parent="."]
+
+[node name="Slug" parent="Model" instance=ExtResource("2_r2_model")]
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("SphereShape3D_1")

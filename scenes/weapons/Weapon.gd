@@ -15,6 +15,7 @@ signal fired
 @export var spread_degrees: float = 2.0
 @export var is_semi_auto: bool = false
 @export var max_distance: float = 60.0
+var bullet_variant: StringName = &"r2"
 ## true: mermi sınırsız duvar deler (Özel Silah). max_wall_pierces > 0: sınırlı duvar delme (Sniper = 1, hasar wall_damage_mult ile düşer)
 var pierce_walls := false
 var max_wall_pierces: int = 0
@@ -73,18 +74,25 @@ func _ready() -> void:
 ## Player her atıştan önce aim_point'i yazar (nişangahın altındaki rakibin/zeminin göğüs hizası; duvar/boşluk = INF).
 ## Yükseklik farkı PITCH_DEADZONE'dan küçükse yatay kalır (düz zeminde mermi hedefin ardında yere gömülmesin).
 const PITCH_DEADZONE := 0.45
-const MAX_PITCH_DEG := 40.0
+const MAX_PITCH_DEG := 65.0
 var aim_point := Vector3.INF
+
+
+## Eğim uygulanacak mı? (Yükseklik farkı ölü bölgeden büyük ve hedef namlunun dibinde değilse)
+func _will_pitch(spawn: Vector3, aim: Vector3) -> bool:
+	if aim == Vector3.INF:
+		return false
+	var dy := aim.y - spawn.y
+	var h := Vector2(aim.x - spawn.x, aim.z - spawn.z).length()
+	return absf(dy) >= PITCH_DEADZONE and h >= 1.0
 
 
 ## Yatay yön + namludan aim_point'e eğim → 3B mermi yönü
 func _pitched(horizontal: Vector3, spawn: Vector3, aim: Vector3) -> Vector3:
-	if aim == Vector3.INF:
+	if not _will_pitch(spawn, aim):
 		return horizontal
 	var dy := aim.y - spawn.y
 	var h := Vector2(aim.x - spawn.x, aim.z - spawn.z).length()
-	if absf(dy) < PITCH_DEADZONE or h < 1.0:
-		return horizontal
 	var p := clampf(atan2(dy, h), -deg_to_rad(MAX_PITCH_DEG), deg_to_rad(MAX_PITCH_DEG))
 	return Vector3(horizontal.x * cos(p), sin(p), horizontal.z * cos(p)).normalized()
 
@@ -120,10 +128,19 @@ func _aim_forward(spawn: Vector3) -> Vector3:
 	var forward: Vector3 = -holder.global_transform.basis.z
 	forward.y = 0
 	forward = forward.normalized()
-	var player := holder.get_parent()
-	if player == null or not player.has_method("get_aim_target_at"):
-		return forward
-	var target: Vector3 = player.get_aim_target_at(spawn.y)
+	var target: Vector3
+	if _will_pitch(spawn, aim_point):
+		target = aim_point
+	else:
+		var player := holder.get_parent()
+		if player == null:
+			return forward
+		if player.has_method("get_aim_plane_at"):
+			target = player.get_aim_plane_at(spawn.y)
+		elif player.has_method("get_aim_target_at"):
+			target = player.get_aim_target_at(spawn.y)
+		else:
+			return forward
 	var to_aim := Vector3(target.x - spawn.x, 0.0, target.z - spawn.z)
 	if to_aim.length() < AIM_CONVERGE_MIN or to_aim.normalized().dot(forward) < 0.5:
 		return forward
@@ -177,6 +194,8 @@ func _spawn_bullet(
 	get_tree().current_scene.add_child(bullet)
 	bullet.global_position = spawn_pos
 	bullet.initialize(direction, bullet_speed, damage, shooter_peer_id, shooter_team_id, p_max_distance)
+	if bullet.has_method("set_variant"):
+		bullet.set_variant(bullet_variant)
 	bullet.pierce_walls = pierce_walls
 	bullet.max_wall_pierces = max_wall_pierces
 	bullet.wall_damage_mult = wall_damage_mult
@@ -197,8 +216,13 @@ func fire_special(shooter_peer_id: int, shooter_team_id: int, aim: Vector3 = Vec
 	var spawn := _safe_spawn_position(true)
 	var holder: Node3D = get_parent()
 	var forward: Vector3 = -holder.global_transform.basis.z
-	if aim != Vector3.INF:
-		var to_aim := Vector3(aim.x - spawn.x, 0.0, aim.z - spawn.z)
+	var target: Vector3 = aim_point if _will_pitch(spawn, aim_point) else aim
+	if not _will_pitch(spawn, aim_point):
+		var player := holder.get_parent()
+		if player != null and player.has_method("get_aim_plane_at"):
+			target = player.get_aim_plane_at(spawn.y)
+	if target != Vector3.INF:
+		var to_aim := Vector3(target.x - spawn.x, 0.0, target.z - spawn.z)
 		if to_aim.length() > 0.5:   # nişan namlunun dibindeyse gövde yönü
 			forward = to_aim
 	forward.y = 0
@@ -243,6 +267,7 @@ func configure(config: Dictionary) -> void:
 	spread_degrees = config.get("spread_degrees", spread_degrees)
 	is_semi_auto   = config.get("is_semi_auto",   is_semi_auto)
 	max_distance     = config.get("max_distance",     max_distance)
+	bullet_variant   = config.get("bullet_variant",   &"r2")
 	pierce_walls     = config.get("pierce_walls",     false)
 	max_wall_pierces = config.get("max_wall_pierces", 0)
 	wall_damage_mult = config.get("wall_damage_mult", 1.0)

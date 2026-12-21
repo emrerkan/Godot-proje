@@ -1,7 +1,7 @@
 78098b89c88a74ebe8c20117b8754620
-::res://::1797517149
-CLAUDE.md::TextFile::-1::1796977883::0::1::::<><><>0<>0<><>::
-default_env.tres::Environment::6696662647191849165::1797517149::0::1::::<><><>0<>0<><>::
+::res://::1797773884
+CLAUDE.md::TextFile::-1::1797773280::0::1::::<><><>0<>0<><>::
+default_env.tres::Environment::6696662647191849165::1797527531::0::1::::<><><>0<>0<><>::
 DOKUMANTASYON.md::TextFile::-1::1793201239::0::1::::<><><>0<>0<><>::
 export_presets.cfg::TextFile::-1::1796985624::0::1::::<><><>0<>0<><>::
 final konular.txt::TextFile::-1::1797420313::0::1::::<><><>0<>0<><>::
@@ -610,7 +610,11 @@ visioner_color.jpg::CompressedTexture2D::1658543722647339201::1794517889::179741
 visioner_normal.png::CompressedTexture2D::2415689859083653420::1794517889::1797412045::1::::<><><>0<>0<>7bdbbd590ee0302c6ebbcfd8200b013d<>res://.godot/imported/visioner_normal.png-0a21040fa9e4d8e833e130da4cd34d02.s3tc.ctex::
 visioner_orm.jpg::CompressedTexture2D::4602042126308564673::1794517889::1797412045::1::::<><><>0<>0<>a4d19352cc9d4ab21f6ad1d847a3c46e<>res://.godot/imported/visioner_orm.jpg-e5d171e3197f749a977f156fef6abd74.s3tc.ctex::
 visioner_rig.scn::PackedScene::-1::1794518770::0::1::::<><><>0<>0<><>::
-::res://asset model/mermiler/::1795519172
+::res://asset model/mermiler/::1797527217
+bullet_r1_762_fmj.glb::PackedScene::7009739268466501664::1797527036::1797527215::1::::<><><>0<>0<>9daa35aee3c38074700acc0232e05724<>res://.godot/imported/bullet_r1_762_fmj.glb-0feaf4d4b5f2da2023c2b98807f7e9d7.scn::
+bullet_r2_m62_tracer.glb::PackedScene::605934235209402104::1797527036::1797527216::1::::<><><>0<>0<>6be1fbd70a006a1dd2bb399eaf6e00a9<>res://.godot/imported/bullet_r2_m62_tracer.glb-bc91d6aa6fba56dc183ed35a3ec1a428.scn::
+bullet_r3_9mm_smg.glb::PackedScene::8309371969777337110::1797527036::1797527216::1::::<><><>0<>0<>86735d0f04161032927a4614e9d5c2c0<>res://.godot/imported/bullet_r3_9mm_smg.glb-8558a69fd0885e330420f69519f7006a.scn::
+bullet_r4_308_sniper.glb::PackedScene::7831055013051214571::1797527036::1797527217::1::::<><><>0<>0<>19a54a3f421009c24772dd676c0b2cb5<>res://.godot/imported/bullet_r4_308_sniper.glb-837adfba13fcbbf5a796298d836d4059.scn::
 Mermi_OyunIci_Tracer_Scale.glb::PackedScene::6173049829793759730::1793460855::1793461308::1::::<><><>0<>0<>00d322e97d276ffcd6c5709ba4bf205b<>res://.godot/imported/Mermi_OyunIci_Tracer_Scale.glb-f757d46c3b82103193b092f897764a74.scn::
 ::res://asset model/silahlar/::1797412474
 bicak.glb::PackedScene::3183483620577858772::1797411949::1797412474::1::::<><><>0<>0<>b6d56c92959d442142f97cbada3bc9bd<>res://.godot/imported/bicak.glb-afb017911e49cede06879acf40930a6c.scn::uid://bjo2x616a3lt3::::res://asset model/silahlar/bicak_Color_fd7933b9-0879-499c-a803-8412fc9d610a.jpg<>uid://bsj4lumiqghoa::::res://asset model/silahlar/bicak_tripo_material_fd7933b9-0879-499c-a803-8412fc9d610a_orm.jpg<>uid://ugl3esstuurs::::res://asset model/silahlar/bicak_tripo_material_fd7933b9-0879-499c-a803-8412fc9d610a_normal.jpg
@@ -717,7 +721,7 @@ T_Military_Shirt3_Skin2_color.png::CompressedTexture2D::1146801405143985076::159
 T_Military_Shirt3_Skin3_color.png::CompressedTexture2D::7567844859254953132::1599431578::1792005953::1::::<><><>0<>0<>6fd8047e650100afd6704744d4da1c95<>res://.godot/imported/T_Military_Shirt3_Skin3_color.png-fb31848b31bc90c56c04d11f91e57245.s3tc.ctex::
 ::res://assets/::1797514530
 ::res://assets/ui/::1797514530
-::res://assets/ui/map_previews/::1797514771
+::res://assets/ui/map_previews/::1797517682
 desert_v3.png::CompressedTexture2D::3516077985917003341::1797517654::1797517682::1::::<><><>0<>0<>25f83f1b4bda26d9dbb8c001cb8b37c1<>res://.godot/imported/desert_v3.png-5e007a9991cf6897bbb80eb706bf4c1d.ctex::
 desert_v3_1.png::CompressedTexture2D::6556841636707001653::1797517655::1797517682::1::::<><><>0<>0<>a8d4f43e265cad188833f5737d40bb5d<>res://.godot/imported/desert_v3_1.png-3a54241232443937cbb92d1efde51bc5.ctex::
 embassy_v3.png::CompressedTexture2D::4018390257564653256::1797517651::1797517682::1::::<><><>0<>0<>d760c3251c518afe9aa4056485f6e3b7<>res://.godot/imported/embassy_v3.png-28778c4110ba372b7e37cb514fc2e6c0.ctex::
@@ -732,7 +736,7 @@ warehouse_v3.png::CompressedTexture2D::6169218863357746718::1797517668::17975176
 ::res://audio/::1793798206
 ::res://audio/music/::1793867854
 background-music.mp3::AudioStreamMP3::9066978749935305225::1793798795::1793798797::1::::<><><>0<>0<>6ed20d8775ceda22c01dacd766f50f5e<>res://.godot/imported/background-music.mp3-c2a0ce3bdcfdf09031dd8ce8b5aa1888.mp3str::
-::res://audio/sfx/::1796394341
+::res://audio/sfx/::1797525287
 bolt.ogg::AudioStreamOggVorbis::7415119381424316433::1395051162::1793710167::1::::<><><>0<>0<>365ef29ad61a40d7b7281f77ec837847<>res://.godot/imported/bolt.ogg-da46a58af21db895ee1140a853756bcb.oggvorbisstr::
 breath_hard_1.wav::AudioStreamWAV::337605202260444454::1793711527::1793711806::1::::<><><>0<>0<>cc65f8981adb887616b1a153e356295a<>res://.godot/imported/breath_hard_1.wav-5b77487b2ab8e327a8d949f6bef1c9aa.sample::
 breath_hard_2.wav::AudioStreamWAV::7629369953663962828::1793711528::1793711806::1::::<><><>0<>0<>d564b2300cd35251689425d3d8729a1b<>res://.godot/imported/breath_hard_2.wav-68028141f394464d5773eac50165d92d.sample::
@@ -750,7 +754,7 @@ crouch_step_1.wav::AudioStreamWAV::280526649838681109::1793711533::1793711806::1
 crouch_step_2.wav::AudioStreamWAV::6450486046352804601::1793711533::1793711806::1::::<><><>0<>0<>d790f6df7f1de88e2edde5d609904a98<>res://.godot/imported/crouch_step_2.wav-e3d12698d7a7bb4f125f81c65daeaf76.sample::
 crouch_step_3.wav::AudioStreamWAV::4388133247837529415::1793711533::1793711806::1::::<><><>0<>0<>0e0a6a9694e849a57b4fac4e86e03fda<>res://.godot/imported/crouch_step_3.wav-9d1ccfb14746e111c8e4cd7ef6f0575e.sample::
 crouch_step_4.wav::AudioStreamWAV::389713830686898142::1793711533::1793711806::1::::<><><>0<>0<>71292a749c130366aba3b7ee0f497fe8<>res://.godot/imported/crouch_step_4.wav-3721531ba777362eb102239f58b2b7d1.sample::
-fener-acma-kapama.mp3::AudioStreamMP3::175358451718678471::1793710640::1793710643::1::::<><><>0<>0<>f552cac1a9c233015dfc4f3cdb73b766<>res://.godot/imported/fener-acma-kapama.mp3-527f984bae59820caab5c2dbbe63351f.mp3str::
+fener-acma-kapama.mp3::AudioStreamMP3::175358451718678471::1797525268::1797525287::1::::<><><>0<>0<>f552cac1a9c233015dfc4f3cdb73b766<>res://.godot/imported/fener-acma-kapama.mp3-527f984bae59820caab5c2dbbe63351f.mp3str::
 flash_bang_01.ogg::AudioStreamOggVorbis::699136232724812247::1546623614::1793710167::1::::<><><>0<>0<>853238757a377eaef12d0e1e39866f6c<>res://.godot/imported/flash_bang_01.ogg-03b1a3cd44299a9e49c74e30a6d2264b.oggvorbisstr::
 flash_bang_04.ogg::AudioStreamOggVorbis::4132257466261507648::1546539912::1793710167::1::::<><><>0<>0<>82848d13efe2c9ed6492d22b2dcbf81b<>res://.godot/imported/flash_bang_04.ogg-1be66e00a7c0af0724fea7a48e1fc063.oggvorbisstr::
 flash_bang_10.ogg::AudioStreamOggVorbis::4231019617876857115::1546539134::1793710167::1::::<><><>0<>0<>fe65fc3e31c6c27d00a438cc51d6f4cc<>res://.godot/imported/flash_bang_10.ogg-b0dbb16f12ae2b8f0604522b2ae85ea4.oggvorbisstr::
@@ -806,15 +810,16 @@ GameManager.gd::GDScript::7747858757678665870::1797411300::0::1::::<>Node<><>0<>
 NetworkManager.gd::GDScript::9209667055640192206::1797411299::0::1::::<>Node<><>0<>0<><>::
 RoomManager.gd::GDScript::5147526031797872081::1792937033::0::1::::<>Node<><>0<>0<><>::
 TeamManager.gd::GDScript::5085910100125812743::1793300921::0::1::::<>Node<><>0<>0<><>::
-TestTuning.gd::GDScript::1580991221280849944::1797517135::0::1::::<>Node<><>0<>0<><>::
+TestTuning.gd::GDScript::1580991221280849944::1797519075::0::1::::<>Node<><>0<>0<><>::
 ::res://data/::1796975999
 quests_default.json::JSON::-1::1796975999::0::1::::<><><>0<>0<><>::
-::res://docs/::1797025990
+::res://docs/::1797773604
 DEVAM_NOTU_SOHBET.md::TextFile::-1::1793371116::0::1::::<><><>0<>0<><>::
 GOREV_VE_DB_TASARIMI.md::TextFile::-1::1796850644::0::1::::<><><>0<>0<><>::
 KARAKTER_TASARIM_PROMPTLARI.md::TextFile::-1::1794501986::0::1::::<><><>0<>0<><>::
-PROJE_GECMISI.md::TextFile::-1::1794951461::0::1::::<><><>0<>0<><>::
+PROJE_GECMISI.md::TextFile::-1::1797773376::0::1::::<><><>0<>0<><>::
 SANAT_KITABI.md::TextFile::-1::1796977851::0::1::::<><><>0<>0<><>::
+STEAM_MULTIPLAYER_VE_PATCHER_PLANI.md::TextFile::-1::1797773604::0::1::::<><><>0<>0<><>::
 ::res://docs/claude_turkce/::1792934414
 README.md::TextFile::-1::1792934414::0::1::::<><><>0<>0<><>::
 ::res://docs/claude_turkce/agents/::1792934233
@@ -865,11 +870,11 @@ SKILL.md::TextFile::-1::1792934436::0::1::::<><><>0<>0<><>::
 06_3d_artist.json::JSON::-1::1797230603::0::1::::<><><>0<>0<><>::
 ::res://docs/ux/::1793863853
 new-powers.md::TextFile::-1::1793863853::0::1::::<><><>0<>0<><>::
-upgrade-page.md::TextFile::-1::1793791029::0::1::::<><><>0<>0<><>::
+upgrade-page.md::TextFile::-1::1797773302::0::1::::<><><>0<>0<><>::
 ::res://scenes/::1795519173
 ::res://scenes/audio/::1794934528
 MenuMusic.gd::GDScript::5863518970988940652::1795610938::0::1::::<>RefCounted<><>0<>0<><>::
-Sfx.gd::GDScript::4601120786997702927::1797408609::0::1::::<>RefCounted<><>0<>0<><>::
+Sfx.gd::GDScript::4601120786997702927::1797525510::0::1::::<>RefCounted<><>0<>0<><>::
 SfxListener.gd::GDScript::4799565186268714370::1793708888::0::1::::<>AudioListener3D<><>0<>0<><>::
 ::res://scenes/benchmark/::1794685097
 Benchmark.gd::GDScript::6364014839129744854::1795534052::0::1::::<>Node<><>0<>0<><>::
@@ -895,7 +900,7 @@ Main.tscn::PackedScene::18548884408::1791960654::0::1::::<><><>0<>0<><>::uid://b
 HandRifle.gd::GDScript::8654881765119272815::1796335193::0::1::::<>SkeletonModifier3D<><>0<>0<><>::
 InvisibilityShimmer.gdshader::Shader::2834899748641519635::1793827364::0::1::::<><><>0<>0<><>::
 OverheadCards3D.gd::GDScript::954644154688499330::1795876336::0::1::::<>Node3D<><>0<>0<><>::
-Player.gd::GDScript::7086428762684814405::1797516671::0::1::::<>CharacterBody3D<><>0<>0<><>::
+Player.gd::GDScript::7086428762684814405::1797577749::0::1::::<>CharacterBody3D<><>0<>0<><>::
 Player.tscn::PackedScene::2036310118231742133::1797517135::0::1::::<><><>0<>0<><>::uid://c77ypgatj76cv::::res://scenes/player/Player.gd<>uid://csenp2rgquxtx::::res://scenes/player/SurvivalistModel.tscn
 SelfVisibility.gdshader::Shader::1226009312003211618::1797517134::0::1::::<><><>0<>0<><>::
 SpineTwistModifier.gd::GDScript::8410650104438760143::1792007269::0::1::::SpineTwistModifier<>SkeletonModifier3D<><>0<>0<><>::
@@ -913,8 +918,8 @@ QuestManager.gd::GDScript::8369403061830862876::1796983673::0::1::::<>RefCounted
 FpsCounter.gd::GDScript::4647926397458315530::1793618674::0::1::::<>CanvasLayer<><>0<>0<><>::
 GameSettings.gd::GDScript::2415301790995857930::1797409811::0::1::::GameSettings<>RefCounted<><>0<>0<><>::
 Lang.gd::GDScript::8106666341045231932::1793300822::0::1::::<>RefCounted<><>0<>0<><>::
-LangEN.gd::GDScript::4404694485949967786::1796977695::0::1::::<>RefCounted<><>0<>0<><>::
-::res://scenes/ui/::1797514770
+LangEN.gd::GDScript::4404694485949967786::1797773023::0::1::::<>RefCounted<><>0<>0<><>::
+::res://scenes/ui/::1797773152
 AlertTestPanel.gd::GDScript::8170637961199222443::1796309973::0::1::::<>Control<><>0<>0<><>::
 BlurBackdrop.gdshader::Shader::7215197929924138539::1795709827::0::1::::<><><>0<>0<><>::
 ButtonGlow.gd::GDScript::4575613962671875788::1793797898::0::1::::<>ColorRect<><>0<>0<><>::
@@ -926,14 +931,14 @@ CharacterSelect.tscn::PackedScene::5265227833291186888::1791462691::0::1::::<><>
 ChatBox.gd::GDScript::4992965310883462549::1796158142::0::1::::ChatBox<>PanelContainer<><>0<>0<><>::
 Crosshair.gd::GDScript::7026228812099379399::1795381000::0::1::::<>Control<><>0<>0<><>::
 DeathRecap.gd::GDScript::7018879047481843138::1797409811::0::1::::<>Control<><>0<>0<><>::
-HUD.gd::GDScript::8879953225524299369::1797506167::0::1::::<>CanvasLayer<><>0<>0<><>::
+HUD.gd::GDScript::8879953225524299369::1797525306::0::1::::<>CanvasLayer<><>0<>0<><>::
 HUD.tscn::PackedScene::344922376::1791902497::0::1::::<><><>0<>0<><>::res://scenes/ui/HUD.gd
 IconSet.gd::GDScript::5514173660624733722::1796975892::0::1::::<>Control<><>0<>0<><>::
-KillNotice.gd::GDScript::8837665884753055991::1797506660::0::1::::<>Control<><>0<>0<><>::
+KillNotice.gd::GDScript::8837665884753055991::1797525512::0::1::::<>Control<><>0<>0<><>::
 LoadingScreen.gd::GDScript::2537174481377333505::1796334943::0::1::::<>CanvasLayer<><>0<>0<><>::
 Lobby.gd::GDScript::4296871368415808814::1797507493::0::1::::<>Control<><>0<>0<><>::
 Lobby.tscn::PackedScene::599431858240::1791901794::0::1::::<><><>0<>0<><>::res://scenes/ui/Lobby.gd
-MainMenu.gd::GDScript::8439908814310268348::1797515372::0::1::::<>Control<><>0<>0<><>::
+MainMenu.gd::GDScript::8439908814310268348::1797772762::0::1::::<>Control<><>0<>0<><>::
 MainMenu.tscn::PackedScene::24787520941091264::1791901250::0::1::::<><><>0<>0<><>::uid://dsimchieg6245::::res://scenes/ui/MainMenu.gd
 MapPreviewBanner.gd::GDScript::8155578933754692183::1797515285::0::1::::<>VBoxContainer<><>0<>0<><>::
 MatchEndOverlay.gd::GDScript::704356288845839368::1797409845::0::1::::<>Control<><>0<>0<><>::
@@ -946,29 +951,32 @@ MenuOverlay.gdshader::Shader::1917707799597340858::1793109218::0::1::::<><><>0<>
 Minimap.gd::GDScript::469848642242604473::1795709833::0::1::::<>Control<><>0<>0<><>::
 NumberStepper.gd::GDScript::2682836895016449447::1793887862::0::1::::<>HBoxContainer<><>0<>0<><>::
 PowerWheel.gd::GDScript::4393936025211017238::1796850496::0::1::::PowerWheel<>Control<><>0<>0<><>::
+ProfileKit.gd::GDScript::1191878930726498054::1797772168::0::1::::<>RefCounted<><>0<>0<><>::
+ProfileStage3D.gd::GDScript::881930075797601762::1797772168::0::1::::<>TextureRect<><>0<>0<><>::
 QuestPage.gd::GDScript::5809177593603952140::1796983708::0::1::::<>VBoxContainer<><>0<>0<><>::
 QuestRewardBadges.gd::GDScript::1098158103755849912::1796975927::0::1::::<>RefCounted<><>0<>0<><>::
 QuestTreeCanvas.gd::GDScript::3050704272130952946::1796977695::0::1::::<>Control<><>0<>0<><>::
-SettingsWindow.gd::GDScript::5973615292798000246::1797507522::0::1::::<>Control<><>0<>0<><>::
+SettingsWindow.gd::GDScript::5973615292798000246::1797518698::0::1::::<>Control<><>0<>0<><>::
 SharpViewport.gd::GDScript::6302344673585518953::1793618596::0::1::::<>TextureRect<><>0<>0<><>::
 StatsPage.gd::GDScript::8535445286980426893::1797409846::0::1::::<>VBoxContainer<><>0<>0<><>::
 TacticalHudWidgets.gd::GDScript::7331348488075267569::1796196558::0::1::::<>RefCounted<><>0<>0<><>::
 ToggleSwitch.gd::GDScript::1557326574484812343::1793887999::0::1::::<>Button<><>0<>0<><>::
 UITheme.gd::GDScript::8308980242542175942::1797409844::0::1::::UITheme<>RefCounted<><>0<>0<><>::
-UpgradePage.gd::GDScript::2551666789966317583::1797507429::0::1::::<>VBoxContainer<><>0<>0<><>::
+UpgradePage.gd::GDScript::2551666789966317583::1797773302::0::1::::<>Control<><>0<>0<><>::
 WeaponRender.gd::GDScript::8698443637256891233::1794691717::0::1::::<>RefCounted<><>0<>0<><>::
 WelcomeBack.gd::GDScript::258204892698687019::1796381188::0::1::::<>Control<><>0<>0<><>::
-::res://scenes/weapons/::1794950340
-Bullet.gd::GDScript::604230341112233499::1796040872::0::1::::<>Area3D<><>0<>0<><>::
-Bullet.tscn::PackedScene::-1::1797411864::0::1::::<><><>0<>0<><>::res://scenes/weapons/Bullet.gd
+::res://scenes/weapons/::1797527214
+Bullet.gd::GDScript::604230341112233499::1797577749::0::1::::<>Area3D<><>0<>0<><>::
+Bullet.tscn::PackedScene::-1::1797527190::0::1::::<><><>0<>0<><>::res://scenes/weapons/Bullet.gd<>res://asset model/mermiler/bullet_r2_m62_tracer.glb
+bullet_tracer_streak.gdshader::Shader::4597199299282317049::1797527178::0::1::::<><><>0<>0<><>::
 SpecialGunFx.gd::GDScript::6178131228615577730::1793863832::0::1::::<>RefCounted<><>0<>0<><>::
 special_laser.gdshader::Shader::3617615159348561470::1793863833::0::1::::<><><>0<>0<><>::
 special_tracer.gdshader::Shader::1587195906286298883::1793863841::0::1::::<><><>0<>0<><>::
-Weapon.gd::GDScript::7535938827061385862::1796041765::0::1::::<>Node3D<><>0<>0<><>::
+Weapon.gd::GDScript::7535938827061385862::1797577749::0::1::::<>Node3D<><>0<>0<><>::
 Weapon.tscn::PackedScene::-1::1791462691::0::1::::<><><>0<>0<><>::res://scenes/weapons/Weapon.gd
 ::res://scenes/world/::1796381188
 Bomb.gd::GDScript::3073748922878818649::1797418203::0::1::::<>Node3D<><>0<>0<><>::
-CameraController.gd::GDScript::845686837757443432::1797367853::0::1::::<>Camera3D<><>0<>0<><>::
+CameraController.gd::GDScript::845686837757443432::1797518840::0::1::::<>Camera3D<><>0<>0<><>::
 Card.gd::GDScript::9150526131268287527::1795876641::0::1::::<>Area3D<><>0<>0<><>::
 Card.tscn::PackedScene::1066469952893646391::1796381188::0::1::::<><><>0<>0<><>::uid://d3mt3fyk2yvxv::::res://scenes/world/Card.gd<>uid://b78t2u7dgv8qg::::res://scenes/world/ProximityReveal.gd
 Door.gd::GDScript::4147028726566523735::1794594898::0::1::::<>Area3D<><>0<>0<><>::

@@ -1,0 +1,1 @@
+- [PROFİL ekranı enerji](feedback_profil_ekrani_enerji.md) — kullanıcı nötr gri ekranı "yavan, sönük" buldu; bubble/radar fikirlerini tekrarlama
