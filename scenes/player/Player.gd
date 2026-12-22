@@ -2596,4 +2596,5 @@ func _setup_ally_name_label() -> void:
 	name_label.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
 	name_label.position = Vector3(0, 2.85, 0)  # büyütülmüş gövdenin (CHARACTER_VISUAL_SCALE) başı üstü, kart göstergesinin (3.3) altı
 	name_label.no_depth_test = true
+	name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED   # tam kameraya dönük (yalnız Y dönüşü tepeden basık gösteriyordu)
 	name_label.visible = _is_local_ally() and not is_dead

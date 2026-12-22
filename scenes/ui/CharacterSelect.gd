@@ -113,7 +113,7 @@ var _ins_weapon_lbl: Label = null
 var _ins_power_icon_wrap: Control = null
 var _ins_power_lbl: Label = null
 var _ins_extras_row: HBoxContainer = null
-var _stat_rows: Dictionary = {}   # stat_key -> {val, bonus, base, ext}
+var _stat_rows: Dictionary = {}   # stat_key -> {bonus, base, ext} — mutlak sayı YAZILMAZ (kullanıcı kuralı)
 var _shown_char: String = ""
 
 
@@ -1064,8 +1064,6 @@ func _build_bottom_briefing() -> Control:
 		var klbl := UITheme.label(UITheme.upper_tr(key), 14, UITheme.TEXT_DIM, UITheme.font_caps)
 		klbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(klbl)
-		var vlbl := UITheme.label("", 16, UITheme.TEXT, UITheme.font_mono)
-		top.add_child(vlbl)
 		var blbl := UITheme.label("", 13, UITheme.SIGNAL, UITheme.font_mono)
 		top.add_child(blbl)
 		cell.add_child(top)
@@ -1088,7 +1086,7 @@ func _build_bottom_briefing() -> Control:
 		cell.add_child(track)
 
 		grid.add_child(cell)
-		_stat_rows[key] = {"val": vlbl, "bonus": blbl, "base": base_fill, "ext": bonus_fill}
+		_stat_rows[key] = {"bonus": blbl, "base": base_fill, "ext": bonus_fill}
 
 	_ins_extras_row = HBoxContainer.new()
 	_ins_extras_row.add_theme_constant_override("separation", 10)
@@ -1452,13 +1450,12 @@ func _update_briefing(char_name: String, taken: Dictionary, my_char: String) -> 
 			cur_v = base_v * m
 			var lv_s := int(levels.get(mk, 0))
 			if lv_s > 0:
-				bonus_txt = "  (+%%%d)" % PROFILE.stat_percent(mk, lv_s)
+				bonus_txt = "+%%%d" % PROFILE.stat_percent(mk, lv_s)
 		var max_v := float(STAT_MAX[key])
 		var base_r := clampf(base_v / max_v, 0.0, 1.0)
 		var cur_r := clampf(cur_v / max_v, base_r, 1.0)
 
 		var row: Dictionary = _stat_rows[key]
-		(row["val"] as Label).text = ("%.1f" % cur_v) if key == "Hız" else str(int(round(cur_v)))
 		(row["bonus"] as Label).text = bonus_txt
 		var bf: ColorRect = row["base"]
 		bf.anchor_left = 0.0

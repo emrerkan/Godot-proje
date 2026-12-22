@@ -14,6 +14,7 @@ const PROFILE := preload("res://scenes/profile/PlayerProfile.gd")
 const ICONS := preload("res://scenes/ui/IconSet.gd")
 const WEAPON_RENDER := preload("res://scenes/ui/WeaponRender.gd")
 const MATCH_END := preload("res://scenes/ui/MatchEndOverlay.gd")
+const SCOREBOARD := preload("res://scenes/ui/Scoreboard.gd")
 const HUD_WIDGETS := preload("res://scenes/ui/TacticalHudWidgets.gd")
 const POWER_WHEEL := preload("res://scenes/ui/PowerWheel.gd")
 ## Güç slotu sol-alt HUD panelinin sağında (27 kenar + 472 panel + 19 boşluk)
@@ -113,13 +114,9 @@ var _blind_fade := 1.0
 var _death_overlay: Control          # DeathRecap.gd — BF1 tarzı alt bilgi bandı
 var _kill_notice: Control            # KillNotice.gd — öldürünce orta altta bildirim
 var _duel: Dictionary = {}           # rakip peer → [benim ona leşim, onun bana leşi] (ölüm bandı "SEN – RAKİP")
-var _scoreboard_panel: PanelContainer
-var _scoreboard_content: GridContainer
+var _top: Control                    # HUD'un üstündeki katman (skor tablosu + maç sonu): maç bitince _root gizlenir, bu kalır
+var _scoreboard: Control             # Scoreboard.gd — TAB tablosu
 var _scoreboard_visible := false
-var _sb_title_font: FontVariation   # skor tablosu: kalın OLMAYAN başlık/etiket fontları
-var _sb_caps_font: FontVariation
-var _sb_title: Label
-var _sb_underline: ColorRect
 var _pause_panel: Control
 var _end_overlay: Control            # MatchEndOverlay.gd — efektli oyun sonu & XP sunumu
 var _chat: ChatBox
@@ -183,7 +180,6 @@ func _ready() -> void:
 	_setup_chat()
 	_setup_minimap()
 	_setup_death_overlay()
-	_setup_scoreboard()
 	_crosshair = preload("res://scenes/ui/Crosshair.gd").new()
 	_root.add_child(_crosshair)  # menülerin altında kalsın — menü açıkken zaten gizlenir
 	_power_wheel = POWER_WHEEL.new()
@@ -193,7 +189,7 @@ func _ready() -> void:
 	_setup_pause_menu()
 	_settings_window = preload("res://scenes/ui/SettingsWindow.gd").new()
 	_root.add_child(_settings_window)   # pause menüsünün üstünde
-	_setup_end_overlay()
+	_setup_top_layer()
 
 	_update_objective()
 	if GameManager.state == GameManager.State.CHARACTER_SELECT:
@@ -234,12 +230,9 @@ func _process(delta: float) -> void:
 		and not _pause_panel.visible
 	if tab != _scoreboard_visible:
 		_scoreboard_visible = tab
-		_scoreboard_panel.visible = tab
-		if tab:
-			_refresh_scoreboard()
-			# Oyun sonu ekranı açıkken tablo onun ÜSTÜNDE görünsün
-			if _end_overlay.visible:
-				_scoreboard_panel.get_parent().move_to_front()
+		_scoreboard.set_open(tab)
+		_crosshair.modulate.a = 0.0 if tab else 1.0   # tablonun üstüne çizilmesin (gizlemek fareyi serbest bırakırdı)
+	_root.visible = not _end_overlay.visible   # maç sonunda göstergeler arkada görünmesin
 
 	_update_carrier_bar_position()
 	_update_trap_bar_position()
@@ -309,6 +302,7 @@ func _process(delta: float) -> void:
 		_objective_chip.modulate.a = 0.75 + 0.25 * sin(Time.get_ticks_msec() / 150.0)
 	else:
 		_objective_chip.modulate.a = 1.0
+	_update_rule_chip(delta)
 
 
 ## Ölüm bandı (gerçek ölüm ya da U paneli önizlemesi) görünürken kart + güç kutusu söner, bant kapanınca geri gelir.
@@ -1054,73 +1048,6 @@ func _present_kill(_victim_peer_id: int, _method: int, vname: String, _vcol: Col
 	_kill_notice.show_kill(vname)
 
 
-func _setup_scoreboard() -> void:
-	# Panel ekranın ORTA kutusuna sabit: soldan/sağdan %22, yukarıdan/aşağıdan %30 boşluk
-	# (oyuncu sayısından bağımsız — sığmazsa içeride kaydırma güvenliği var).
-	# Skor tablosunda KALIN yazı yok (kullanıcı) → embolden'sız, sadece harf aralıklı varyasyonlar.
-	_sb_title_font = FontVariation.new()
-	_sb_title_font.base_font = UITheme.font_regular
-	_sb_title_font.spacing_glyph = 8
-	_sb_caps_font = FontVariation.new()
-	_sb_caps_font.base_font = UITheme.font_regular
-	_sb_caps_font.spacing_glyph = 3
-	var holder := Control.new()
-	holder.set_anchors_preset(Control.PRESET_FULL_RECT)
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(holder)
-
-	_scoreboard_panel = PanelContainer.new()
-	_scoreboard_panel.anchor_left = 0.22
-	_scoreboard_panel.anchor_right = 0.78
-	_scoreboard_panel.anchor_top = 0.3
-	_scoreboard_panel.anchor_bottom = 0.7
-	_scoreboard_panel.offset_left = 0.0
-	_scoreboard_panel.offset_right = 0.0
-	_scoreboard_panel.offset_top = 0.0
-	_scoreboard_panel.offset_bottom = 0.0
-	_scoreboard_panel.clip_contents = true
-	var st := UITheme.style(Color(UITheme.SURFACE, 0.78), 10, UITheme.BORDER, 1, 18, 12)
-	st.shadow_color = Color(0, 0, 0, 0.5)
-	st.shadow_size = 30
-	_scoreboard_panel.add_theme_stylebox_override("panel", st)
-	_scoreboard_panel.visible = false
-	holder.add_child(_scoreboard_panel)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	_scoreboard_panel.add_child(box)
-	var title := UITheme.label("SKOR TABLOSU", 26, UITheme.TEXT, _sb_title_font)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	_sb_title = title
-	# Başlığın altında kısa çizgi: yazıdan biraz taşar, paneli boydan boya kaplamaz; altında boşluk
-	box.add_child(_vspace(2))
-	var line_wrap := CenterContainer.new()
-	box.add_child(line_wrap)
-	_sb_underline = ColorRect.new()
-	_sb_underline.color = Color(1, 1, 1, 0.55)
-	_sb_underline.custom_minimum_size = Vector2(title.get_minimum_size().x + 48.0, 1)
-	line_wrap.add_child(_sb_underline)
-	box.add_child(_vspace(10))
-
-	# Takımlar yan yana tek satırda (1×4, lobi sırası); sığmazsa dikey kaydırma
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	box.add_child(scroll)
-
-	_scoreboard_content = GridContainer.new()
-	_scoreboard_content.columns = 4
-	_scoreboard_content.add_theme_constant_override("h_separation", 14)
-	_scoreboard_content.add_theme_constant_override("v_separation", 10)
-	_scoreboard_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_scoreboard_content)
-	_ignore_mouse_recursive(holder)
-	scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-
-
 func _setup_pause_menu() -> void:
 	_pause_panel = ColorRect.new()
 	(_pause_panel as ColorRect).color = Color(0, 0, 0, 0.6)
@@ -1169,9 +1096,17 @@ func _setup_pause_menu() -> void:
 	box.add_child(quit)
 
 
-func _setup_end_overlay() -> void:
+## HUD'un üstünde kalan katman: maç sonu + onun da üstünde skor tablosu (maç bitince TAB ile bakılabilsin)
+func _setup_top_layer() -> void:
+	_top = Control.new()
+	_top.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top.theme = UITheme.theme
+	add_child(_top)
 	_end_overlay = MATCH_END.new()
-	_root.add_child(_end_overlay)
+	_top.add_child(_end_overlay)
+	_scoreboard = SCOREBOARD.new()
+	_top.add_child(_scoreboard)
 
 
 # ─────────────────────────────────────────────
@@ -1192,26 +1127,6 @@ func _vspace(h: float) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0, h)
 	return c
-
-
-## translate_first false: ilk sütun oyuncu adı — otomatik çeviri kapalı (adı bir anahtara denk gelmesin)
-func _score_columns_row(a: String, b: String, c: String, d: String, color: Color, font: Font, font_size: int, translate_first := true) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	var widths := [0.0, 70.0, 26.0, 26.0]
-	var texts := [a, b, c, d]
-	for i in range(4):
-		var lbl := UITheme.label(texts[i], font_size, color, font)
-		if i == 0:
-			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			if not translate_first:
-				lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		else:
-			lbl.custom_minimum_size = Vector2(widths[i], 0)
-			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if i > 1 else HORIZONTAL_ALIGNMENT_LEFT
-		row.add_child(lbl)
-	return row
 
 
 func _get_local_team() -> int:
@@ -1405,229 +1320,6 @@ func _on_ammo_changed(current: int, total: int, reloading: bool) -> void:
 
 
 # ─────────────────────────────────────────────
-#  Skor + skor tablosu
-# ─────────────────────────────────────────────
-
-func _refresh_scoreboard() -> void:
-	for child in _scoreboard_content.get_children():
-		child.queue_free()
-
-	var local_id := NetworkManager.get_local_id()
-	var local_team := _get_local_team()
-	# Dil değişmiş olabilir → çizgi başlık genişliğini izlesin
-	_sb_underline.custom_minimum_size.x = _sb_title.get_minimum_size().x + 48.0
-
-	if GameManager.is_deathmatch():
-		_scoreboard_content.columns = 1
-		_build_deathmatch_scoreboard(local_id)
-		_ignore_mouse_recursive(_scoreboard_content)
-		return
-	_scoreboard_content.columns = 4
-
-	# Oyuncuları takımlara göre grupla
-	var teams: Dictionary = {}  # team_id -> Array[int]
-	for pid in NetworkManager.players:
-		var tid: int = NetworkManager.players[pid].get("team_id", -1)
-		if tid < 0:
-			continue
-		if not teams.has(tid):
-			teams[tid] = []
-		teams[tid].append(int(pid))
-
-	# Takımlar SABİT lobi sırasında (Mavi, Kırmızı, Yeşil, Sarı) — skora göre yer değiştirmez (kullanıcı)
-	var team_ids: Array = teams.keys()
-	team_ids.sort()
-
-	for tid: int in team_ids:
-		var team_color: Color = TeamManager.get_color(tid)
-		var team_peers: Array = teams[tid]
-		var group := VBoxContainer.new()
-		group.add_theme_constant_override("separation", 2)
-		group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		group.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		_scoreboard_content.add_child(group)
-
-		# Takım başlığı (sütun etiketleri K / Ö de burada — ayrı başlık satırı yok)
-		var header := PanelContainer.new()
-		var hs := UITheme.style(Color(team_color, 0.14), 6, Color.TRANSPARENT, 0, 10, 3)
-		hs.border_width_left = 4
-		hs.border_color = team_color
-		header.add_theme_stylebox_override("panel", hs)
-		group.add_child(header)
-		var hrow := HBoxContainer.new()
-		hrow.add_theme_constant_override("separation", 6)
-		header.add_child(hrow)
-		var tname := UITheme.label(UITheme.team_tag(tid), 15, team_color, _sb_caps_font)
-		tname.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tname.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		hrow.add_child(tname)
-		var tkills := UITheme.label(tr("%d KILL") % TeamManager.scores.get(tid, 0), 14, UITheme.TEXT, _sb_caps_font)
-		tkills.custom_minimum_size = Vector2(70, 0)
-		hrow.add_child(tkills)
-		for col_text: String in ["K", "Ö"]:
-			var cl := UITheme.label(col_text, 15, UITheme.TEXT_DIM, _sb_caps_font)
-			cl.custom_minimum_size = Vector2(26, 0)
-			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			hrow.add_child(cl)
-
-		# Oyuncuları kill'e göre sırala
-		team_peers.sort_custom(func(a: int, b: int) -> bool:
-			var ka: int = GameManager.player_stats.get(a, {"kills": 0})["kills"]
-			var kb: int = GameManager.player_stats.get(b, {"kills": 0})["kills"]
-			return ka > kb
-		)
-
-		for pid: int in team_peers:
-			var data: Dictionary = NetworkManager.players[pid]
-			var stats: Dictionary = GameManager.player_stats.get(pid, {"kills": 0, "deaths": 0})
-			var is_me: bool = pid == local_id
-			var player_name: String = data.get("name", "???")
-			# Kart taşıyıcısı sadece kendi takımında gösterilir (adın önünde küçük kart dikdörtgeni)
-			var show_card: bool = GameManager.is_card_carrier(pid) and tid == local_team
-			if is_me:
-				player_name = tr("%s  (Sen)") % player_name
-			var row_panel := PanelContainer.new()
-			row_panel.add_theme_stylebox_override("panel",
-				UITheme.style(Color(1, 1, 1, 0.05) if is_me else Color.TRANSPARENT, 4, Color.TRANSPARENT, 0, 10, 1))
-			# Rakip takımların karakter seçimi gizli (kullanıcı) — sadece kendi takımın görünür
-			var char_text: String = String(data.get("character", "—")) if tid == local_team else "—"
-			var score_row := _score_columns_row(player_name, char_text,
-				str(stats.get("kills", 0)), str(stats.get("deaths", 0)),
-				UITheme.TEXT if is_me else Color(UITheme.TEXT, 0.8), UITheme.font_regular, 15, false)
-			if NetworkManager.is_bot(pid):
-				# Bot satırı: adın yanında küçük soluk "BOT" etiketi
-				var bot_tag := UITheme.label("BOT", 14, UITheme.TEXT_DIM, _sb_caps_font)
-				bot_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				score_row.add_child(bot_tag)
-				score_row.move_child(bot_tag, 1)
-			if show_card:
-				var card_icon := Panel.new()
-				card_icon.custom_minimum_size = Vector2(9, 13)
-				card_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				card_icon.add_theme_stylebox_override("panel", StyleBoxFlat.new())
-				_set_card_icon(card_icon, true)
-				score_row.add_child(card_icon)
-				score_row.move_child(card_icon, 0)
-			row_panel.add_child(score_row)
-			group.add_child(row_panel)
-	_ignore_mouse_recursive(_scoreboard_content)
-
-
-## Deathmatch bireysel TAB skor tablosu: yukarıdan aşağıya tek liste, lobi takım rengi + karakter + K/Ö + MVP
-func _build_deathmatch_scoreboard(local_id: int) -> void:
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 3)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scoreboard_content.add_child(list)
-
-	# Sütun başlıkları
-	var hdr := PanelContainer.new()
-	var hs := UITheme.style(Color(UITheme.ACCENT, 0.12), 6, Color.TRANSPARENT, 0, 14, 5)
-	hs.border_width_left = 4
-	hs.border_color = UITheme.ACCENT
-	hdr.add_theme_stylebox_override("panel", hs)
-	list.add_child(hdr)
-	var hrow := HBoxContainer.new()
-	hrow.add_theme_constant_override("separation", 10)
-	hdr.add_child(hrow)
-	var h_rank := UITheme.label("#", 14, UITheme.TEXT_DIM, _sb_caps_font)
-	h_rank.custom_minimum_size = Vector2(36, 0)
-	h_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hrow.add_child(h_rank)
-	var h_player := UITheme.label("OYUNCU", 14, UITheme.TEXT_DIM, _sb_caps_font)
-	h_player.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hrow.add_child(h_player)
-	var h_char := UITheme.label("KARAKTER", 14, UITheme.TEXT_DIM, _sb_caps_font)
-	h_char.custom_minimum_size = Vector2(130, 0)
-	hrow.add_child(h_char)
-	for col_t: String in ["K", "Ö"]:
-		var cl := UITheme.label(col_t, 14, UITheme.TEXT_DIM, _sb_caps_font)
-		cl.custom_minimum_size = Vector2(40, 0)
-		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		hrow.add_child(cl)
-	var h_mvp := UITheme.label("DURUM", 14, UITheme.TEXT_DIM, _sb_caps_font)
-	h_mvp.custom_minimum_size = Vector2(82, 0)
-	h_mvp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hrow.add_child(h_mvp)
-
-	var rows := GameManager.get_deathmatch_ranking()
-	var dm_cards := GameManager.is_deathmatch_cards()
-	var mvps := [] if dm_cards else GameManager.get_deathmatch_mvps()
-	var mvp_map: Dictionary = {}
-	for m: Dictionary in mvps:
-		mvp_map[int(m["peer_id"])] = int(m["rank"])
-
-	var glyphs: Array = UITheme.TEAM_GLYPHS
-	for r: Dictionary in rows:
-		var pid: int = int(r["peer_id"])
-		var tid: int = int(r["team_id"])
-		var rk: int = int(r["rank"])
-		var is_me: bool = pid == local_id
-		var tcol: Color = TeamManager.get_color(tid)
-		var glyph: String = glyphs[tid] if tid >= 0 and tid < glyphs.size() else "○"
-
-		var row_panel := PanelContainer.new()
-		var rs := UITheme.style(Color(UITheme.ACCENT, 0.12) if is_me else Color(1, 1, 1, 0.025), 5, Color.TRANSPARENT, 0, 14, 4)
-		if is_me:
-			rs.border_width_left = 3
-			rs.border_color = UITheme.ACCENT
-		row_panel.add_theme_stylebox_override("panel", rs)
-		list.add_child(row_panel)
-
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		row_panel.add_child(row)
-
-		var rk_lbl := UITheme.label("#%d" % rk, 16, UITheme.ACCENT if mvp_map.has(pid) else UITheme.TEXT_DIM, UITheme.font_mono)
-		rk_lbl.custom_minimum_size = Vector2(36, 0)
-		rk_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		row.add_child(rk_lbl)
-
-		var pname: String = String(r["name"])
-		if is_me:
-			pname = tr("%s  (Sen)") % pname
-		var name_lbl := UITheme.label("%s  %s" % [glyph, pname], 16, tcol, UITheme.font_bold if is_me else UITheme.font_regular)
-		name_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		row.add_child(name_lbl)
-
-		if NetworkManager.is_bot(pid):
-			var bot_tag := UITheme.label("BOT", 14, UITheme.TEXT_DIM, _sb_caps_font)
-			bot_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(bot_tag)
-
-		var char_name: String = String(r["character"])
-		var char_lbl := UITheme.label(char_name if not char_name.is_empty() else "—", 15, Color(UITheme.TEXT, 0.8), UITheme.font_regular)
-		char_lbl.custom_minimum_size = Vector2(130, 0)
-		row.add_child(char_lbl)
-
-		var k_lbl := UITheme.label(str(int(r["kills"])), 16, UITheme.TEXT, UITheme.font_mono)
-		k_lbl.custom_minimum_size = Vector2(40, 0)
-		k_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		row.add_child(k_lbl)
-
-		var d_lbl := UITheme.label(str(int(r["deaths"])), 16, UITheme.TEXT_DIM, UITheme.font_mono)
-		d_lbl.custom_minimum_size = Vector2(40, 0)
-		d_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		row.add_child(d_lbl)
-
-		var mvp_text := "—"
-		var mvp_col := Color(UITheme.TEXT_DIM, 0.45)
-		if dm_cards:
-			if is_me and GameManager.is_card_carrier(pid):
-				mvp_text = tr("KART")
-				mvp_col = UITheme.SUCCESS
-		elif mvp_map.has(pid):
-			mvp_text = tr("%d. MVP") % int(mvp_map[pid])
-			mvp_col = UITheme.ACCENT
-		var mvp_lbl := UITheme.label(mvp_text, 15, mvp_col, _sb_caps_font)
-		mvp_lbl.custom_minimum_size = Vector2(82, 0)
-		mvp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(mvp_lbl)
-
-
-# ─────────────────────────────────────────────
 #  Kart / hedef + uyarı bandı
 # ─────────────────────────────────────────────
 
@@ -1689,6 +1381,8 @@ func _show_countdown(n: int) -> void:
 func _on_match_started() -> void:
 	var was_warmup := not _warmup_text.is_empty()   # migration'da da game_started gelir — orada bant yok
 	_warmup_text = ""
+	if was_warmup:
+		_rule_left = RULE_SHOW_TIME
 	_show_countdown(0)
 	_update_objective()
 	if was_warmup:
@@ -1743,7 +1437,24 @@ func _update_time_chip() -> void:
 		_show_banner("SON 1 DAKİKA", UITheme.ACCENT)
 
 
+## "EN ÇOK ÖLDÜREN TAKIM KAZANIR": maç başında RULE_SHOW_TIME sn görünür, son RULE_FADE_TIME sn'de söner; geriye süre çipi kalır
+const RULE_SHOW_TIME := 6.0
+const RULE_FADE_TIME := 0.6
+var _rule_left := 0.0
+var _objective_is_rule := false
+
+
+func _update_rule_chip(delta: float) -> void:
+	if not _objective_is_rule:
+		_objective_chip.visible = true
+		return
+	_rule_left = maxf(_rule_left - delta, 0.0)
+	_objective_chip.visible = _rule_left > 0.0
+	_objective_chip.modulate.a = clampf(_rule_left / RULE_FADE_TIME, 0.0, 1.0)
+
+
 func _update_objective() -> void:
+	_objective_is_rule = false
 	var local_id := NetworkManager.get_local_id()
 	var local_team := _get_local_team()
 	var text := ""
@@ -1769,6 +1480,7 @@ func _update_objective() -> void:
 			text = tr("LİDER: %s (%d)  ·  SEN: #%d (%d)") % [String(leader["name"]), int(leader["kills"]), my_rk, my_k]
 	elif _is_timed():
 		text = tr("EN ÇOK ÖLDÜREN TAKIM KAZANIR")
+		_objective_is_rule = true
 	elif GameManager.get_card_total() > 1:
 		var total: int = GameManager.get_card_total()
 		var mine: int = GameManager.get_team_cards(local_team)
@@ -1854,6 +1566,7 @@ func _toggle_alert_test() -> void:
 
 ## Test: hedef çipini verilen görünümle çiz (bir sonraki gerçek olay eski haline döndürür)
 func debug_objective(text: String, col: Color, cards_mode := false, taken := 0, total := 0) -> void:
+	_objective_is_rule = false   # test önizlemesi sönmesin
 	_objective_lbl.text = tr(text)
 	_objective_lbl.add_theme_color_override("font_color", col)
 	_card_slots.visible = cards_mode
@@ -2269,9 +1982,6 @@ func _on_kill_happened(killer_peer_id: int, victim_peer_id: int, method: int) ->
 
 	_add_kill_feed_row(kname, kcol, vname, vcol, border, icon_key, kchar)
 
-	if _scoreboard_visible:
-		_refresh_scoreboard()
-
 
 func _add_kill_feed_row(kname: String, kcol: Color, vname: String, vcol: Color, border: Color, icon_key: String, kchar := "") -> void:
 	# Maksimum KILL_FEED_MAX satır — en eskiyi hemen çıkar
@@ -2354,8 +2064,9 @@ func _on_game_ended(winning_team: int) -> void:
 	_pause_panel.hide()
 	if _settings_window != null:
 		_settings_window.close()
-	_scoreboard_panel.hide()
+	_scoreboard.set_open(false)
 	_scoreboard_visible = false
+	_crosshair.modulate.a = 1.0
 	_death_overlay.hide()
 	var local_id := NetworkManager.get_local_id()
 	var stats: Dictionary = GameManager.player_stats.get(local_id, {"kills": 0, "deaths": 0})

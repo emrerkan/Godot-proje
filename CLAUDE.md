@@ -27,7 +27,7 @@ Girdi `_handle_input` (Godot odağı YOK): Q/E sekme, A/D operatör/güç/grup, 
 (açık yeşil / sırası gelen sarı / ödül hazır kehribar / kilitli kırmızı); KİLİTLİ düğüme tıklamak detay AÇMAZ (`_refuse_node`: ret sesi + sallanma, ön koşul parlar).
 Sağ altta TEK eylem `_set_action(go/soft/done/note)`: YÜKSELT/AÇ/ÖDÜLÜ AL = PrimaryButton (ButtonGlow); "XP YETERSİZ" = soft, meta `glow_off`. Seçimde düğmeler yeniden KURULMAZ, yerinde güncellenir (yoksa hover sesi tekrar çalar).
 İkonlar `scenes/ui/IconSet.gd` (statik, `IconSet.make(id, size, color)`; kodla çizilen vektör: health/speed/damage/weapon/stamina/bomb/heal/sat/flash/smoke/trap/lock/check;
-stil: docs/SANAT_KITABI.md "İkon dili v1", UX spec: docs/ux/upgrade-page.md). CharacterSelect kartları yükseltilmiş değer + "SV n". Kurallar/fikir havuzu: docs/PROJE_GECMISI.md §5.
+stil: docs/SANAT_KITABI.md "İkon dili v1", UX spec: docs/ux/upgrade-page.md). CharacterSelect: stat çubuğu + yalnız yükseltme yüzdesi (mutlak sayı YOK) + "SV n". Kurallar/fikir havuzu: docs/PROJE_GECMISI.md §5.
 **Güç ağaçları (HESAP GENELİ)** — `scenes/profile/PowerTrees.gd` (statik, preload): `TREES` (bomb/heal/sat/flash/smoke/trap; düğüm
 id/req/pos/`set`), `BASE` değerler, `mods(owned)` = BASE + düğüm `set`'leri (tanım sırasıyla — sonraki öncekini ezer), `mods_for(peer)`
 (NetworkManager.players[peer]["powers"]), fiyat ağaç başına `300×1.4^n`. Kayıt `PlayerProfile.powers` (cfg `[powers] owned`), `buy_power`.
@@ -420,7 +420,7 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
 | `_apply_death()` (call_local RPC) | `_die` | `Death` animasyonu oynar, mesh `_hide_corpse_later` ile anim bitince gizlenir (`_death_token` respawn'da iptal eder); flashlight/body_light/silah gizle, collision disable (deferred), card_indicator gizle |
 | `respawn(pos)` → `_apply_respawn()` (call_local RPC) | `GameManager._schedule_respawn` | can/visibility/collision resetle, `reset_physics_interpolation()`, `_card_pickup_blocked=0.5` |
 | `pick_up_card()` / `drop_card()` | `GameManager._apply_card_pickup_rpc` / `_apply_card_drop_rpc` | `card_indicator` sadece aynı takıma görünür |
-| `_setup_ally_name_label()` / `_is_local_ally()` | `initialize`, `_apply_respawn` (göster), `_apply_death` (gizle) | `NameLabel` (y 2.3): SADECE yerel oyuncunun takım arkadaşlarında "● Ad" takım renginde, `no_depth_test` (duvar arkası), çeviri kapalı; kendisi/rakip görmez |
+| `_setup_ally_name_label()` / `_is_local_ally()` | `initialize`, `_apply_respawn` (göster), `_apply_death` (gizle) | `NameLabel` (y 2.3): SADECE yerel oyuncunun takım arkadaşlarında "● Ad" takım renginde, tam kameraya dönük (`BILLBOARD_ENABLED`), `no_depth_test` (duvar arkası), çeviri kapalı; kendisi/rakip görmez |
 
 **Aydınlatma/görünürlük helper'ları (recursive, node ağacında gezer):**
 - `_add_render_layer(node, bit)` — `BODY_LIGHT_LAYER_BIT=20`: BodyLight sadece CharacterMesh+silaha değsin, zemine ışık taşmasın.
@@ -643,8 +643,10 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   Sol üst skor paneli KALDIRILDI (kullanıcı; skor TAB tablosunda), hedef çipi + uyarı bandı (üst orta; `_carrier_peer` card_picked_up/dropped ile
   güncellenir), kill feed (sağ üst), oyuncu kartı (sol alt, `PLAYER_CARD_SCALE` 0.7 sol alt köşeden ölçekli; güç slotu/XP akışı `SIDE_COL_X`; karakter, can, mermi; şarjör ilerlemesi `weapon.reload_time` tween'i),
   Minimap (sağ alt, "TAKTİK HARİTA" başlığı yok), düşük can/hasar vinyeti, ölüm ekranı (`_local_player.is_dead` poll + `RESPAWN_TIME=3` geri sayım),
-  TAB scoreboard (`_setup_scoreboard`: tam ekran `holder` içinde anchor'la SABİT kutu — soldan/sağdan %22, üst/alttan %30 boşluk; 20 oyuncuda da aynı boyut;
-  takımlar 1×4 yan yana, SABİT lobi sırası (takım id 0-3 — skora göre yer DEĞİŞMEZ), taşarsa dikey ScrollContainer; KALIN YAZI YOK (`_sb_title_font/_sb_caps_font` embolden'sız), başlık ortalı + altında başlıktan ~24 px taşan kısa çizgi `_sb_underline`, RAKİP takımların karakteri "—" (gizli), panel α 0.78; K/Ö etiketleri takım başlık şeridinde, satır font 15).
+  **TAB skor tablosu = `Scoreboard.gd`** (2026-12-23, kullanıcı HTML'den iki modda da C'yi seçti: `UI-Design/arayuz_once_sonra_ve_skor_tablosu.html`): takım modu yatay şeritler (1320×610; büyük skor + "Lider/n geride" + lidere göre çubuk + 5 oyuncu hücresi;
+  kartlı modda çubuk/lider yok, "Takımında n / N kart var"), ölüm maçı yalnız İLK 5 + ilk 5'te değilse yerel oyuncu (1076×432). Takım sırası SABİT (lobi), KALIN yazı yok, rakip takımın karakteri gizli, kart ikonu yalnız kendi takımında, ölüm maçında takım rengi yok.
+  Açıkken kill/skor/kart/oyuncu sinyalleriyle yenilenir. HUD `_top` katmanı (skor tablosu + maç sonu) `_root`'un üstünde: maç sonu görünürken `_root` gizli (göstergeler arkada kalmaz), TAB yine açılır. Tablo açıkken nişangah alfa 0 (gizlemek fareyi serbest bırakırdı).
+  **Kural yazısı** "EN ÇOK ÖLDÜREN TAKIM KAZANIR" yalnız maç başında `RULE_SHOW_TIME` 6 sn (`_update_rule_chip`), sonra süre çipi kalır. **Maç sonu başlığı** sonucun kendisi (ölüm maçı "n. SIRA", kartlı ölüm maçı ZAFER/YENİLGİ); kehribar yalnız XP kartında.
   **Uyarı kuralları (kullanıcı):** uyarı metinlerinde EMOJİ/SEMBOL YOK (⚠◆✕▶✚… kaldırıldı), "[Q] kullan" yazılmaz, "Tuzak çözücü boşa kullanıldı" yok.
   TAVSİYELER ("Kartı bul ve al", "Kapıya koş, çemberde kal", "Ateş edersen görünür olursun"…) bant/çipe YAZILMAZ → `_show_tip(text)`: sağ kenarın ortası (~110 px içeride),
   beyaz, kalın değil, 0.3 sn belirir/3 sn kalır/0.9 sn söner; kaynaklar: `_update_objective` (tavsiye DEĞİŞİNCE, `_last_obj_tip`), kilit paneli ilk belirişi, KİLİT SIFIRLANDI,

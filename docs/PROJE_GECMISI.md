@@ -278,6 +278,10 @@
     Açılır filtre listeleri ve harita çekmecesi kaldırıldı, hepsi hep açık. Kod özeti CLAUDE.md "MainMenu.gd".
     2026-12-23: kullanıcı isteğiyle lobideki ODA AYARLARI penceresi de aynı düzene geçti (açılır listeler → `SegmentPicker.gd`).
 
+- **Arayüz seçimleri + yeni skor tablosu (2026-12-23):** kullanıcı `UI-Design/arayuz_once_sonra_ve_skor_tablosu.html` önce/sonra sayfasından "Arayüz: 2, 4, 7, 10 | Takım tablosu: C | Bireysel tablo: C" seçti.
+  Yapılan: takım arkadaşı adları dik (2), kural yazısı maç başında 6 sn (4), maç sonu başlığı = sonuç + arkada HUD yok (7), karakter seçiminde mutlak sayı yok (10), `Scoreboard.gd` (takım: yatay şeritler, bireysel: ilk beş + kendi satırın).
+  SEÇİLMEDİ (sormadan yapma): vuruş yönü yayı (1), beyaz nişangah (3), sönük göstergeler (5), minimap parlaklığı (6), ufak artıklar (8), koyu flaş (9).
+
 ### Görsel/his paketi (2026-12-22)
 Kullanıcı görsel tasarım raporundan 15 madde seçti, hepsi kodlandı (`docs/denetim/GORSEL_TASARIM_RAPORU.html`, "Yapılanlar"; kod özeti CLAUDE.md "Vuruş/hareket efektleri").
 - Düzelen hata: host ekranında isabet parıltısı/sesi/sarsılması hiç oynamıyordu.
