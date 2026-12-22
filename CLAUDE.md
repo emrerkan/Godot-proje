@@ -108,6 +108,11 @@ ParticleProcessMaterial + `spatial_fx_dust.gdshader` gürültü duman shader'ı,
 (`_update_footsteps`), STAB aksiyonu (lunge), `_flip_rpc`/`_end_flip`; yerel kamera
 `_local_cam_call` → CameraController `punch`/`dip`. Görünmez oyuncu (`_vis_hidden`) rakibe alev/toz/kan ile ele verilmez (mermi isabetinin kanı hariç).
 
+**Harita ayrıntıları ve olayları** `scenes/world/MapMoments.gd` (ImportedMap çocuğu "MapMoments" — RPC için ad SABİT; class_name yok): harita id'sine göre `_build_*` (dönen ambulans/forklift lambası, vinç huzmesi, radar çanağı, kamp ateşi…).
+`build_solids(model)` yükseklik taramasından ÖNCE ve headless dahil HER peer'da (Kuantum iç halkada 8 kısa duvar `Wall_InnerRing_*`, çarpışmalı); `build(model, wall_lamps)` lambalardan sonra, headless'ta no-op. 30 Hz, kameradan `ACTIVE_DIST` 62 m ötesi kapalı, ışıklar gölgesiz.
+Olay (kısa karartma, reaktör, tren, konveyör, sis düdüğü…): zamanı HOST seçer (`EVENT_FIRST`/`EVENT_GAP`) → `_event_rpc` → her peer kendi çizer (`EVENT_TIME`); karartma `WallLamps.zone_power` (Callable, lamba düzeyi çarpanı). Huzmeler `_shaft_level` ile sis bombasında söner.
+Aynı kotta binen model zeminleri `ImportedMap.FLOOR_DROP` ile indirilir (`separate_floors`, çarpışmadan önce; Metro ray yatağı, Hastane). Sis/buhar `_glow_plume`, ıslak zemin `spatial_map_puddle.gdshader`; düdük `Sfx` SYNTH "foghorn". Dash tozu: `DustEmitter.start_trail/stop_trail` + `dash_start`/`dash_end` ← `Player._dash_rpc` / `_end_dash` (gizli/ölüyken durur).
+
 **Görsel/his paketi (2026-12-22; rapor `docs/denetim/GORSEL_TASARIM_RAPORU.html`):** karakter ışığı gövdenin DIŞINDA (`Player._setup_char_light`, `CHAR_LIGHT_OFFSET`, sadece mesh'lerde layer 20; uzak oyuncu yalnız feneri açıkken/ölüyken aydınlanır, görünmez asla) + ayak altı Decal (`_setup_foot_shadow`).
 Geri tepme `HandRifle` (karakter tablosu + kol IK; mermi `BulletMuzzle`'dan doğar, tepme mermiyi KAYDIRMAZ), karaktere özel şarjör `RELOAD_CLIP_KEYS` + Sniper sürgü, TOSS 0.6 sn. Vuruş yönü: `take_damage(..., hit_from)` → `_sync_health(…, hit_dir)` / `_apply_death(hit_dir)` (omurga itmesi, yönlü düşüş).
 Sis = `SmokeCloud` + `fog_smoke_cloud.gdshader` (4.4 m). **Additive malzemeler sis rengini ikinci kez ekleyip silueti ele verir → yeni additive shader'a `fog_disabled`, StandardMaterial'a `disable_fog = true` koy**; WallLamps huzmesi `SmokeCloud.hides_from_camera` ile söner.
@@ -204,7 +209,7 @@ bilgisi yoksa taşıyıcı dolaşarak kapı arar (`_carry_goal`); kapı bilgisi 
 | `_accept_player(migration_state,...)` (authority) | host → client | `IN_GAME` ise `GameManager.restore_from_migration()`, değilse `joined_server` sinyali |
 | `request_change_team(team_id)` / `_change_team` | Lobby panel click | takım değiştir, broadcast |
 | `set_ready(bool)` / `_set_ready_rpc` | Lobby "Hazır" butonu | ready flag, broadcast |
-| `_are_teams_balanced()` | Lobby, start butonu guard | en az 2 takımda eşit sayı |
+| `_are_teams_balanced()` / `has_unassigned_players()` | Lobby start butonu, `GameManager.start_game` | en az 2 takımda eşit sayı; takım seçmemiş oyuncu varken maç BAŞLAMAZ |
 | `request_select_character(name)` / `_apply_character_selection` | CharacterSelect | takım-içi benzersizlik kontrolü, `GameManager.check_all_characters_selected()` çağırır |
 | `send_chat(text, channel)` → `_chat_request` (any_peer) | ChatBox | host: gönderen = `get_remote_sender_id()` (0→1), flood koruması `CHAT_MIN_INTERVAL_MS`, `CHAT_MAX_LEN` kırpma, `"team"` ise sadece aynı takıma `_chat_receive` |
 | `_chat_system(text)` (host) | `register_player` ("katıldı"), `_on_peer_disconnected` ("ayrıldı") | `channel="system"` herkese |
@@ -589,11 +594,14 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   sağa yaslı, sırayla belirir; ODALAR yanında `_rooms_badge` oda sayısı). Madde hover/odak → `_set_item_lit`: arkasında
   `canvas_ui_menu_beam.gdshader` fener lekesi + toz (`intensity` tween) + `▸` + `MenuBackground3D.focus_light(nokta)` (3D fener fareyi
   bırakıp maddeye kilitlenir, `release_light`). Maddeye tık → `_open_play_panel(key)`: `_make_blur_layer` (BlurBackdrop) + cam kart
-  (`PLAY_CARD_SIZE` sayfaya göre, ekranı kaplamaz), başlık "OYNA / …", sayfalar `_pages` + `_status_lbl`. Panel kapalıyken `_set_status`
+  (`PLAY_CARD_SIZE` sayfaya göre, ekranı kaplamaz), başlık sayfa adı, sayfalar `_pages` + `_status_lbl`. Panel kapalıyken `_set_status`
   → alt orta `_toast`. ESC sırası: şifre modalı → oyun paneli → profil → alt menü. Oda keşfi (`_update_listening`) alt menü veya panel açıkken.
   PROFİL tam ekran bölüm (üst çubuk gizli; bkz. "Profil / XP").
-  ODA KUR: ad + şifre yan yana + **HARİTA** (tam satır OptionButton, sağda "EN FAZLA …") + **FORMAT** (4 bölümlü toggle düğme `_size_buttons`,
-  sağda "n OYUNCU"; `_update_size_options` haritanın `max_team`'i üstünü kapatır, panel ~810 px,
+  **ODALAR + ODA KUR = "Yatay kart" (2026-12-22, kullanıcı HTML'den A'yı seçti: `UI-Design/oda_kur_ve_odalar_yatay_tasarimlar.html`):** 1620×840; STEAM/LAN çubuğu başlık satırında
+  (`_transport_bar`, KOD sayfasında başlığın altına taşınır). ODAYI KUR + `_create_summary` + `_status_lbl` kaydırma alanının DIŞINDA sabit alt şeritte (düğme asla aşağıda kalmaz).
+  ODA KUR: solda `MapPreviewBanner` (büyük resim + 11 `MapThumb`), sağda ayarlar; başlık yanı açıklama `_play_notes`, `_update_create_summary`. ODALAR: solda hep açık filtreler
+  (`_build_filter_column`, `_on_filter_pressed`; açılır liste yok), sağda `_build_room_row` (harita resmi + `_room_detail_text`). Yeni harita → `MapThumb.SHORT_NAMES`'e kısa ad ekle.
+  FORMAT düğmeleri `_size_buttons`, sağda "n OYUNCU"; `_update_size_options` haritanın `max_team`'i üstünü kapatır,
   son seçim `settings.cfg [room]`) → `create_server(..., {map, team_size})` (yayına ilk andan doğru girer; Lobby ⚙ ile sonra da değişir).
   Arka plan `MenuBackground3D` (aşağıda). **Müzik** `scenes/audio/MenuMusic.gd` (statik; player ROOT'ta → sahne geçişinde kesilmez): MainMenu + Lobby `play` (çalıyorsa dokunmaz),
   CharacterSelect `duck` (sürer, -10 dB ≈ yarı ses), HUD `stop` (oyun başlayınca 1.5 sn söner) — kullanıcı isteği. Dosya `audio/music/background-music.mp3` (kullanıcının AI ile ürettiği),
@@ -604,8 +612,9 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   kartlar içerik kadar yüksek (SHRINK_BEGIN) (tıklanabilir → `request_change_team`; sınır host'ta da uygulanır).
   Başlıkta ayar özeti (`_settings_summary`: format · harita · şifre) + sağ üstte **⚙ butonu** → `_open_settings()`:
   tam ekran modal (`_settings_modal`, `BlurBackdrop.gdshader` ile bulanık+karartılmış arka plan, dışına tıkla/✕/ESC kapatır)
-  içinde **ODA AYARLARI** kartı (`_build_settings_panel`). **TASLAK mantığı:** kontroller (harita/format OptionButton,
-  yeni şifre LineEdit, "Şifreyi kaldır" toggle) sadece taslağı değiştirir → `_update_draft_ui` farkı özetler ("Kaydedilince: …"),
+  içinde **ODA AYARLARI** kartı (`_build_settings_panel`; 2026-12-23: ODA KUR ile aynı 1620×840 yatay düzen, solda `MapPreviewBanner`, sağda `SegmentPicker.gd` =
+  yan yana düğmeli tek seçim, OptionButton ile aynı adlar; açıklamalar `_setting_notes`, alt şerit sabit). **TASLAK mantığı:** kontroller (harita, seçiciler,
+  yeni şifre LineEdit, "Şifreyi kaldır" toggle) sadece taslağı değiştirir → `_update_draft_ui` farkı hesaplar (KAYDET aktif/pasif; özet metni gizli),
   **KAYDET** (`_on_save_settings`) hepsini birlikte `NetworkManager.set_*` ile uygular; **Kapat**/✕/ESC/dışına tıklama taslağı atar.
   Açılışta `_load_draft` mevcut ayarlardan doldurur. Host dışı salt-okunur (KAYDET gizli). `_refresh_settings` sadece başlık özeti.
   Alt: sohbet | takımsızlar + hazır/başlat.

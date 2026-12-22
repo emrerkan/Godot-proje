@@ -20,7 +20,7 @@ const SPARK_AABB := AABB(Vector3(-6.0, -5.0, -6.0), Vector3(12.0, 8.0, 12.0))
 
 const MOTE_SHADER_CODE := """
 shader_type spatial;
-render_mode blend_add, depth_draw_never, cull_disabled, specular_disabled, shadows_disabled;
+render_mode blend_add, depth_draw_never, cull_disabled, specular_disabled, shadows_disabled, fog_disabled;
 
 instance uniform float size_mult = 1.0;
 instance uniform float emissive_boost = 1.0;
@@ -111,8 +111,10 @@ static func setup(map_root: Node3D, map_id: String, bounds: AABB, lamp_nodes: Ar
 	match clean_id:
 		"desert", "desert_v3", "desert_v3_1":
 			_build_desert(root, safe_bounds)
-		"forest", "forest_v3", "forest_v3_1":
+		"forest", "forest_v3":
 			_build_forest(root, safe_bounds)
+		"forest_v3_1":
+			_build_forest(root, safe_bounds, true)
 		"hospital", "hospital_v3":
 			_build_hospital(root, safe_bounds, lamp_nodes)
 		"subway", "subway_v3":
@@ -209,11 +211,12 @@ static func _build_desert(root: Node3D, bounds: AABB) -> void:
 		_spawn_plume(root, "WreckSmoke_%d" % i, smoke_zones[i], _pm_wreck_smoke, 14, 4.5, 2.1, 41.0 + float(i) * 11.3)
 
 
-static func _build_forest(root: Node3D, bounds: AABB) -> void:
+static func _build_forest(root: Node3D, bounds: AABB, single_creek: bool = false) -> void:
 	# İki dere vadisi boyunca alçak sürünen dere sisi (X ≈ -30 ve X ≈ +30, Z in [-34, 34])
+	# Kereste Kampı'nda dere tek ve ortada → sisi MapMoments kurar
 	var stream_z: Array[float] = [-27.0, -9.0, 9.0, 27.0]
 	var idx := 0
-	for x_side: float in [-30.0, 30.0]:
+	for x_side: float in ([] if single_creek else [-30.0, 30.0]):
 		for z_val: float in stream_z:
 			var pos := _clamp_to_bounds(Vector3(x_side, 0.45, z_val), bounds, 0.35, 1.0)
 			_spawn_plume(root, "StreamMist_%d" % idx, pos, _pm_forest_mist, 16, 5.2, 2.6, float(idx) * 9.7)
@@ -287,15 +290,7 @@ static func _build_subway(root: Node3D, bounds: AABB, lamp_nodes: Array) -> void
 		var pos := _clamp_to_bounds(mist_zones[i], bounds, 0.3, 1.0)
 		_spawn_plume(root, "SubwayMist_%d" % i, pos, _pm_subway_mist, 15, 4.8, 2.1, float(i) * 8.1)
 
-	var track_sparks: Array[Vector3] = [
-		Vector3(-18.0, 1.8, -2.0),
-		Vector3(4.0, 2.2, -6.0),
-		Vector3(19.0, 1.8, 4.0),
-	]
-	for i in track_sparks.size():
-		var sp_pos := _pick_lamp_or_fallback(lamp_nodes, i, track_sparks[i], bounds, 2.0)
-		_spawn_mote(root, "TrackSparks_%d" % i, sp_pos, _pm_elec_sparks, 12, 1.1, 0.11, 3.0, 0.3, SPARK_AABB)
-
+	# Üçüncü ray kıvılcımları: MapMoments._build_subway
 	var mote_zones: Array[Vector3] = [
 		Vector3(-14.0, 1.4, 0.0),
 		Vector3(0.0, 1.4, 2.0),

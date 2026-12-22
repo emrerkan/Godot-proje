@@ -7,22 +7,22 @@
 extends Control
 
 # Oda ayarları paneli
-var _map_option: OptionButton
-var _size_option: OptionButton
-var _play_mode_option: OptionButton
-var _mode_option: OptionButton
+const SEGMENT_PICKER := preload("res://scenes/ui/SegmentPicker.gd")
+const MAP_PREVIEW_BANNER := preload("res://scenes/ui/MapPreviewBanner.gd")
+const SETTINGS_CARD_SIZE := Vector2(1620, 840)   # ODA KUR ile aynı yatay kart
+var _map_option: MAP_PREVIEW_BANNER   # HARİTA (taslak)
+var _size_option: SEGMENT_PICKER
+var _play_mode_option: SEGMENT_PICKER
+var _mode_option: SEGMENT_PICKER
 const NUMBER_STEPPER := preload("res://scenes/ui/NumberStepper.gd")
 const TOGGLE_SWITCH := preload("res://scenes/ui/ToggleSwitch.gd")
-const SETTING_CAPTION_W := 190.0   # ayar satırlarında başlık sütunu (tüm kontroller aynı x'ten başlar)
 var _minutes_spin   # NumberStepper (SÜRE, taslak)
-var _minutes_row: Control
 var _cards_option   # NumberStepper (KART SAYISI, kartlı modda, taslak)
-var _cards_row: Control
-var _weapon_option: OptionButton   # SİLAH: normal / sadece bıçak (taslak)
-var _bot_diff_option: OptionButton # BOTLAR: kolay / orta / zor (taslak)
+var _weapon_option: SEGMENT_PICKER   # SİLAH: normal / sadece bıçak (taslak)
+var _bot_diff_option: SEGMENT_PICKER # BOTLAR: kolay / orta / zor (taslak)
 const BOT_DIFF_NAMES := {"easy": "KOLAY", "medium": "ORTA", "hard": "ZOR"}
-var _power_mode_option: OptionButton  # ÖZEL GÜÇ: normal / sınırsız / kapalı (taslak)
-const POWER_MODE_NAMES := {"normal": "NORMAL", "unlimited": "SINIRSIZ (B)", "off": "KAPALI"}
+var _power_mode_option: SEGMENT_PICKER  # ÖZEL GÜÇ: normal / sınırsız / kapalı (taslak)
+const POWER_MODE_NAMES := {"normal": "NORMAL", "unlimited": "SINIRSIZ", "off": "KAPALI"}
 var _pw_status: Label
 var _pw_input: LineEdit
 var _pw_row: HBoxContainer
@@ -33,7 +33,8 @@ var _draft_note: Label
 var _save_btn: Button
 var _settings_modal: Control
 var _settings_card: Control
-var _settings_body: VBoxContainer
+var _settings_body: HBoxContainer
+var _setting_notes: Dictionary = {}   # "size"/"play"/"weapon"/"win"/"power" → Label (başlığın sağındaki açıklama)
 var _blur_mat: ShaderMaterial
 
 var _margin: MarginContainer
@@ -182,12 +183,7 @@ func _fit_settings_card() -> void:
 	if _settings_card == null:
 		return
 	var vp := get_viewport_rect().size
-	var target_w := minf(733.0, maxf(480.0, vp.x - 64.0))
-	var max_h := maxf(400.0, vp.y - 64.0)
-	var body_h := _settings_body.get_combined_minimum_size().y if _settings_body != null else 560.0
-	# Başlık + ayırıcı + alt butonlar + panel iç boşluğu (~235 px)
-	var target_h := minf(body_h + 235.0, max_h)
-	_settings_card.custom_minimum_size = Vector2(target_w, target_h)
+	_settings_card.custom_minimum_size = SETTINGS_CARD_SIZE.min(vp - Vector2(64, 64))
 	_settings_card.reset_size()
 
 
@@ -460,132 +456,100 @@ func _close_settings() -> void:
 			_chat.enabled = true)
 
 
-## ODA AYARLARI kartı: harita, takım boyutu, şifre. TASLAK mantığı — kontroller sadece taslağı değiştirir,
-## [KAYDET] hepsini birlikte uygular, [KAPAT]/✕/ESC/dışına tıklama taslağı atar.
+## ODA AYARLARI kartı (ODA KUR ile aynı yatay düzen): solda harita, sağda ayarlar, altta sabit KAPAT/KAYDET.
+## TASLAK mantığı — kontroller sadece taslağı değiştirir, [KAYDET] hepsini birlikte uygular,
+## [KAPAT]/✕/ESC/dışına tıklama taslağı atar.
 func _build_settings_panel() -> Control:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(733, 0)
-	var st := UITheme.style(UITheme.SURFACE_2, 27, Color(UITheme.ACCENT, 0.3), 1, 40, 33)
-	st.shadow_color = Color(0, 0, 0, 0.5)
-	st.shadow_size = 50
-	panel.add_theme_stylebox_override("panel", st)
-	UITheme.add_brackets(panel, UITheme.FRAME, 27)
+	panel.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.9), 23, UITheme.BORDER, 1, 36, 24))
+	UITheme.add_brackets(panel, UITheme.FRAME, 30)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)   # satır sayısı arttı → 1080'e sığsın
+	box.add_theme_constant_override("separation", 14)
 	panel.add_child(box)
 
 	var head := HBoxContainer.new()
 	box.add_child(head)
-	var titles := VBoxContainer.new()
-	titles.add_theme_constant_override("separation", 0)
-	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(titles)
-	titles.add_child(UITheme.label("⚙  ODA AYARLARI", 18, UITheme.ACCENT, UITheme.font_caps))
-	_settings_hint = UITheme.label("", 20, UITheme.TEXT_DIM)
-	titles.add_child(_settings_hint)
+	var title := UITheme.label("ODA AYARLARI", 28, UITheme.TEXT, UITheme.font_bold)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(title)
 	var close_x := Button.new()
 	close_x.text = "✕"
 	close_x.theme_type_variation = "GhostButton"
 	close_x.focus_mode = Control.FOCUS_NONE
 	close_x.tooltip_text = "Kaydetmeden kapat (ESC)"
-	close_x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	close_x.pressed.connect(_close_settings)
 	head.add_child(close_x)
-	box.add_child(HSeparator.new())
 
-	# Kaydırılabilir ayar gövdesi (%120 UI ölçeğinde 900 px yüksekliğe sığsın; başlık ve KAYDET sabit kalır)
+	# Gövde sığmazsa (büyük UI ölçeği) kayar; başlık ve KAYDET sabit kalır
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
-
-	_settings_body = VBoxContainer.new()
+	_settings_body = HBoxContainer.new()
 	_settings_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_settings_body.add_theme_constant_override("separation", 12)
+	_settings_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_settings_body.add_theme_constant_override("separation", 42)
 	scroll.add_child(_settings_body)
 
-	# Harita
-	_map_option = OptionButton.new()
-	for m: Dictionary in NetworkManager.MAPS:
-		var mx := NetworkManager.get_map_max_team(m["id"])
-		_map_option.add_item(m["name"] if mx >= NetworkManager.TEAM_SIZE_MAX else tr("%s  (en fazla %s)") % [tr(m["name"]), NetworkManager.get_format_text(mx)])
-	_map_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	_settings_body.add_child(_setting_row("HARİTA", _map_option))
+	_map_option = MAP_PREVIEW_BANNER.new()
+	_map_option.size_flags_stretch_ratio = 1.06
+	_map_option.map_selected.connect(func(_i: int) -> void: _update_draft_ui())
+	_settings_body.add_child(_map_option)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 18)
+	_settings_body.add_child(col)
 
 	# Takım boyutu: 2v2v2v2 … 5v5v5v5
-	_size_option = OptionButton.new()
+	var formats: Array[String] = []
 	for s in range(NetworkManager.TEAM_SIZE_MIN, NetworkManager.TEAM_SIZE_MAX + 1):
-		_size_option.add_item(tr("%s  (%d oyuncu)") % [NetworkManager.get_format_text(s), s * NetworkManager.TEAM_COUNT])
-	_size_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	_settings_body.add_child(_setting_row("FORMAT", _size_option))
+		formats.append(NetworkManager.get_format_text(s))
+	_size_option = _make_picker(formats)
+	col.add_child(_setting_field("FORMAT", _size_option, "size"))
 
-	# Oyun modu: takımlı / ölüm maçı
-	_play_mode_option = OptionButton.new()
-	_play_mode_option.add_item(tr("TAKIMLI"))
-	_play_mode_option.add_item(tr("ÖLÜM MAÇI"))
-	_play_mode_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	_settings_body.add_child(_setting_row("OYUN MODU", _play_mode_option))
+	# Oyun modu + silah yan yana
+	var duo := HBoxContainer.new()
+	duo.add_theme_constant_override("separation", 20)
+	col.add_child(duo)
+	_play_mode_option = _make_picker(["TAKIMLI", "ÖLÜM MAÇI"])
+	duo.add_child(_setting_field("OYUN MODU", _play_mode_option, "play"))
+	_weapon_option = _make_picker(["NORMAL", "SADECE BIÇAK"])
+	duo.add_child(_setting_field("SİLAH", _weapon_option, "weapon"))
 
-	# Oyun türü: kartlı / süreli + süre/kart
-	_mode_option = OptionButton.new()
-	_mode_option.add_item(tr("KARTLI"))
-	_mode_option.add_item(tr("SÜRELİ"))
-	_mode_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	_settings_body.add_child(_setting_row("OYUN TÜRÜ", _mode_option))
-	_minutes_spin = NUMBER_STEPPER.new()
-	_minutes_spin.min_value = NetworkManager.MATCH_MINUTES_MIN
-	_minutes_spin.max_value = NetworkManager.MATCH_MINUTES_MAX
-	_minutes_spin.fmt = "%d dk"
+	# Oyun türü: kartlı / süreli + yanında kart sayısı / süre (yalnız biri görünür)
+	var type_row := HBoxContainer.new()
+	type_row.add_theme_constant_override("separation", 10)
+	_mode_option = _make_picker(["KARTLI", "SÜRELİ"])
+	type_row.add_child(_mode_option)
+	_minutes_spin = _make_stepper(NetworkManager.MATCH_MINUTES_MIN, NetworkManager.MATCH_MINUTES_MAX,
+		NetworkManager.MATCH_MINUTES_DEFAULT, "%d dk")
 	_minutes_spin.snap = 5   # düğmeler 5'er dk (elle yazım serbest)
-	_minutes_spin.value = NetworkManager.MATCH_MINUTES_DEFAULT
-	_minutes_spin.control_height = 50.0
-	_minutes_spin.value_changed.connect(func(_v: int) -> void: _update_draft_ui())
-	_minutes_row = _setting_row("SÜRE", _minutes_spin)
-	_settings_body.add_child(_minutes_row)
-	# Kart sayısı: yalnız kartlı modda görünür (SÜRE satırıyla aynı yerde, biri görünürken öbürü gizli)
-	_cards_option = NUMBER_STEPPER.new()
-	_cards_option.min_value = NetworkManager.CARD_COUNT_MIN
-	_cards_option.max_value = NetworkManager.CARD_COUNT_MAX
-	_cards_option.fmt = "%d kart"
-	_cards_option.value = NetworkManager.CARD_COUNT_MIN
-	_cards_option.control_height = 50.0
-	_cards_option.value_changed.connect(func(_v: int) -> void: _update_draft_ui())
-	_cards_row = _setting_row("KART SAYISI", _cards_option)
-	_settings_body.add_child(_cards_row)
-
-	# Silah: normal / sadece bıçak
-	_weapon_option = OptionButton.new()
-	_weapon_option.add_item(tr("NORMAL"))
-	_weapon_option.add_item(tr("SADECE BIÇAK"))
-	_weapon_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	_settings_body.add_child(_setting_row("SİLAH", _weapon_option))
-
-	# Bot zorluğu (NetworkManager.BOT_DIFFICULTIES sırasıyla: easy / medium / hard)
-	_bot_diff_option = OptionButton.new()
-	for d: String in NetworkManager.BOT_DIFFICULTIES:
-		_bot_diff_option.add_item(tr(BOT_DIFF_NAMES[d]))
-	_bot_diff_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	_settings_body.add_child(_setting_row("BOTLAR", _bot_diff_option))
+	type_row.add_child(_minutes_spin)
+	_cards_option = _make_stepper(NetworkManager.CARD_COUNT_MIN, NetworkManager.CARD_COUNT_MAX,
+		NetworkManager.CARD_COUNT_MIN, "%d kart")
+	type_row.add_child(_cards_option)
+	col.add_child(_setting_field("OYUN TÜRÜ", type_row, "win"))
 
 	# Özel güç: normal / sınırsız (B) / kapalı
-	_power_mode_option = OptionButton.new()
+	var powers: Array[String] = []
 	for pm: String in NetworkManager.POWER_MODES:
-		_power_mode_option.add_item(tr(POWER_MODE_NAMES[pm]))
-	_power_mode_option.tooltip_text = "Normal: yerde doğar · Sınırsız: B ile seç (bekleme süreli) · Kapalı: güç yok"
-	_power_mode_option.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
-	_settings_body.add_child(_setting_row("ÖZEL GÜÇ", _power_mode_option))
+		powers.append(POWER_MODE_NAMES[pm])
+	_power_mode_option = _make_picker(powers)
+	col.add_child(_setting_field("ÖZEL GÜÇ", _power_mode_option, "power"))
 
-	# Şifre: mevcut durum + (host) yeni şifre yaz VEYA kaldır işaretle
-	_pw_status = UITheme.label("", 22, UITheme.TEXT)
-	_settings_body.add_child(_setting_row("ŞİFRE", _pw_status))
+	# Bot zorluğu (NetworkManager.BOT_DIFFICULTIES sırasıyla: easy / medium / hard)
+	var diffs: Array[String] = []
+	for d: String in NetworkManager.BOT_DIFFICULTIES:
+		diffs.append(BOT_DIFF_NAMES[d])
+	_bot_diff_option = _make_picker(diffs)
+	col.add_child(_setting_field("BOTLAR", _bot_diff_option, "bots"))
+
+	# Şifre: mevcut durum başlığın sağında; (host) yeni şifre yaz VEYA kaldır işaretle
 	_pw_row = HBoxContainer.new()
 	_pw_row.add_theme_constant_override("separation", 10)
-	_settings_body.add_child(_pw_row)
-	var pw_pad := Control.new()  # kontrol sütunuyla hizala (başlık sütunu + satır boşluğu − bu satırın boşluğu)
-	pw_pad.custom_minimum_size = Vector2(SETTING_CAPTION_W + 17.0 - 10.0, 0)
-	_pw_row.add_child(pw_pad)
+	col.add_child(_setting_field("ŞİFRE", _pw_row, "pw"))
+	_pw_status = _setting_notes["pw"]
 	_pw_input = LineEdit.new()
 	_pw_input.placeholder_text = "Yeni şifre (boş = değiştirme)"
 	_pw_input.secret = true
@@ -614,47 +578,67 @@ func _build_settings_panel() -> Control:
 	_draft_note.visible = false   # kullanıcı: "Kaydedilince: …" / "Değişiklik yok" yazmasın (KAYDET aktif/pasif mantığı aynen)
 	box.add_child(_draft_note)
 
-	# Alt butonlar: KAPAT (taslağı at) / KAYDET (uygula)
+	# Alt şerit: ipucu | KAPAT (taslağı at) / KAYDET (uygula)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 17)
-	footer.alignment = BoxContainer.ALIGNMENT_END
 	box.add_child(footer)
+	_settings_hint = UITheme.label("", 20, UITheme.TEXT_DIM)
+	_settings_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_settings_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	footer.add_child(_settings_hint)
 	var cancel := Button.new()
 	cancel.text = "Kapat"
 	cancel.theme_type_variation = "GhostButton"
-	cancel.custom_minimum_size = Vector2(183, 70)
+	cancel.custom_minimum_size = Vector2(183, 72)
 	cancel.focus_mode = Control.FOCUS_NONE
 	cancel.pressed.connect(_close_settings)
 	footer.add_child(cancel)
 	_save_btn = Button.new()
 	_save_btn.text = "KAYDET"
 	_save_btn.theme_type_variation = "PrimaryButton"
-	_save_btn.custom_minimum_size = Vector2(233, 70)
+	_save_btn.custom_minimum_size = Vector2(360, 72)
+	_save_btn.add_theme_font_size_override("font_size", 25)
 	_save_btn.focus_mode = Control.FOCUS_NONE
 	_save_btn.pressed.connect(_on_save_settings)
 	footer.add_child(_save_btn)
 	return panel
 
 
-func _setting_row(caption: String, control: Control) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 17)
-	var cap := UITheme.label(caption, 17, UITheme.TEXT_DIM, UITheme.font_caps)
-	cap.custom_minimum_size = Vector2(SETTING_CAPTION_W, 0)
-	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(cap)
-	# Seçiciler/etiketler sağ kenara kadar dolar; stepper ve anahtar sütunun başına yaslı kalır
-	if control is OptionButton or control is Label:
-		control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	else:
-		control.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		var spacer := Control.new()
-		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(control)
-		row.add_child(spacer)
-		return row
-	row.add_child(control)
-	return row
+func _make_picker(items: Array[String]) -> SEGMENT_PICKER:
+	var p := SEGMENT_PICKER.new()
+	for t: String in items:
+		p.add_item(t)
+	p.item_selected.connect(func(_i: int) -> void: _update_draft_ui())
+	return p
+
+
+func _make_stepper(lo: int, hi: int, value: int, fmt: String) -> NUMBER_STEPPER:
+	var n := NUMBER_STEPPER.new()
+	n.min_value = lo
+	n.max_value = hi
+	n.value = value
+	n.fmt = fmt
+	n.control_height = 50.0
+	n.value_changed.connect(func(_v: int) -> void: _update_draft_ui())
+	return n
+
+
+## Başlık solda, kısa açıklama (`_setting_notes[key]`) sağda, altında kontrol
+func _setting_field(caption: String, control: Control, key: String) -> Control:
+	var field := VBoxContainer.new()
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.add_theme_constant_override("separation", 8)
+	var head := HBoxContainer.new()
+	field.add_child(head)
+	var cap := UITheme.label(caption, 18, UITheme.TEXT_DIM, UITheme.font_caps)
+	cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(cap)
+	var note := UITheme.label("", 16, UITheme.TEXT_DIM)
+	note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(note)
+	_setting_notes[key] = note
+	field.add_child(control)
+	return field
 
 
 ## Pencere açılırken taslağı mevcut ayarlardan doldur
@@ -672,7 +656,7 @@ func _load_draft() -> void:
 	var is_host := NetworkManager.is_host()
 	_weapon_option.disabled = not is_host
 	_bot_diff_option.disabled = not is_host
-	_map_option.disabled = not is_host
+	_map_option.set_disabled(not is_host)
 	_size_option.disabled = not is_host
 	_power_mode_option.disabled = not is_host
 	_play_mode_option.select(1 if NetworkManager.is_deathmatch() else 0)
@@ -692,7 +676,7 @@ func _load_draft() -> void:
 ## Taslak ile mevcut ayar farkı → özet metni + KAYDET aktif/pasif
 func _update_draft_ui() -> void:
 	var has_pw: bool = NetworkManager.room_settings.get("has_password", false)
-	_pw_status.text = "🔒  Şifreli" if has_pw else "Açık oda"
+	_pw_status.text = "Şifreli" if has_pw else "Açık oda"
 	_pw_status.add_theme_color_override("font_color", UITheme.ACCENT if has_pw else UITheme.TEXT_DIM)
 	_pw_remove.disabled = not has_pw
 	var changes: PackedStringArray = []
@@ -720,8 +704,8 @@ func _update_draft_ui() -> void:
 	var cur_mode: String = NetworkManager.get_win_mode()
 	var new_mode := "timed" if _mode_option.selected == 1 else "cards"
 	var new_minutes: int = _minutes_spin.get_value()
-	_minutes_row.visible = new_mode == "timed"
-	_cards_row.visible = new_mode == "cards"
+	_minutes_spin.visible = new_mode == "timed"
+	_cards_option.visible = new_mode == "cards"
 	_cards_option.set_disabled((not NetworkManager.is_host()) or new_pm == "deathmatch")
 	if new_pm == "deathmatch":
 		_cards_option.set_value_no_signal(1)
@@ -746,6 +730,12 @@ func _update_draft_ui() -> void:
 	var new_pow: String = NetworkManager.POWER_MODES[_power_mode_option.selected]
 	if new_pow != NetworkManager.get_power_mode():
 		changes.append(tr("özel güç → %s") % tr(POWER_MODE_NAMES[new_pow]))
+	_setting_notes["size"].text = tr("%d oyuncu") % (new_size * NetworkManager.TEAM_COUNT)
+	_setting_notes["play"].text = "Herkes tek başına" if new_pm == "deathmatch" else "4 takım yarışır"
+	_setting_notes["weapon"].text = "Yalnız yakın dövüş" if new_weapon == "knife" else "Herkes kendi silahıyla"
+	_setting_notes["win"].text = "Süre bitince en çok öldüren kazanır" if new_mode == "timed" else "Kartları topla, çıkışı aç"
+	_setting_notes["power"].text = {"unlimited": "B tuşuyla istediğin gücü seç", "off": "Maçta özel güç yok"}.get(
+		new_pow, "Haritada rastgele güçler doğar")
 	if not _pw_input.text.strip_edges().is_empty():
 		changes.append(tr("şifre değişecek") if has_pw else tr("şifre eklenecek"))
 	elif _pw_remove.button_pressed and has_pw:
@@ -1140,7 +1130,9 @@ func _refresh_player_list() -> void:
 	# Kontrol listesi
 	var total := NetworkManager.players.size()
 	var balanced := NetworkManager._are_teams_balanced()
-	if NetworkManager.is_deathmatch():
+	if not unassigned.is_empty():
+		_set_check(_check_balance, false, "", "Herkes bir takım seçmeli")
+	elif NetworkManager.is_deathmatch():
 		_set_check(_check_balance, balanced, "Oyuncu sayısı yeterli", "En az 2 oyuncu gerekli")
 	else:
 		_set_check(_check_balance, balanced, "Takımlar dengeli", "En az 2 takımda eşit oyuncu gerekli")
@@ -1152,7 +1144,7 @@ func _refresh_player_list() -> void:
 	var is_host := NetworkManager.is_host()
 	_start_btn.visible = is_host
 	_host_hint.visible = not is_host
-	_start_btn.disabled = not (balanced and ready_count == total)
+	_start_btn.disabled = not (balanced and unassigned.is_empty() and ready_count == total)
 	_style_ready_button(_is_local_ready(), local_team)
 
 	# El feneri ışığı kendi takımının rengine döner
@@ -1178,7 +1170,7 @@ func _style_ready_button(ready_flag: bool, local_team: int) -> void:
 			_ready_btn.add_theme_color_override(key, g)
 	else:
 		_ready_btn.text = "HAZIRIM"
-		_ready_btn.tooltip_text = "" if local_team >= 0 else "Önce bir takım seçmen önerilir"
+		_ready_btn.tooltip_text = "" if local_team >= 0 else "Maç başlamadan önce bir takım seçmelisin"
 		for key: String in ["normal", "hover", "pressed"]:
 			_ready_btn.remove_theme_stylebox_override(key)
 		for key: String in ["font_color", "font_hover_color", "font_pressed_color"]:

@@ -274,13 +274,20 @@
     Kod: `UpgradePage.gd` baştan yazıldı, yeni `ProfileStage3D.gd` + `ProfileKit.gd`, MainMenu'de tam ekran bölüm. `QuestPage/QuestTreeCanvas/StatsPage.gd` ekranda kullanılmıyor (dosyalar duruyor, testler ilk ikisini örnekliyor).
     Test yöntemi: `APPDATA` geçici klasöre yönlendirilir + `-- --offline` → gerçek profil ve sunucu etkilenmez; `WelcomeBack` örtüsü testte kaldırılmalı (ESC'yi ve görüntüyü kapatıyor).
 
+- **ODA KUR + ODALAR yatay kart (2026-12-22):** kullanıcı iki ekranı "çok dikey" buldu, ODAYI KUR aşağıda kalıyordu. Üç HTML önerisinden (A yatay kart / B tam ekran / C cümleyle kur) iki ekran için de A seçildi.
+    Açılır filtre listeleri ve harita çekmecesi kaldırıldı, hepsi hep açık. Kod özeti CLAUDE.md "MainMenu.gd".
+    2026-12-23: kullanıcı isteğiyle lobideki ODA AYARLARI penceresi de aynı düzene geçti (açılır listeler → `SegmentPicker.gd`).
+
 ### Görsel/his paketi (2026-12-22)
 Kullanıcı görsel tasarım raporundan 15 madde seçti, hepsi kodlandı (`docs/denetim/GORSEL_TASARIM_RAPORU.html`, "Yapılanlar"; kod özeti CLAUDE.md "Vuruş/hareket efektleri").
 - Düzelen hata: host ekranında isabet parıltısı/sesi/sarsılması hiç oynamıyordu.
-- SEÇİLMEDİ, sormadan uygulama: soğuk fener rengi, 87 dokunun mipmap'le yeniden içe aktarımı, beyaz nişangah, isim etiketi, ekranda vurulma yönü yayı, harita değişiklikleri.
+- SEÇİLMEDİ, sormadan uygulama: soğuk fener rengi, 87 dokunun mipmap'le yeniden içe aktarımı, beyaz nişangah, isim etiketi, ekranda vurulma yönü yayı.
 - Denenmedi: iki bilgisayarlı oyun, gerçek host migration, tepme/sarsıntı hissi, bıçak modu/takla/özel silah/görünmezlik ile yeni animasyonlar; eski sürümle toplam FPS karşılaştırması yok.
 - `test_bots.gd` D senaryosu şansa bağlı kalabiliyor (botlar 15 sn'de karşılaşmazsa); tekrar çalıştır.
 - Kullanıcı artifact istemiyor: raporlar yerel HTML.
+- Sonradan istendi ve yapıldı: rapordaki "Harita harita" listesinin tamamı (`MapMoments.gd`) + dash tozu. Kullanıcı kararı: doku kaynaması KALSIN (hoşuna gitti), yağmur/ıslak rıhtım şimdilik YOK.
+- Kullanıcının bulduğu hatalar düzeldi: takım seçmeden başlayınca nesnenin içinde doğma, Metro/Hastane'de çakışan zeminler.
+- `test_bots.gd` karakter seçimi sınırı 20 sn; bilgisayar yavaşken Labirent çarpışma kurulumu (~19 sn, tek kare) bunu aşıp testi düşürebiliyor.
 
 ## 3. Açık işler / fikirler (kullanıcı henüz istemedi, önerildi)
 

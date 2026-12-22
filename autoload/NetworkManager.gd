@@ -734,6 +734,14 @@ func _set_ready_rpc(peer_id: int, is_ready: bool) -> void:
 		emit_signal("player_list_updated")
 
 
+## Takım seçmemiş oyuncu var mı? Varken maç BAŞLATILMAZ (takımsız oyuncunun spawn noktası yok → harita ortasına düşerdi)
+func has_unassigned_players() -> bool:
+	for p: Dictionary in players.values():
+		if int(p.get("team_id", -1)) < 0:
+			return true
+	return false
+
+
 func _are_teams_balanced() -> bool:
 	if is_deathmatch():
 		var active := 0

@@ -153,6 +153,9 @@ func _ready() -> void:
 func start_game() -> void:
 	if not NetworkManager.is_host():
 		return
+	if NetworkManager.has_unassigned_players():
+		push_warning("Maç başlatılmadı: takım seçmemiş oyuncu var")
+		return
 	TeamManager.reset()
 	_start_game_rpc.rpc()
 

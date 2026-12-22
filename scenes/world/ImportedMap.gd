@@ -109,6 +109,7 @@ func _ready() -> void:
 	_model.name = "MapModel"
 	add_child(_model)
 	move_child(_model, 0)
+	separate_floors(_model)
 
 	_extra_hidden.assign(info.get("hide_meshes", []))
 	_hide_card_visuals(_model)
@@ -123,6 +124,13 @@ func _ready() -> void:
 	_build_bounds_walls(String(info.get("play_octagon", "")))
 	if bool(info.get("outer_world", false)):
 		_build_outer_world(hash(String(info.get("id", "map"))))
+
+	# Haritaya özel canlı ayrıntılar: çarpışmalı ekler taramadan ÖNCE (her peer + headless; minimap/bot yolu görsün)
+	var moments: Node3D = MOMENTS.new()
+	moments.name = "MapMoments"
+	moments.set("map_id", String(info.get("id", "")))
+	add_child(moments)
+	moments.call("build_solids", _model)
 
 	# Yeni çarpışma şekillerinin fizik uzayına girmesi için birkaç fizik karesi
 	for i in 3:
@@ -148,6 +156,7 @@ func _ready() -> void:
 	if wl:
 		lamp_nodes = wl.get_children()
 	preload("res://scenes/fx/MapEnvFx.gd").setup(self, String(info.get("id", "map")), _bounds, lamp_nodes)
+	moments.call("build", _model, wl)
 	await _prewarm_render()
 	if not is_instance_valid(self):
 		return
@@ -186,6 +195,7 @@ func _optimize_render(root: Node, cull_details: bool = true) -> void:
 ## SmokeCloud kameranın önüne konup birkaç kare çizilir, sonra silinir. Hepsi perdenin arkasında, oyuncu doğmadan önce.
 const PREWARM_MAX := 160
 const PREWARM_FRAMES := 6
+const MOMENTS := preload("res://scenes/world/MapMoments.gd")
 const SMOKE := preload("res://scenes/world/SmokeCloud.gd")
 
 
@@ -385,6 +395,23 @@ func _compute_bounds(n: Node) -> AABB:
 		out = b if first else out.merge(b)
 		first = false
 	return out
+
+
+## Modelde AYNI yükseklikte üst üste binen zeminler (üçgen üçgen birbirini delip titreşiyordu) → altta kalması gereken
+## zemin biraz iner (m). Çarpışma kurulmadan ÖNCE çağrılır, her peer'da aynı.
+const FLOOR_DROP := {
+	"Terrain_Subway_Ground": 0.12,      # ray yataklarıyla aynı kottaydı
+	"Terrain_Hospital_Ground": 0.05,
+	"Floor_Rotunda_Center": 0.015,      # dört kanadın zeminiyle köşelerde çakışıyordu
+	"Floor_Boulevard_North": 0.015,
+	"Floor_Boulevard_South": 0.015,
+}
+
+
+static func separate_floors(model: Node) -> void:
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if FLOOR_DROP.has(String(mi.name)):
+			mi.position.y -= float(FLOOR_DROP[String(mi.name)])
 
 
 ## ── Harita dışı görsel kuşak (MAPS "outer_world") ──

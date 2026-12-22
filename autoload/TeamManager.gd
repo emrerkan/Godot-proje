@@ -47,7 +47,12 @@ func get_spawn_position(team_id: int) -> Vector3:
 	var points: Array = spawn_points.get(team_id, [])
 	if points.is_empty():
 		push_warning("Takım %d için spawn noktası yok!" % team_id)
-		return Vector3.ZERO
+		# Harita ortası (0,0,0) bir nesnenin içi olabilir → başka takımın güvenli noktası
+		points = []   # kayıtlı diziyi değiştirme
+		for pts: Array in spawn_points.values():
+			points.append_array(pts)
+		if points.is_empty():
+			return Vector3.ZERO
 	var base: Vector3 = points[randi() % points.size()]
 	# Küçük ofset: labirent koridorları 4 m — büyük ofset oyuncuyu duvara sokar (noktalar duvardan ≥1.5 m uzakta)
 	return base + Vector3(randf_range(-0.6, 0.6), 0.0, randf_range(-0.6, 0.6))

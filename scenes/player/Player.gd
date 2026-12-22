@@ -1898,7 +1898,9 @@ func _dash_rpc(face_yaw: float) -> void:
 	_dash_face_yaw = face_yaw
 	var d := Vector3(-sin(face_yaw), 0.0, -cos(face_yaw))
 	if not _vis_hidden:
-		_dust_burst(&"flip_start", d, 0.85)
+		_dust_burst(&"dash_start", d, 1.0)
+		if _dust != null and is_instance_valid(_dust):
+			_dust.call("start_trail", d, TestTuning.dash_duration)
 	if _upper:
 		_upper.set_enabled_smooth(false)
 
@@ -1907,6 +1909,8 @@ func _update_dash_timer(delta: float) -> void:
 	if _dash_timer <= 0.0:
 		return
 	_dash_timer = maxf(_dash_timer - delta, 0.0)
+	if (_vis_hidden or is_dead) and _dust != null and is_instance_valid(_dust):
+		_dust.call("stop_trail")   # görünmez olan / ölen oyuncuyu toz izi ele vermesin
 	if _dash_timer <= 0.0:
 		_end_dash()
 
@@ -1916,7 +1920,7 @@ func _end_dash() -> void:
 	_dash_cooldown = TestTuning.dash_cooldown
 	if not is_dead and not _vis_hidden:
 		var d := Vector3(-sin(_dash_face_yaw), 0.0, -cos(_dash_face_yaw))
-		_dust_burst(&"flip_end", d, 0.7)
+		_dust_burst(&"dash_end", d, 1.0)
 	if _upper and not is_dead:
 		_upper.set_enabled_smooth(true)
 

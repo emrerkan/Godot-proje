@@ -23,12 +23,16 @@ const AABB_BOX := AABB(Vector3(-4, -1, -4), Vector3(8, 3, 8))
 static var _mesh: QuadMesh = null
 static var _proc_ring: ParticleProcessMaterial = null
 static var _proc_dir: ParticleProcessMaterial = null
+static var _proc_trail: ParticleProcessMaterial = null
 
 var _rings: Array[GPUParticles3D] = []
 var _dirs: Array[GPUParticles3D] = []
 var _ring_i := 0
 var _dir_i := 0
 var _enabled := false
+var _trail: GPUParticles3D = null   # dash izi: kayma boyunca sürekli yayar, tozu yerde bırakır
+var _trail_dir := Vector3.FORWARD
+var _trail_left := 0.0
 
 
 func _ready() -> void:
@@ -38,7 +42,48 @@ func _ready() -> void:
 	for i in 2:
 		_rings.append(_make_emitter(_proc_ring, RING_LIFETIME, "DustRing%d" % i))
 		_dirs.append(_make_emitter(_proc_dir, DIR_LIFETIME, "DustDir%d" % i))
+	_trail = _make_emitter(_proc_trail, 0.95, "DustTrail")
+	_trail.amount = 46
+	_trail.one_shot = false
+	_trail.explosiveness = 0.0
+	_trail.emitting = false
+	set_process(false)
 	_enabled = true
+
+
+## Dash (çift Ctrl) kayma izi: dir = ilerleme yönü, duration = kayma süresi (sn). Süre bitince kendiliğinden durur.
+func start_trail(dir: Vector3, duration: float) -> void:
+	if not _enabled or not is_inside_tree():
+		return
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	if flat.length_squared() < 0.0001:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and cam.global_position.distance_to(global_position) > MAX_CAMERA_DIST:
+		return
+	_trail_dir = flat.normalized()
+	_trail_left = duration
+	_trail.global_transform = Transform3D(Basis.looking_at(-_trail_dir, Vector3.UP), global_position)
+	_trail.set_instance_shader_parameter(&"size_mult", 1.95)
+	_trail.set_instance_shader_parameter(&"seed", randf() * 100.0)
+	_trail.restart()
+	_trail.emitting = true
+	set_process(true)
+
+
+func stop_trail() -> void:
+	_trail_left = 0.0
+	if _trail != null:
+		_trail.emitting = false
+	set_process(false)
+
+
+func _process(delta: float) -> void:
+	_trail_left -= delta
+	if _trail_left <= 0.0:
+		stop_trail()
+		return
+	_trail.global_transform = Transform3D(Basis.looking_at(-_trail_dir, Vector3.UP), global_position)
 
 
 ## kind: &"jump" / &"land" / &"lunge" / &"flip_start" / &"flip_end". dir = dünya XZ yönü (hamle/takla). strength ~0.5..1.6.
@@ -68,6 +113,13 @@ func burst(kind: StringName, dir: Vector3 = Vector3.ZERO, strength: float = 1.0)
 				_fire_ring(foot, 0.38, 0.65)
 			else:
 				_fire_dir(foot, -flat, 0.50, 0.75 * lerpf(0.9, 1.1, s - 0.5))
+		&"dash_start":
+			# Kalkış: ayaktan geriye sert püskürme + halka
+			_fire_dir(foot, -flat if flat != Vector3.ZERO else Vector3.BACK, 1.0, 1.9)
+			_fire_ring(foot, 0.8, 1.3)
+		&"dash_end":
+			# Fren: toz kayma yönünde öne yığılır
+			_fire_dir(foot, flat if flat != Vector3.ZERO else Vector3.FORWARD, 0.9, 1.6)
 		&"flip_end":
 			_fire_ring(foot, 0.75, 0.95 * lerpf(0.9, 1.1, (s - 0.5) / 1.1))
 		_:
@@ -80,7 +132,7 @@ static func prewarm(rig: Node3D) -> void:
 	if rig == null or DisplayServer.get_name() == "headless":
 		return
 	_ensure_resources()
-	for pm: ParticleProcessMaterial in [_proc_ring, _proc_dir]:
+	for pm: ParticleProcessMaterial in [_proc_ring, _proc_dir, _proc_trail]:
 		var p := GPUParticles3D.new()
 		p.name = "DustPrewarm"
 		p.amount = 2
@@ -222,6 +274,29 @@ static func _ensure_resources() -> void:
 	_proc_dir.initial_velocity_max = 3.4
 	_proc_dir.scale_min = 0.42
 	_proc_dir.scale_max = 0.74
+
+	# Dash izi: kayan ayağın iki yanından ve arkasından kalkan, biraz daha uzun asılı kalan toz
+	var trail_ramp := Gradient.new()
+	trail_ramp.set_offset(0, 0.0)
+	trail_ramp.set_color(0, Color(1, 1, 1, 0.0))
+	trail_ramp.set_offset(1, 1.0)
+	trail_ramp.set_color(1, Color(0.88, 0.85, 0.80, 0.0))
+	trail_ramp.add_point(0.10, Color(1, 1, 1, 0.8))
+	trail_ramp.add_point(0.45, Color(0.94, 0.92, 0.88, 0.58))
+	var trail_tex := GradientTexture1D.new()
+	trail_tex.gradient = trail_ramp
+	_proc_trail = _base_process(trail_tex, curve_tex)
+	_proc_trail.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_proc_trail.emission_box_extents = Vector3(0.32, 0.04, 0.2)
+	_proc_trail.direction = Vector3(0.0, 0.35, -1.0).normalized()
+	_proc_trail.spread = 48.0
+	_proc_trail.initial_velocity_min = 0.7
+	_proc_trail.initial_velocity_max = 2.0
+	_proc_trail.gravity = Vector3(0.0, -0.5, 0.0)
+	_proc_trail.damping_min = 2.0
+	_proc_trail.damping_max = 3.5
+	_proc_trail.scale_min = 0.6
+	_proc_trail.scale_max = 1.1
 
 
 static func _base_process(ramp_tex: Texture2D, curve_tex: Texture2D) -> ParticleProcessMaterial:

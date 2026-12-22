@@ -56,7 +56,7 @@ const FILES := {
 	"lunge_whoosh": ["lunge_whoosh_1.ogg", "lunge_whoosh_2.ogg"],                             # RPG cloth4/cloth2 (gövde savrulması)
 }
 ## Kodla sentezlenen sesler (bip/çan/çınlama — sentezin iyi yaptığı basit sesler)
-const SYNTH: Array[String] = ["tinnitus", "smoke", "unlock_tick", "unlock_tick_enemy", "unlock_reset", "match_win", "match_lose", "xp_tick", "xp_roll", "xp_level_up", "kill_card_pop", "kill_card_write", "kill_card_settle"]
+const SYNTH: Array[String] = ["tinnitus", "smoke", "unlock_tick", "unlock_tick_enemy", "unlock_reset", "match_win", "match_lose", "xp_tick", "xp_roll", "xp_level_up", "kill_card_pop", "kill_card_write", "kill_card_settle", "foghorn"]
 
 static var _cache: Dictionary = {}   # ad → Array[AudioStream]
 static var _mutex := Mutex.new()
@@ -278,6 +278,13 @@ static func _synth(sound: String) -> PackedFloat32Array:
 			var b := _buf(2.3)
 			_noise(b, rng, 0.0, 0.7, 0.25, 0.8, 3200.0, 900.0)
 			return _finish(b, 0.45, 1.0)
+		"foghorn":
+			# Liman sis düdüğü (MapMoments olayı): iki uzun, pes, uzaktan gelen ses
+			var b := _buf(5.0)
+			for k in 2:
+				_tone(b, 2.1 * k, 0.6, 92.0, 86.0, 0.5, 0.35, 0.9, 0.5, 0.3)
+				_tone(b, 2.1 * k, 0.35, 116.0, 110.0, 0.5, 0.35, 0.8, 0.4, 0.2)
+			return _finish(b, 0.6, 1.6)
 		"unlock_tick":
 			var b := _buf(0.12)
 			_tone(b, 0.0, 0.8, 1050.0, 1050.0, 0.0, 0.001, 0.035, 0.0, 0.25)

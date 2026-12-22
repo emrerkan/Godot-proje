@@ -27,6 +27,8 @@ const SHAFT_SMOKE_FADE := 4.0   # 1/sn — sis bombası huzmeyi örtünce sönme
 static var _housing_mat: StandardMaterial3D = null
 
 var _lamps: Array[Dictionary] = []
+## Olay karartması (MapMoments): Callable(konum) → 0..1 güç; geçersizse tam güç
+var zone_power := Callable()
 ## Harita bazlı lamba gücü çarpanı (ImportedMap: MAPS "lamp_energy")
 var energy_scale := 1.0   # {light, bulb_mat, shaft_mat, kind, rng, level, timer, state}
 
@@ -195,6 +197,8 @@ func _process(delta: float) -> void:
 		var smooth := 1.0 if L["kind"] == Kind.FLICKER else 1.0 - exp(-25.0 * delta)
 		L["level"] = lerpf(L["level"], clampf(level, 0.0, 1.0), smooth)
 		var lv: float = L["level"]
+		if zone_power.is_valid():
+			lv *= float(zone_power.call(lt.global_position))
 		(L["light"] as OmniLight3D).light_energy = ENERGY * lv * energy_scale
 		(L["bulb_mat"] as StandardMaterial3D).emission_energy_multiplier = (0.2 + 3.0 * lv) * energy_scale
 		# Huzmenin orta-alt noktası sisin içinde/arkasındaysa huzme söner (sisteki oyuncunun silueti sızmasın)
