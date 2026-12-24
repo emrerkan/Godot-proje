@@ -22,8 +22,11 @@ const WEAPON_NAMES := {
 const BAND_WIDTH := 940.0    # 1920'de 490..1430: Minimap'e değmez; sol-alt oyuncu kartı + güç kutusunu HUD bant açıkken söndürür
 const BAND_HEIGHT := 158.0
 const BAND_BOTTOM := 44.0
+## Minimap'in (sağ alt, en fazla 333 + 27 kenar) + köşe braketleri + boşluk için iki yanda bırakılan pay
+const SIDE_RESERVE := 380.0
 const RING_SIZE := 96.0
 
+var _band: PanelContainer
 var _emblem_panel: PanelContainer
 var _emblem_style: StyleBoxFlat
 var _emblem_lbl: Label
@@ -61,7 +64,10 @@ func _init() -> void:
 	band.offset_bottom = -BAND_BOTTOM
 	band.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.82), UITheme.RADIUS, UITheme.BORDER, 1, 0, 0))
 	UITheme.add_brackets(band)
+	band.pivot_offset = Vector2(BAND_WIDTH * 0.5, BAND_HEIGHT)   # alt ortadan küçülür
 	add_child(band)
+	_band = band
+	resized.connect(_fit_band)
 
 	# Başlık ("ETKİSİZ HALE GETİRİLDİN") yok — kullanıcı kaldırttı
 	var row := HBoxContainer.new()
@@ -75,6 +81,12 @@ func _init() -> void:
 	row.add_child(_build_respawn_section())
 
 	_ignore_mouse(self)
+
+
+## Dar mantıksal ekranda (arayüz ölçeği > %100) bant Minimap'e değmeyecek kadar küçülür; 1920 ve üstünde ×1
+func _fit_band() -> void:
+	var k := clampf((size.x - SIDE_RESERVE * 2.0) / BAND_WIDTH, 0.5, 1.0)
+	_band.scale = Vector2(k, k)
 
 
 # ─────────────────────────────────────────────

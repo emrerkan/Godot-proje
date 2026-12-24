@@ -76,7 +76,20 @@ static func apply_node(scene_root: Node) -> void:
 	if nm != null and nm.has_method("get_map_info"):
 		map_id = String(nm.call("get_map_info").get("id", ""))
 	apply(we.environment, int(GameSettings.get_value("shadows")), map_id)
+	var tuning := scene_root.get_tree().root.get_node_or_null("TestTuning") if scene_root.get_tree() else null
+	if tuning != null and not test_bright:
+		_apply_tuning(we.environment, tuning)
 	_sync_test_sun(scene_root)
+
+
+## TestTuning "Ortam Işığı" grubu — oyun çalışırken canlı ayar. Oradaki varsayılanlar bu dosyadaki sabitlerle AYNI olmalı.
+static func _apply_tuning(env: Environment, tuning: Node) -> void:
+	env.ambient_light_energy = float(tuning.get("ambient_energy"))
+	if bool(tuning.get("ambient_color_override")):
+		env.ambient_light_color = tuning.get("ambient_color")
+	env.tonemap_exposure = float(tuning.get("light_exposure"))
+	env.adjustment_contrast = float(tuning.get("light_contrast"))
+	env.fog_density *= float(tuning.get("fog_density_mult"))
 
 
 static func _sync_test_sun(scene_root: Node) -> void:

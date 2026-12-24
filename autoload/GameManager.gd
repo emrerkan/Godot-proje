@@ -44,8 +44,14 @@ const MAP_SETTLE_FRAMES := 6
 const CHAR_PREP_LOADING_TIME := 1.6   # karakter seçimi sonrası "Karakterler hazırlanıyor" yükleme perdesi (sn)
 const XP_KILL := 100
 const XP_CARRIER_KILL_BONUS := 150    # kart taşıyıcısını öldürmek
-const XP_KNIFE_BONUS := 40            # bıçakla öldürmek (önden)
-const XP_BACKSTAB_BONUS := 80         # arkadan bıçaklamak
+# Bıçak bonusları XP_KILL'in ÜSTÜNE eklenir. Normal silah modu: toplam 200 (önden) / 300 (arkadan)
+const XP_KNIFE_BONUS := 100
+const XP_BACKSTAB_BONUS := 200
+# SADECE BIÇAK modu: herkes bıçaklı, bonus küçük (toplam 140 / 180)
+const XP_KNIFE_BONUS_KNIFE_MODE := 40
+const XP_BACKSTAB_BONUS_KNIFE_MODE := 80
+# Bot bulunan maçta kazanılan TÜM maç içi/sonu XP bot zorluğuna göre kısılır (görev ödülleri hariç)
+const BOT_XP_MULT := {"easy": 0.25, "medium": 0.4, "hard": 0.6}
 const KILL_KNIFE := 2                 # = Player.DAMAGE_MELEE
 const KILL_BACKSTAB := 3              # = Player.DAMAGE_BACKSTAB
 const KILL_SPECIAL := 4               # = Player.DAMAGE_SPECIAL
@@ -957,10 +963,11 @@ func _announce_kill_rpc(killer_peer_id: int, victim_peer_id: int, method: int) -
 			gain_xp(XP_KILL + XP_CARRIER_KILL_BONUS, "Kart taşıyıcısı öldürüldü")
 		else:
 			gain_xp(XP_KILL, "Düşman öldürüldü")
+		var knife_mode: bool = NetworkManager.get_weapon_mode() == "knife"
 		if method == KILL_BACKSTAB:
-			gain_xp(XP_BACKSTAB_BONUS, "Arkadan bıçaklandı")
+			gain_xp(XP_BACKSTAB_BONUS_KNIFE_MODE if knife_mode else XP_BACKSTAB_BONUS, "Arkadan bıçaklandı")
 		elif method == KILL_KNIFE:
-			gain_xp(XP_KNIFE_BONUS, "Bıçakla öldürüldü")
+			gain_xp(XP_KNIFE_BONUS_KNIFE_MODE if knife_mode else XP_KNIFE_BONUS, "Bıçakla öldürüldü")
 		if match_live and not is_benchmark:
 			var weapon_str := "gun"
 			if method == KILL_KNIFE or method == KILL_BACKSTAB:
@@ -1382,7 +1389,29 @@ func _reset_match_xp(take_snapshot: bool) -> void:
 		_match_xp_snapshot_taken = false
 
 
-## Yerel oyuncuya XP ver (profil kaydedilir). Oyun içinde HUD'da gösterilmez; oyun sonu ekranında
+## Bu maçın XP çarpanı: botsuz 1.0, botlu maçta BOT_XP_MULT. Toplayıcının has_bots kilidi sayesinde
+## botlar maç ortasında silinse de (host migration) çarpan düşük kalır.
+func bot_xp_mult() -> float:
+	var ctx: Dictionary = EVENT_COLLECTOR.get_context()
+	var has_bots := bool(ctx.get("has_bots", false))
+	if not has_bots:
+		for pid: int in NetworkManager.players:
+			if NetworkManager.is_bot(pid):
+				has_bots = true
+				break
+	if not has_bots:
+		return 1.0
+	return float(BOT_XP_MULT.get(NetworkManager.get_bot_difficulty(), 1.0))
+
+
+## Ham XP miktarının bu maçta gerçekten verilecek karşılığı (maç sonu ekranı da kullanır)
+func scaled_xp(amount: int) -> int:
+	if amount <= 0:
+		return 0
+	return maxi(1, roundi(amount * bot_xp_mult()))
+
+
+## Yerel oyuncuya XP ver (profil kaydedilir). `amount` ham değerdir, botlu maçta burada kısılır. Oyun içinde HUD'da gösterilmez; oyun sonu ekranında
 ## kalem kalem efektlerle sunulur. PowerupManager de çağırır (güç alma, Medic iyileştirme).
 func gain_xp(amount: int, reason: String) -> void:
 	if is_benchmark or amount <= 0 or _match_xp_closed:
@@ -1391,6 +1420,7 @@ func gain_xp(amount: int, reason: String) -> void:
 		match_start_xp = PROFILE.get_xp()
 		match_start_total_xp = PROFILE.get_total_xp()
 		_match_xp_snapshot_taken = true
+	amount = scaled_xp(amount)
 	PROFILE.add_xp(amount)
 	match_xp += amount
 	var found := false

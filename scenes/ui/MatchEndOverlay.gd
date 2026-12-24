@@ -374,7 +374,7 @@ func present(winning_team: int, won: bool, team_color: Color, end_reason: String
 			var b_lbl := UITheme.label(tr("%d. MVP") % int(m.get("rank", 1)), 14, UITheme.TEXT_DIM, UITheme.font_caps)
 			b_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			top_r.add_child(b_lbl)
-			var x_lbl := UITheme.label("+%d XP" % int(m.get("xp", 0)), 14, UITheme.SUCCESS, UITheme.font_mono)
+			var x_lbl := UITheme.label("+%d XP" % GameManager.scaled_xp(int(m.get("xp", 0))), 14, UITheme.SUCCESS, UITheme.font_mono)
 			top_r.add_child(x_lbl)
 			var nm_lbl := UITheme.label("%s %s" % [glyph, String(m.get("name", "?"))], 17, tcol, UITheme.font_bold)
 			nm_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED

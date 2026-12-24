@@ -494,6 +494,7 @@ func initialize(p_peer_id: int, p_team_id: int, p_character: String = "Visioner"
 			_hand_rifle.rifle = rifle
 			_hand_rifle.aim_node = self  # root -Z = nişan
 			_hand_rifle.layer = _upper
+			_hand_rifle.wall_body = self   # duvar önünde tüfek iner
 			var knife: Node3D = HAND_RIFLE_SCRIPT.build_knife_model()
 			sk.add_child(knife)
 			_hand_rifle.knife = knife

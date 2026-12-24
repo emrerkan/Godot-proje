@@ -282,6 +282,15 @@
   Yapılan: takım arkadaşı adları dik (2), kural yazısı maç başında 6 sn (4), maç sonu başlığı = sonuç + arkada HUD yok (7), karakter seçiminde mutlak sayı yok (10), `Scoreboard.gd` (takım: yatay şeritler, bireysel: ilk beş + kendi satırın).
   SEÇİLMEDİ (sormadan yapma): vuruş yönü yayı (1), beyaz nişangah (3), sönük göstergeler (5), minimap parlaklığı (6), ufak artıklar (8), koyu flaş (9).
 
+- **Tepe lambaları (2026-12-24):** dönen ışık düz küreydi ve çatının 12-13 cm üstünde havada duruyordu. Kullanıcı `UI-Design/tepe_lambasi_tasarimlari.html` içinden C'yi seçti (ambulans çubuğu + forklift kafesli lamba). Çöl/Orman yanıp sönen küreler de direk ikaz lambası oldu (`_beacon`; kuyruk tepesi, kule tepesi, radar ayağında konsol). Duvar lambaları için 5 tasarım `UI-Design/duvar_lambasi_tasarimlari.html` — ONAY BEKLİYOR, uygulanmadı.
+
+- **Süreli maç üst skor göstergesi (2026-12-24):** kullanıcı süreli maçta skorun hep görünmesini istedi; `UI-Design/ust_skor_cubugu_tasarimlari.html` içinden önce D + A dedi, sonra **takımlı B (eğik şerit) + herkes tek D (sol üst liste)** olarak değiştirdi.
+  Yalnız ilk üç; kendisi ilk üçte değilse gösterilmez. Eski "KALAN SÜRE" çipi ve "LİDER … SEN" yazısı kalktı. Kod: `scenes/ui/TimedScoreBar.gd`.
+
+- **Öldüreni izleme (2026-12-24):** kullanıcı ölünce yeniden doğana kadar öldüreni izlemek istedi. 0.6 sn ceset, sonra öldüren (doğuş süresi 3 sn aynı). Görünmez öldürenin yeri gösterilmez. Ayrıntı CLAUDE.md CameraController.
+
+- **Namlu duvardan çıkmıyor (2026-12-24):** rapordaki madde uygulandı. Duvara dayalıyken namlu 65-100 cm duvarın içindeydi; artık en fazla 12 cm geri çekilip 75°'ye kadar aşağı eğiliyor (0,1 sn iniş, 0,18 sn kalkış). Sadece görsel, mermi eskisi gibi çıkar. Sniper duvar arkasından ateş ederken de silah inik görünür.
+
 ### Görsel/his paketi (2026-12-22)
 Kullanıcı görsel tasarım raporundan 15 madde seçti, hepsi kodlandı (`docs/denetim/GORSEL_TASARIM_RAPORU.html`, "Yapılanlar"; kod özeti CLAUDE.md "Vuruş/hareket efektleri").
 - Düzelen hata: host ekranında isabet parıltısı/sesi/sarsılması hiç oynamıyordu.
@@ -339,8 +348,9 @@ kapatmasını veya Project Settings'ten kendisinin eklemesini iste.
   Dayanıklılık (koşu/çömelme süresi) +%10 — seviye başına.
 - **Fiyat:** `150 × 1.18 ^ (o karakterin aldığı yükseltme sayısı)`, 5'e yuvarlı → 150, 175, 210, 245, … 785 (11.), 7965 (25.).
   Bir karakteri fullemek ~51.400 XP. (İlk önerideki 1.45 büyüme kalıcı sistem için fazla sertti; kalıcıya göre 1.18'e çekildi.)
-- **XP kazanımı:** kill 100, kart taşıyıcısı kill +150, kart alma 150, kart taşırken 10 sn'de 25, hayatta 15 sn'de 10,
+- **XP kazanımı:** kill 100, bıçakla kill toplam 200 / arkadan 300 (kullanıcı, 2026-12-24; SADECE BIÇAK modunda 140/180), kart taşıyıcısı kill +150, kart alma 150, kart taşırken 10 sn'de 25, hayatta 15 sn'de 10,
   Medic takım arkadaşı iyileştirme 75, güç toplama 25, maç bitirme 100, zafer +300. Ölünce XP/yükseltme kaybı YOK.
+  Bot bulunan maçta hepsi zorluğa göre kısılır: kolay %25, orta %40, zor %60 (kullanıcı, 2026-12-24; `GameManager.BOT_XP_MULT`); görev ödülleri tam.
 - **Senkron:** karakter seçilince seviyeler `NetworkManager.players[peer]["upgrades"]` ile herkese gider (host `sanitize` ile 0–5'e kırpar),
   `Player.initialize` çarpanları uygular → can/hasar her peer'da aynı. Host migration'da da taşınır.
 

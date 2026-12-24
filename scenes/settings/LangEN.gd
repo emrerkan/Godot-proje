@@ -283,7 +283,6 @@ const STRINGS := {
 	"TÜM KARTLAR SİZDE · ÇIKIŞA GÖTÜRÜN": "YOU HAVE ALL CARDS · GET TO THE EXIT",
 	"%s TAKIMI TÜM KARTLARI TOPLADI": "%s TEAM HAS ALL CARDS",
 	"KART ALINDI · %d/%d": "CARD TAKEN · %d/%d",
-	"KALAN SÜRE": "TIME LEFT",
 	"SON 1 DAKİKA": "LAST MINUTE",
 	"EN ÇOK ÖLDÜREN TAKIM KAZANIR": "MOST KILLS WINS",
 	"BERABERLİK": "DRAW",
@@ -557,7 +556,6 @@ const STRINGS := {
 	# Deathmatch (Herkes Tek)
 	"DEATHMATCH": "DEATHMATCH",
 	"DEATHMATCH (HERKES TEK)": "DEATHMATCH (FREE FOR ALL)",
-	"DEATHMATCH · HERKES TEK": "DEATHMATCH · FREE FOR ALL",
 	"DEATHMATCH · %d DK": "DEATHMATCH · %d MIN",
 	"mod → deathmatch, %d dk": "mode → deathmatch, %d min",
 	"Oyuncu sayısı yeterli": "Enough players",
@@ -565,7 +563,6 @@ const STRINGS := {
 	"DURUM": "STATUS",
 	"%d. MVP": "#%d MVP",
 	"MAÇIN MVP'LERİ": "MATCH MVPS",
-	"LİDER: %s (%d)  ·  SEN: #%d (%d)": "LEADER: %s (%d)  ·  YOU: #%d (%d)",
 	"SEN %d. SIRA · MVP SEÇİLDİN": "YOU PLACED #%d · SELECTED AS MVP",
 	"SEN %d. SIRA": "YOU PLACED #%d",
 	"1. MVP": "#1 MVP",

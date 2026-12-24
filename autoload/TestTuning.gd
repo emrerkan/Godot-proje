@@ -129,6 +129,45 @@ signal powerup_spawn_requested
 		_notify_self_rim()
 
 # ─────────────────────────────────────────────
+# Ortam Işığı (haritanın genel karanlığı — SceneLighting.gd)
+# L tuşu test aydınlatması AÇIKKEN bu değerler etkisizdir.
+# ─────────────────────────────────────────────
+@export_group("Ortam Işığı")
+## Karanlık bölgelerin aydınlığı (fener/lamba ışığını değiştirmez). İlk denenecek ayar.
+@export_range(0.0, 8.0, 0.05) var ambient_energy: float = 1.0:
+	set(v):
+		ambient_energy = v
+		_notify_lighting()
+
+## Tüm görüntünün pozlaması (fener ve lambalar dahil her şeyi parlatır)
+@export_range(0.2, 6.0, 0.05) var light_exposure: float = 1.6:
+	set(v):
+		light_exposure = v
+		_notify_lighting()
+
+## Pus yoğunluğu çarpanı (1 = haritanın kendi değeri, 0 = pus yok)
+@export_range(0.0, 4.0, 0.05) var fog_density_mult: float = 1.0:
+	set(v):
+		fog_density_mult = v
+		_notify_lighting()
+
+@export_range(0.5, 2.0, 0.01) var light_contrast: float = 1.05:
+	set(v):
+		light_contrast = v
+		_notify_lighting()
+
+## Açıkken haritanın kendi ortam rengi yerine aşağıdaki renk kullanılır
+@export var ambient_color_override: bool = false:
+	set(v):
+		ambient_color_override = v
+		_notify_lighting()
+
+@export var ambient_color: Color = Color(0.10, 0.125, 0.22, 1.0):
+	set(v):
+		ambient_color = v
+		_notify_lighting()
+
+# ─────────────────────────────────────────────
 # Özel Güçler (Spawn & Süre)
 # ─────────────────────────────────────────────
 @export_group("Özel Güçler")
@@ -416,6 +455,12 @@ func _notify_self_rim() -> void:
 		self_rim_changed.emit()
 
 
+## Ortam ışığını açık haritaya hemen uygular. `load`: autoload derlenirken sahne betikleri zincirleme yüklenmesin.
+func _notify_lighting() -> void:
+	if not _suppress_signals and is_inside_tree():
+		load("res://scenes/world/SceneLighting.gd").apply_tree(get_tree())
+
+
 func _notify_powerup() -> void:
 	if not _suppress_signals and is_inside_tree():
 		powerup_changed.emit()
@@ -519,6 +564,13 @@ func reset_defaults() -> void:
 	body_light_energy = 1.6
 	body_light_range = 5.0
 
+	ambient_energy = 1.0
+	light_exposure = 1.6
+	fog_density_mult = 1.0
+	light_contrast = 1.05
+	ambient_color_override = false
+	ambient_color = Color(0.10, 0.125, 0.22, 1.0)
+
 	powerup_first_spawn_delay = 8.0
 	powerup_spawn_interval_min = 5.0
 	powerup_spawn_interval_max = 10.0
@@ -545,5 +597,6 @@ func reset_defaults() -> void:
 	if is_inside_tree():
 		camera_changed.emit()
 		self_rim_changed.emit()
+		_notify_lighting()
 		powerup_changed.emit()
 		character_changed.emit("")

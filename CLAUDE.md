@@ -13,7 +13,7 @@ Kalıcı profil `user://profile.cfg`: `xp` (harcanabilir), `total_xp`, `upgrades
 `next_cost(char)` = 150×1.18^(karakterin yükseltme sayısı), `buy(char, stat)`, `multipliers(levels)` → Player.initialize
 (can/hız) + `_equip_default_weapon` (hasar/şarjör/atış) + stamina drenajı. Akış: `NetworkManager.request_select_character`
 seviyeleri yollar → host `players[peer]["upgrades"]` (sanitize) → herkes aynı stat. Migration: `_saved_upgrades` + `register_player(..., saved_upgrades)`.
-XP: `GameManager.gain_xp(amount, reason)` YEREL (her peer kendine): `_announce_kill_rpc` (kill/taşıyıcı bonusu),
+XP: `GameManager.gain_xp(amount, reason)` YEREL (her peer kendine; botlu maçta `scaled_xp` → `BOT_XP_MULT` kolay %25 / orta %40 / zor %60, görev ödülleri hariç): `_announce_kill_rpc` (kill/taşıyıcı bonusu),
 `_apply_card_pickup_rpc`, `_process` (hayatta kalma/kart taşıma tick'leri), `_end_game_rpc` (maç+zafer, `match_xp`),
 PowerupManager `_set_item_rpc(..., picked_up)` ve `_medic_heal_rpc`. `xp_gained` → HUD `_xp_feed`. UI: MainMenu sol alttaki operatör
 kartında profil seviyesi + XP. **PROFİL ekranı (2026-12-20, "ana menü çizgisi" — kullanıcı HTML'den seçti: `UI-Design/profil_tasarim_secilen.html`, SİLME):**
@@ -108,13 +108,13 @@ ParticleProcessMaterial + `spatial_fx_dust.gdshader` gürültü duman shader'ı,
 (`_update_footsteps`), STAB aksiyonu (lunge), `_flip_rpc`/`_end_flip`; yerel kamera
 `_local_cam_call` → CameraController `punch`/`dip`. Görünmez oyuncu (`_vis_hidden`) rakibe alev/toz/kan ile ele verilmez (mermi isabetinin kanı hariç).
 
-**Harita ayrıntıları ve olayları** `scenes/world/MapMoments.gd` (ImportedMap çocuğu "MapMoments" — RPC için ad SABİT; class_name yok): harita id'sine göre `_build_*` (dönen ambulans/forklift lambası, vinç huzmesi, radar çanağı, kamp ateşi…).
+**Harita ayrıntıları ve olayları** `scenes/world/MapMoments.gd` (ImportedMap çocuğu "MapMoments" — RPC için ad SABİT; class_name yok): harita id'sine göre `_build_*` (ambulansta `_light_bar`, forkliftte kafesli `_caged_beacon` — çatıya OTURUR, yansıtıcı huzmeyle döner, parçalar `_merged`; vinç huzmesi, radar çanağı, kamp ateşi…).
 `build_solids(model)` yükseklik taramasından ÖNCE ve headless dahil HER peer'da (Kuantum iç halkada 8 kısa duvar `Wall_InnerRing_*`, çarpışmalı); `build(model, wall_lamps)` lambalardan sonra, headless'ta no-op. 30 Hz, kameradan `ACTIVE_DIST` 62 m ötesi kapalı, ışıklar gölgesiz.
 Olay (kısa karartma, reaktör, tren, konveyör, sis düdüğü…): zamanı HOST seçer (`EVENT_FIRST`/`EVENT_GAP`) → `_event_rpc` → her peer kendi çizer (`EVENT_TIME`); karartma `WallLamps.zone_power` (Callable, lamba düzeyi çarpanı). Huzmeler `_shaft_level` ile sis bombasında söner.
 Aynı kotta binen model zeminleri `ImportedMap.FLOOR_DROP` ile indirilir (`separate_floors`, çarpışmadan önce; Metro ray yatağı, Hastane). Sis/buhar `_glow_plume`, ıslak zemin `spatial_map_puddle.gdshader`; düdük `Sfx` SYNTH "foghorn". Dash tozu: `DustEmitter.start_trail/stop_trail` + `dash_start`/`dash_end` ← `Player._dash_rpc` / `_end_dash` (gizli/ölüyken durur).
 
 **Görsel/his paketi (2026-12-22; rapor `docs/denetim/GORSEL_TASARIM_RAPORU.html`):** karakter ışığı gövdenin DIŞINDA (`Player._setup_char_light`, `CHAR_LIGHT_OFFSET`, sadece mesh'lerde layer 20; uzak oyuncu yalnız feneri açıkken/ölüyken aydınlanır, görünmez asla) + ayak altı Decal (`_setup_foot_shadow`).
-Geri tepme `HandRifle` (karakter tablosu + kol IK; mermi `BulletMuzzle`'dan doğar, tepme mermiyi KAYDIRMAZ), karaktere özel şarjör `RELOAD_CLIP_KEYS` + Sniper sürgü, TOSS 0.6 sn. Vuruş yönü: `take_damage(..., hit_from)` → `_sync_health(…, hit_dir)` / `_apply_death(hit_dir)` (omurga itmesi, yönlü düşüş).
+Geri tepme `HandRifle` (karakter tablosu + kol IK; mermi `BulletMuzzle`'dan doğar, tepme mermiyi KAYDIRMAZ; duvar önünde tüfek iner: `_update_wall`/`_measure_wall`, gövde→namlu ışını 30 Hz, `WALL_*` sabitleri, yalnız görsel + her peer kendi hesaplar, `wall_body` null ise (menü/önizleme) kapalı), karaktere özel şarjör `RELOAD_CLIP_KEYS` + Sniper sürgü, TOSS 0.6 sn. Vuruş yönü: `take_damage(..., hit_from)` → `_sync_health(…, hit_dir)` / `_apply_death(hit_dir)` (omurga itmesi, yönlü düşüş).
 Sis = `SmokeCloud` + `fog_smoke_cloud.gdshader` (4.4 m). **Additive malzemeler sis rengini ikinci kez ekleyip silueti ele verir → yeni additive shader'a `fog_disabled`, StandardMaterial'a `disable_fog = true` koy**; WallLamps huzmesi `SmokeCloud.hides_from_camera` ile söner.
 Patlama `ExplosionFx` + `CameraController.add_blast_trauma`; yüzeye göre isabet `ImpactFx`; az mermi `TacticalHudWidgets.AmmoWarning`; ölüm bandı görünürken HUD `_status_group` söner.
 
@@ -276,7 +276,7 @@ geri sayım (ısınma sürer; `_load_status_rpc`'nin 4. alanı `countdown` → `
 **Süreli (KARTSIZ) mod** (`NetworkManager.get_win_mode()=="timed"`, `is_timed_match()`): `_match_go_rpc` kart/kapı DOĞURMAZ, `match_time_left`
 = dakika×60 (tüm peer'lar kendi azaltır, host `TIMER_SYNC_INTERVAL` 5 s `_match_timer_rpc` ile düzeltir) → host `_on_time_up`: oyuncusu olan takımlar
 arasında en yüksek `TeamManager.scores`, eşitse **-1 = BERABERLİK** (ani ölüm yok — kullanıcı) → `_end_game_rpc(team, "time")`; `end_reason` HUD alt yazısı.
-Migration `time_left` taşır. UI: Lobby/ODA KUR "OYUN MODU" KARTLI/KARTSIZ + SÜRE 3-30 dk, HUD `_time_chip` (≤60 sn kehribar + "SON 1 DAKİKA", ≤10 sn kırmızı nabız).
+Migration `time_left` taşır. UI: Lobby/ODA KUR "OYUN MODU" KARTLI/KARTSIZ + SÜRE 3-30 dk, HUD `TimedScoreBar` (≤60 sn kehribar + "SON 1 DAKİKA", ≤10 sn kırmızı nabız).
 **Sinyaller:** `game_started`, `game_ended(team_id)` (-1 = beraberlik), `local_player_spawned(player)`,
 `card_picked_up(peer,pos,team)`, `card_dropped(pos,team)`, `kill_happened(killer,victim,method)`.
 
@@ -342,7 +342,7 @@ HUD etiketi "ÇÖMEL · TAKLA". `Input.is_physical_key_pressed` — project.godo
 ARKADAN tek vuruş (`DAMAGE_BACKSTAB` 3, hedefin nişan yönüne göre `BACKSTAB_COS`), önden `STAB_FRONT_DAMAGE` 55 (`DAMAGE_MELEE` 2).
 Basınca `STAB_LUNGE_DIST` 1 m ileri hamle (tuzakta yok). Öldürme yöntemi `take_damage` source → `_die` → `handle_player_death(…, method)`
 → `_announce_kill_rpc` → `kill_happened(killer, victim, method)` (3 parametre!): HUD kill feed "🔪" (arkadan da aynı), ölüm ekranı
-"Seni (arkadan) bıçaklayan", XP `XP_KNIFE_BONUS` 40 / `XP_BACKSTAB_BONUS` 80 (`KILL_KNIFE`/`KILL_BACKSTAB`).
+"Seni (arkadan) bıçaklayan", XP `XP_KNIFE_BONUS` 100 / `XP_BACKSTAB_BONUS` 200 (`KILL_KNIFE`/`KILL_BACKSTAB`; `XP_KILL` 100 üstüne → toplam 200/300; SADECE BIÇAK modunda `*_KNIFE_MODE` 40/80).
 `_handle_stab_input` (local, `_handle_local_input`'tan ÖNCE — tuzakta o erken döner) → `_broadcast_action(Action.STAB)`
 (her peer: `Stab` klibi üst gövdede `STAB_DURATION` 0.9 s, `HandRifle.show_knife` tüfeği gizleyip sağ ele prosedürel bıçak koyar,
 `_stab_timer` ateşi kilitler + `_aim_corr`'u 0'a çeker — bıçak göğüsten düz saplar). `STAB_HIT_TIME` sonra `_find_stab_target`
@@ -572,6 +572,7 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   dual-paraboloid) HERKESE görünür (kullanıcı: ışık = konum ele verir); fenerin çocuğu → ölüm/görünmezlikte otomatik gizli.
   **Işık LOD (20 oyuncu FPS spike'ı):** fener + Halo gölgesi SADECE yerel oyuncuda hep açık; uzaklarda Halo gölgesiz + motor `distance_fade` (~45 m'de söner),
   fener `distance_fade` 55-65 m + `distance_fade_shadow` 40 m, statik `Player._update_light_lod` (~4.5 Hz, tek sıralama, histerezis) kameraya en yakın `REMOTE_SHADOW_SPOTS` 3 uzak fenere gölge açar; headless'ta kapalı.
+  **Canlı ayar:** TestTuning "Ortam Işığı" grubu (`ambient_energy`, `light_exposure`, `fog_density_mult`, `light_contrast`, renk) → `apply_node` sonunda `_apply_tuning` bu dosyadaki sabitleri EZER; kalıcı değişiklikte ikisini + `reset_defaults` birlikte güncelle.
 - `CameraController.gd`: Player'ın child'ı DEĞİL, Map.tscn'de bağımsız Camera3D. `GameManager.local_player_spawned`
   sinyaline bağlanır. Exponential lerp (`1-exp(-7*delta)`), PITCH -50°. **FOV `FOV_DEG` 40** (kullanıcı: FOV 75'te kenar duvarları devriliyor, yakın/uzak
   karakter boyu çok farklıydı) — `OFFSET` = eski `BASE_OFFSET (0,14,12)` × tan(37.5°)/tan(20°) ≈ ×2.11 (kamera–oyuncu ~39 m, ekran ortası kapsamı aynı).
@@ -581,6 +582,8 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   ImportedMap `_play_planes` = duvarlarla aynı, Map.gd Labirent ±62/±46). `_clamp_look` bakış noktasını clampf mantığıyla içeri iter: ekranın zemin izi
   (`_footprint`, önbellekli) düzlemleri geçmez. İz ileride `FAR_VIEW_CAP` 16 m'de kesilir (üst kenar ~50 m öteye bakıyor), yanlar oyuncu satırının genişliği ×
   `SIDE_VIEW_FRACTION` 0.85 (yamuk üst kısım sayılsa kenardaki oyuncu ekrandan çıkardı).
+  **Öldüreni izleme (2026-12-24, kullanıcı):** `kill_happened` (kurban yerel) → `DEATH_WATCH_DELAY` 0.6 sn ceset, sonra doğana kadar öldüren (`_update_focus`; yalnız yerel, ağ yok). Öldüren görünmezse/öldüyse/ayrıldıysa
+  odak son yerde kalır; kendi kendini öldürmede ve benchmark'ta yok. `is_watching_killer()` + `get_focus_position()` → SfxListener (ses oradan) ve ImportedMap görüş engeli taraması. ProximityReveal cesede bağlı kalır (kart/kapı bilgisi sızmaz).
 - **ImportedMap sınır duvarları:** varsayılan model AABB karesi; MAPS `play_octagon` = zemin mesh adı → o mesh'e oturan düzgün SEKİZGEN duvar (Kuantum
   `Lab_Main_Titanium_Deck`, iç yarıçap 58.78 — kare duvar köşelerde sekizgenin dışını açık bırakıyordu). MAPS `hide_meshes` → gizli + çarpışmasız
   (Kuantum `Subterranean_Coolant_Pool`: güverte altındaki 92 m havuzun köşeleri sekizgenin dışına "mavi taban" olarak taşıyordu).
@@ -641,19 +644,22 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   Seçim → `NetworkManager.request_select_character()`.
 - **HUD.gd**: UI tamamen kodla (tscn sadece CanvasLayer), UITheme paleti, tüm katmanlar `_root` (mouse IGNORE) altında.
   Sol üst skor paneli KALDIRILDI (kullanıcı; skor TAB tablosunda), hedef çipi + uyarı bandı (üst orta; `_carrier_peer` card_picked_up/dropped ile
-  güncellenir), kill feed (sağ üst), oyuncu kartı (sol alt, `PLAYER_CARD_SCALE` 0.7 sol alt köşeden ölçekli; güç slotu/XP akışı `SIDE_COL_X`; karakter, can, mermi; şarjör ilerlemesi `weapon.reload_time` tween'i),
+  güncellenir), kill feed (sağ üst), oyuncu kartı (sol alt, güç slotuyla ORTAK yükseklik `STATUS_BOX_H` 173, takım yazısı YOK — takım = karakter adının rengi; güç slotu `SIDE_COL_X`; karakter, can, mermi; şarjör ilerlemesi `weapon.reload_time` tween'i),
   Minimap (sağ alt, "TAKTİK HARİTA" başlığı yok), düşük can/hasar vinyeti, ölüm ekranı (`_local_player.is_dead` poll + `RESPAWN_TIME=3` geri sayım),
   **TAB skor tablosu = `Scoreboard.gd`** (2026-12-23, kullanıcı HTML'den iki modda da C'yi seçti: `UI-Design/arayuz_once_sonra_ve_skor_tablosu.html`): takım modu yatay şeritler (1320×610; büyük skor + "Lider/n geride" + lidere göre çubuk + 5 oyuncu hücresi;
   kartlı modda çubuk/lider yok, "Takımında n / N kart var"), ölüm maçı yalnız İLK 5 + ilk 5'te değilse yerel oyuncu (1076×432). Takım sırası SABİT (lobi), KALIN yazı yok, rakip takımın karakteri gizli, kart ikonu yalnız kendi takımında, ölüm maçında takım rengi yok.
   Açıkken kill/skor/kart/oyuncu sinyalleriyle yenilenir. HUD `_top` katmanı (skor tablosu + maç sonu) `_root`'un üstünde: maç sonu görünürken `_root` gizli (göstergeler arkada kalmaz), TAB yine açılır. Tablo açıkken nişangah alfa 0 (gizlemek fareyi serbest bırakırdı).
-  **Kural yazısı** "EN ÇOK ÖLDÜREN TAKIM KAZANIR" yalnız maç başında `RULE_SHOW_TIME` 6 sn (`_update_rule_chip`), sonra süre çipi kalır. **Maç sonu başlığı** sonucun kendisi (ölüm maçı "n. SIRA", kartlı ölüm maçı ZAFER/YENİLGİ); kehribar yalnız XP kartında.
+  **Kural yazısı** "EN ÇOK ÖLDÜREN TAKIM KAZANIR" yalnız maç başında `RULE_SHOW_TIME` 6 sn (`_update_rule_chip`), sonra süre/skor göstergesi kalır.
+  **Süreli maç göstergesi = `TimedScoreBar.gd`** (2026-12-24, kullanıcı HTML'den takımlı B + herkes tek D seçti: `UI-Design/ust_skor_cubugu_tasarimlari.html`): takımlı = üst ortada eğik şerit, süre ortada, solda mavi/kırmızı, sağda yeşil/sarı
+  (yalnız oyuncusu olan takımlar; ilk yarı solda), kendi takımının altında beyaz çizgi. Herkes tek = süre ortada, ilk üç sol üstte (`solo_list`, HUD `_root`'a eklenir); yerel oyuncu ilk üçte değilse GÖSTERİLMEZ (kullanıcı), hedef çipi gizli (`_objective_hidden`).
+  Skorlar 0,15 sn'de bir okunur (sinyal yok). Debug tuş listesi (`_test_hint`) herkes tekte listenin altına iner. **Maç sonu başlığı** sonucun kendisi (ölüm maçı "n. SIRA", kartlı ölüm maçı ZAFER/YENİLGİ); kehribar yalnız XP kartında.
   **Uyarı kuralları (kullanıcı):** uyarı metinlerinde EMOJİ/SEMBOL YOK (⚠◆✕▶✚… kaldırıldı), "[Q] kullan" yazılmaz, "Tuzak çözücü boşa kullanıldı" yok.
   TAVSİYELER ("Kartı bul ve al", "Kapıya koş, çemberde kal", "Ateş edersen görünür olursun"…) bant/çipe YAZILMAZ → `_show_tip(text)`: sağ kenarın ortası (~110 px içeride),
   beyaz, kalın değil, 0.3 sn belirir/3 sn kalır/0.9 sn söner; kaynaklar: `_update_objective` (tavsiye DEĞİŞİNCE, `_last_obj_tip`), kilit paneli ilk belirişi, KİLİT SIFIRLANDI,
   görünmezlik/özel silah, PowerupManager `tip(text)` sinyali (tuzak). Kapı kilidi: saniye YOK, yazının yanında dolan çember `RingProgress` (HUD iç sınıfı; `_unlock_bar`, taşıyıcı `_carrier_bar_fill`).
   Kart ikonu = küçük dikey dikdörtgen (`_set_card_icon`; skor tablosunda taşıyıcı adının önünde, elmas değil).
   Hedef çipi çoklu kartta: çerçevesiz "KARTLAR" + altında ortalı kart başına mini kart ikonu `_card_slots` (alınmış = beyaz, yerde = soluk gri; "TÜM KARTLAR SİZDE"/"… TOPLADI" de AYNI görünüm — beyaz, çerçevesiz, `_plain_caps_font` kalın değil 19 px), ESC pause, oyun sonu (`_end_overlay`, ZAFER/YENİLGİ). "Ana Menüye Dön" → `GameManager.return_to_menu()`.
-  **Ölüm bandı** `DeathRecap.gd` (= `_death_overlay`, BF1 tarzı alt bant: öldüren amblem/ad/karakter/leş-ölüm/kalan can/"SEN – RAKİP" `_duel`,
+  **Ölüm bandı** `DeathRecap.gd` (= `_death_overlay`, dar mantıksal ekranda `_fit_band` küçültür → Minimap'e değmez, `SIDE_RESERVE`; BF1 tarzı alt bant: öldüren amblem/ad/karakter/leş-ölüm/kalan can/"SEN – RAKİP" `_duel`,
   silah (`_method_key`: bomba/tuzak aynı hasar türü → yerel `_trapped_seen_ms` ile ayrılır), halka geri sayım; öldürenin gücü GÖSTERİLMEZ — kullanıcı istemedi) ←
   `_present_death`. **Öldürme bildirimi** `KillNotice.gd` (orta alt `BOTTOM_OFFSET` 110; gri duman YOK (kullanıcı 2026-11-18: stilize/parlak); additive (blend_add) kırmızı/bordo dikey kıvılcımlar `STREAK_COUNT` + titreyen dijital kareler `SQUARE_COUNT`, alanın altından dikey süzülür, yana dağılmaz, üstü en fazla `TOP_OVERSHOOT` 22 px geçer; arkada normal karışımlı hafif koyu okunurluk lekesi `_shade`; panel ölçek 0→1.3 (0.2 sn)→1.0 (0.1 sn), bekleme, sonra yukarı 50 px süzülüp söner, toplam ~1.65 sn — tek Control + tek shader) ← `_present_kill`;
   bu öldürme XP nedenleri (`KILL_XP_REASONS`) sol XP akışında tekrar yazılmaz.

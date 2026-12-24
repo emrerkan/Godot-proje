@@ -18,4 +18,7 @@ func _process(_delta: float) -> void:
 		return
 	var cam := get_viewport().get_camera_3d()
 	var yaw := cam.global_rotation.y if cam else 0.0
-	global_transform = Transform3D(Basis(Vector3.UP, yaw), target.global_position + Vector3.UP * 1.6)
+	var pos := target.global_position
+	if cam and cam.has_method("is_watching_killer") and cam.is_watching_killer():
+		pos = cam.get_focus_position()   # ölüyken kamera öldüreni izliyor → ses de oradan
+	global_transform = Transform3D(Basis(Vector3.UP, yaw), pos + Vector3.UP * 1.6)

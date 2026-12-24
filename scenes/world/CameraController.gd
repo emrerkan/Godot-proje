@@ -52,6 +52,14 @@ var _dip_v := Vector3.ZERO
 var _rot_x := Vector3.ZERO
 var _rot_v := Vector3.ZERO
 
+## ── Öldüreni izleme (kullanıcı isteği): ölünce kısa süre kendi cesedi, sonra yeniden doğana kadar öldüren oyuncu ──
+## Sadece yerel kamera (ağ yok). Öldüren görünmezse ya da öldüyse kamera son görülen yerde bekler (yerini ele vermez,
+## doğduğu üsse atlamaz). Kart/kapı/güç görünürlüğü hâlâ cesedin konumuna bağlı → izleyen ek bilgi almaz.
+const DEATH_WATCH_DELAY := 0.6   # sn
+var _watched: Node3D = null
+var _watch_delay := 0.0
+var _focus := Vector3.INF        # kameranın baktığı oyuncu konumu (sınır kıstırmasından önce)
+
 var _target: Node3D = null
 var _snapped: bool  = false
 var _trauma := 0.0
@@ -176,6 +184,7 @@ func _ready() -> void:
 	_noise.frequency = 0.4  # × SHAKE_FREQ ≈ 11 Hz titreşim
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	GameManager.local_player_spawned.connect(_on_local_player_spawned)
+	GameManager.kill_happened.connect(_on_kill_happened)
 	if not TestTuning.camera_changed.is_connected(_apply_tuning):
 		TestTuning.camera_changed.connect(_apply_tuning)
 
@@ -190,6 +199,7 @@ func _apply_tuning() -> void:
 
 func _on_local_player_spawned(player: Node) -> void:
 	_target  = player
+	_watched = null
 	_snapped = false   # Yeni oyuncu: ilk frame'de anında konumlan
 	_fetch_limits()
 
@@ -197,6 +207,42 @@ func _on_local_player_spawned(player: Node) -> void:
 ## Sistem testi (scenes/benchmark/Benchmark.gd): kamerayı başka bir oyuncuya bağla (yumuşak geçiş, snap yok)
 func spectate(node: Node3D) -> void:
 	_target = node
+
+
+func _on_kill_happened(killer_peer_id: int, victim_peer_id: int, _method: int) -> void:
+	if victim_peer_id != NetworkManager.get_local_id() or killer_peer_id == victim_peer_id or GameManager.is_benchmark:
+		return
+	var killer: Variant = GameManager.active_players.get(killer_peer_id)
+	if killer == null or not is_instance_valid(killer):
+		return
+	_watched = killer as Node3D
+	_watch_delay = DEATH_WATCH_DELAY
+
+
+## Ölüyken öldüren oyuncu izleniyor mu (ses dinleyicisi ve görüş engeli taraması buna göre odak değiştirir)
+func is_watching_killer() -> bool:
+	return _watched != null and _watch_delay <= 0.0
+
+
+## Kameranın odağı: normalde takip edilen oyuncunun, ölüyken öldürenin (son görülen) konumu
+func get_focus_position() -> Vector3:
+	return _focus
+
+
+func _update_focus(delta: float) -> void:
+	if _watched != null and not bool(_target.get("is_dead")):
+		_watched = null   # yeniden doğdu
+	if _watched == null:
+		_focus = _target.global_position
+		return
+	if _watch_delay > 0.0:
+		_watch_delay -= delta
+		_focus = _target.global_position
+		return
+	if not is_instance_valid(_watched) or bool(_watched.get("is_dead")):
+		_watched = _target   # öldüren öldü/ayrıldı: bir daha takip etme, _focus son yerinde kalır
+	if _watched != _target and not bool(_watched.call("is_hidden_from_local")):
+		_focus = _watched.global_position
 
 
 func _fetch_limits() -> void:
@@ -256,7 +302,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if _limits.is_empty():
 		_fetch_limits()
-	var desired: Vector3 = _clamp_look(_target.global_position) + OFFSET
+	_update_focus(delta)
+	var desired: Vector3 = _clamp_look(_focus) + OFFSET
 	if not _snapped:
 		_follow_pos = desired
 		_punch_x = Vector3.ZERO

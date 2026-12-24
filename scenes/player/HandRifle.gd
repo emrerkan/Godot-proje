@@ -82,6 +82,22 @@ const BOLT_TRAVEL := 0.10
 const MOTION_CANCEL := 0.10      # bıçak / ölüm: hareket bu sürede söner
 const HOLD_OUT := 0.14           # tek elden iki elle tutuşa dönüş (giriş anında: son tutuş zaten sürekli)
 enum Motion { NONE, RELOAD, BOLT, TOSS }
+## Duvar önünde silahı indirme: namlu (tepmesiz hali) duvara giriyorsa tüfek geri çekilir, yetmezse dipçikten aşağı eğilir.
+## Yalnız görsel ve her peer kendi hesaplar; mermi yine ofsetsiz "BulletMuzzle"dan doğar.
+const WALL_MARGIN := 0.10        # namlu ile duvar arasında kalan pay (dünya m)
+const WALL_BACK_MAX := 0.12      # en fazla geri çekilme (iskelet m)
+const WALL_PITCH_MAX := 75.0     # en fazla eğilme (°)
+const WALL_IN_TIME := 0.10       # tam inişin süresi
+const WALL_OUT_TIME := 0.18      # tam kalkışın süresi
+const WALL_CHECK_GAP := 0.033    # ışın aralığı (sn)
+
+## Player atar. null ise (menü, karakter seçimi, profil sahneleri) duvar kontrolü yapılmaz.
+var wall_body: CollisionObject3D = null
+var _wall_back := 0.0
+var _wall_pitch := 0.0           # rad, + = aşağı
+var _wall_back_to := 0.0
+var _wall_pitch_to := 0.0
+var _wall_wait := 0.0
 
 ## Ölü: tüfek sağ elde kalır (iki elle hizalama düşen kolların arasında savuruyordu). Player ölüm/respawn'da yazar.
 var one_hand := false
@@ -309,8 +325,9 @@ func _process_modification_with_delta(delta: float) -> void:
 		xf = hand * _rel_to_hand
 	else:
 		return
+	_update_wall(sk, xf, delta)
 	# rifle iskeletin çocuğu → iskelet uzayı = rifle'ın yerel uzayı
-	if _visual and (_recoil_t < _recoil.z or (_motion != Motion.NONE and not _motion_rows.is_empty())):
+	if _visual and (_wall_back > 0.0 or _wall_pitch > 0.0 or _recoil_t < _recoil.z or (_motion != Motion.NONE and not _motion_rows.is_empty())):
 		_apply_offsets(sk, xf, hand, delta)
 	else:
 		rifle.transform = xf
@@ -321,6 +338,58 @@ func _process_modification_with_delta(delta: float) -> void:
 
 func _one_hand_grip(sk: Skeleton3D, hand: Transform3D) -> Transform3D:
 	return sk.get_bone_global_pose(_support) * _rel_to_left if _hold_left else hand * _rel_to_hand
+
+
+## xf = ofsetsiz tüfek → ölçüm kendi sonucundan etkilenmez, duvar dibinde titremez
+func _update_wall(sk: Skeleton3D, xf: Transform3D, delta: float) -> void:
+	if not _visual or wall_body == null:
+		return
+	if one_hand or _motion == Motion.TOSS or not rifle.is_visible_in_tree():
+		_wall_back_to = 0.0
+		_wall_pitch_to = 0.0
+	else:
+		_wall_wait -= delta
+		if _wall_wait <= 0.0:
+			_wall_wait = WALL_CHECK_GAP
+			_measure_wall(sk.global_transform * xf)
+	var pitch_max := deg_to_rad(WALL_PITCH_MAX)
+	_wall_back = move_toward(_wall_back, _wall_back_to,
+			WALL_BACK_MAX * delta / (WALL_IN_TIME if _wall_back_to > _wall_back else WALL_OUT_TIME))
+	_wall_pitch = move_toward(_wall_pitch, _wall_pitch_to,
+			pitch_max * delta / (WALL_IN_TIME if _wall_pitch_to > _wall_pitch else WALL_OUT_TIME))
+
+
+## Gövdeden namluya ışın → duvara sığmak için gereken geri çekilme ve eğim. g: tüfeğin dünya dönüşümü (ofsetsiz)
+func _measure_wall(g: Transform3D) -> void:
+	_wall_back_to = 0.0
+	_wall_pitch_to = 0.0
+	var tip := g * _muzzle_local
+	var from := Vector3(wall_body.global_position.x, tip.y, wall_body.global_position.z)
+	var out := tip - from
+	if out.length_squared() < 0.0001:
+		return
+	var q := PhysicsRayQueryParameters3D.create(from, tip + out.normalized() * WALL_MARGIN, 1)
+	q.exclude = [wall_body.get_rid()]
+	var hit := wall_body.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or hit["collider"] is CharacterBody3D:
+		return
+	var n: Vector3 = hit["normal"]
+	if absf(n.y) > 0.6:
+		return   # zemin / rampa
+	n = Vector3(n.x, 0.0, n.z).normalized()
+	if n.dot(from - (hit["position"] as Vector3)) < 0.0:
+		n = -n   # çift yüzlü trimesh
+	var stock := g * STOCK_PIVOT
+	var reach := (stock - tip).dot(n)                                        # dipçikten namluya, duvara doğru
+	var room := (stock - (hit["position"] as Vector3)).dot(n) - WALL_MARGIN   # dipçikten duvara kalan yer
+	if reach <= room:
+		return
+	var back_gain := g.basis.z.dot(n)   # 1 birim geri çekilmenin duvardan uzaklaştırdığı mesafe (ölçek dahil)
+	if back_gain > 0.05:
+		_wall_back_to = minf((reach - room) / back_gain, WALL_BACK_MAX)
+		room += _wall_back_to * back_gain
+	if reach > room:
+		_wall_pitch_to = minf(acos(clampf(room / maxf(reach, 0.01), 0.0, 1.0)), deg_to_rad(WALL_PITCH_MAX))
 
 
 ## Tepme + şarjör/sürgü duruşu: tüfeği xf'ten oynatır, kolları IK ile peşinden götürür
@@ -338,6 +407,9 @@ func _apply_offsets(sk: Skeleton3D, xf: Transform3D, hand: Transform3D, delta: f
 		up = _col(_motion_rows, 2) * w
 		pitch = deg_to_rad(_col(_motion_rows, 3)) * w
 		roll = deg_to_rad(_col(_motion_rows, 4)) * w
+	var lw_wall := float(layer.get("layer_weight")) if layer != null else 1.0   # takla/dash'te klip serbest
+	back += _wall_back * lw_wall
+	pitch -= _wall_pitch * lw_wall
 	var kick_pitch := 0.0
 	if _recoil_t < _recoil.z:
 		var k := 1.0 - _recoil_t / _recoil.z

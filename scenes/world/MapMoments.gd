@@ -225,7 +225,7 @@ func _build_desert_wreck() -> void:
 	# Kopuk gövdede aralıklı kablo kıvılcımı: 3-6 sn'de bir kısa patlama + ışık çakması
 	_spark_burst(Vector3(18.6, 2.5, -2.4))
 	# Kuyrukta yavaş yanan kırmızı seyir lambası
-	_beacon(Vector3(30.1, 5.9, -0.4), RED, 3.2, 3.0, 12.0)
+	_beacon(Vector3(32.65, 5.87, 0.23), RED, 3.2, 3.0, 12.0)
 	# Olay: 5 sn alçak kum savrulması — bakılan yerin çevresinde (herkes kendi ekranında, aynı anda)
 	var gust: Array[GPUParticles3D] = []
 	for i in 5:
@@ -252,7 +252,7 @@ func _build_desert_wreck() -> void:
 
 func _build_desert_outpost(model: Node3D) -> void:
 	# Telsiz kulesine kırmızı ikaz lambası
-	_beacon(Vector3(-15.2, 10.8, -6.2), RED, 2.4, 3.0, 15.0)
+	_beacon(Vector3(-15.2, 10.7, -6.2), RED, 2.4, 3.0, 15.0)
 	# Meydan kenarında devrik projektör: yere yalayan huzme
 	var pos := Vector3(-8.6, 0.0, 6.6)
 	var dir := Vector3(0.93, -0.05, -0.36).normalized()
@@ -285,7 +285,10 @@ func _build_forest_radar(model: Node3D) -> void:
 		var base := dish.global_transform
 		_add(dish, func(t: float, _dt: float) -> void:
 			dish.global_transform = Transform3D(Basis(Vector3.UP, fmod(t * 0.35, TAU)), Vector3.ZERO) * base, Vector3(0, 6, 0))
-	_beacon(Vector3(0.0, 3.2, 2.6), RED, 4.0, 2.4, 9.0)
+	# Beton ayağın önüne küçük konsol, üstünde ikaz lambası
+	var bracket := _group(Vector3(0.0, 2.95, 1.2))
+	_box(bracket, Vector3.ZERO, Vector3(0.36, 0.06, 0.46), Vector3.RIGHT, Color(0.12, 0.12, 0.12))
+	_beacon(Vector3(0.0, 2.98, 1.25), RED, 4.0, 2.4, 9.0)
 	# Batıda sönen kamp ateşi
 	var fire := _group(Vector3(-36.0, 0.0, 0.2))
 	for i in 3:
@@ -334,8 +337,8 @@ func _build_sawmill() -> void:
 
 
 func _build_hospital(wall_lamps: Node) -> void:
-	# Bir ambulansın dönen tepe lambası
-	_rotating_beacon(Vector3(-29.6, 2.55, -31.6), RED, 1.05)
+	# Bir ambulansın dönen ışık çubuğu (kabinin üstündeki kırmızı plastik çubuğa oturur; araç 16° dönük)
+	_light_bar(Vector3(-28.45, 2.38, -31.93), 16.04, RED, 1.05)
 	# Ameliyat masasında titreyen beyaz lamba
 	var g := _group(Vector3(29.6, 3.2, -20.55))
 	var bulb := _bulb(g, Vector3.ZERO, COLD, 0.16)
@@ -399,8 +402,8 @@ func _build_subway() -> void:
 
 
 func _build_warehouse() -> void:
-	# Bir forkliftte dönen kehribar lamba
-	_rotating_beacon(Vector3(-6.2, 2.45, -6.4), AMBER, 0.8)
+	# Bir forkliftin tavanında tel kafesli, dönen kehribar lamba
+	_caged_beacon(Vector3(-6.4, 2.15, -6.3), AMBER, 0.8)
 	# Soğuk depoda yere yayılan buhar
 	for i in 3:
 		_glow_plume("ColdVapor_%d" % i, [Vector3(-29.5, 0.3, -23.2), Vector3(-20.0, 0.3, -23.6), Vector3(-25.0, 0.3, -18.5)][i], _ground_vapor_pm(), 14, 4.6, 3.6, 5.0 + i * 8.0)
@@ -573,15 +576,28 @@ func _shaft_level(shaft: MeshInstance3D, level: float) -> void:
 	(shaft.material_override as ShaderMaterial).set_shader_parameter(&"intensity", float(shaft.get_meta("i")) * level * clear)
 
 
-## Yavaş yanıp sönen ikaz lambası
+## Yavaş yanıp sönen direk ikaz lambası (koyu taban + boğumlu saydam kapak). pos = oturduğu yüzey
 func _beacon(pos: Vector3, color: Color, period: float, energy: float, rng: float) -> void:
 	var g := _group(pos)
-	var bulb := _bulb(g, Vector3.ZERO, color, 0.17)
-	var light := _omni(g, Vector3.ZERO, color, 0.0, rng)
+	_merged(g, [
+		[_cylinder_mesh(0.14, 0.17, 0.08), Transform3D(Basis(), Vector3(0, 0.04, 0))],
+		[_cylinder_mesh(0.05, 0.13, 0.04), Transform3D(Basis(), Vector3(0, 0.325, 0))],
+	], _plain(Color(0.05, 0.05, 0.06), 0.55, 0.0))
+	var core := _plain(color * 0.4, 0.6, 0.0)
+	core.emission_enabled = true
+	core.emission = color.lerp(Color.WHITE, 0.3)
+	_merged(g, [[_cylinder_mesh(0.06, 0.06, 0.2), Transform3D(Basis(), Vector3(0, 0.18, 0))]], core)
+	var ribs: Array = []
+	for i in 4:
+		ribs.append([_cylinder_mesh(0.12, 0.13, 0.05), Transform3D(Basis(), Vector3(0, 0.11 + i * 0.055, 0))])
+	var cover := _glass(color)
+	_merged(g, ribs, cover)
+	var light := _omni(g, Vector3(0, 0.3, 0), color, 0.0, rng)
 	_add(g, func(t: float, _dt: float) -> void:
 		var k := pow(maxf(sin(t * TAU / period), 0.0), 1.5)
 		light.light_energy = energy * (0.1 + 0.9 * k)
-		bulb.emission_energy_multiplier = 0.8 + 6.0 * k)
+		core.emission_energy_multiplier = 0.8 + 6.0 * k
+		cover.emission_energy_multiplier = 0.2 + 2.4 * k)
 
 
 ## Aralıklı kablo/ray kıvılcımı: kısa patlama + mavi-beyaz ışık çakması
@@ -604,19 +620,141 @@ func _spark_burst(pos: Vector3) -> void:
 		flash.light_energy = randf_range(0.6, 3.2) if float(st["flash"]) > 0.0 else 0.0)
 
 
-## Dönen tepe lambası: zemini tarayan dar huzme + çevreye hafif renk
-func _rotating_beacon(pos: Vector3, color: Color, turns_per_sec: float) -> void:
+## Ambulans ışık çubuğu: iki saydam kapak, içlerinde ters yönde duran dönen yansıtıcılar. pos = çatı yüzeyi, çubuk yerel Z boyunca
+func _light_bar(pos: Vector3, yaw_deg: float, color: Color, turns_per_sec: float) -> void:
 	var g := _group(pos)
-	_bulb(g, Vector3.ZERO, color, 0.17)
-	_omni(g, Vector3(0, 0.4, 0), color, 0.35, 5.0)
+	g.rotation_degrees.y = yaw_deg
+	_merged(g, [
+		[_box_mesh(Vector3(0.34, 0.06, 1.7)), Transform3D(Basis(), Vector3(0, 0.03, 0))],
+	], _plain(Color(0.05, 0.05, 0.06), 0.55, 0.0))
+	_merged(g, [
+		[_box_mesh(Vector3(0.26, 0.13, 0.3)), Transform3D(Basis(), Vector3(0, 0.125, 0))],
+	], _plain(Color(0.8, 0.8, 0.82), 0.4, 0.0))
+	var cover := _box_mesh(Vector3(0.28, 0.18, 0.66))
+	_merged(g, [
+		[cover, Transform3D(Basis(), Vector3(0, 0.15, -0.5))],
+		[cover, Transform3D(Basis(), Vector3(0, 0.15, 0.5))],
+	], _glass(color))
+	var a := _reflector(g, Vector3(0, 0.15, 0.5), color, Vector2(0.17, 0.12))
+	var b := _reflector(g, Vector3(0, 0.15, -0.5), color, Vector2(0.17, 0.12))
+	_spin(g, color, turns_per_sec, [a, b])
+
+
+## Tel kafesli tepe lambası (iş makinesi). pos = tavan yüzeyi
+func _caged_beacon(pos: Vector3, color: Color, turns_per_sec: float) -> void:
+	var g := _group(pos)
+	var dark: Array = [[_cylinder_mesh(0.17, 0.19, 0.08), Transform3D(Basis(), Vector3(0, 0.04, 0))]]
+	var bar := _cylinder_mesh(0.011, 0.011, 0.3, 6)
+	for k in 6:
+		var an := TAU * k / 6.0
+		dark.append([bar, Transform3D(Basis(), Vector3(cos(an) * 0.17, 0.23, sin(an) * 0.17))])
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.158
+	ring.outer_radius = 0.182
+	ring.rings = 24
+	ring.ring_segments = 6
+	for y: float in [0.22, 0.38]:
+		dark.append([ring, Transform3D(Basis(), Vector3(0, y, 0))])
+	var cross := _box_mesh(Vector3(0.34, 0.018, 0.018))
+	for k in 3:
+		dark.append([cross, Transform3D(Basis(Vector3.UP, PI * k / 3.0), Vector3(0, 0.385, 0))])
+	_merged(g, dark, _plain(Color(0.05, 0.05, 0.06), 0.55, 0.0))
+	_merged(g, [
+		[_cylinder_mesh(0.15, 0.15, 0.03), Transform3D(Basis(), Vector3(0, 0.095, 0))],
+	], _plain(Color(0.4, 0.4, 0.42), 0.35, 0.6))
+	var dome := SphereMesh.new()
+	dome.radius = 0.125
+	dome.height = 0.125
+	dome.is_hemisphere = true
+	dome.radial_segments = 24
+	dome.rings = 6
+	_merged(g, [
+		[_cylinder_mesh(0.125, 0.135, 0.2), Transform3D(Basis(), Vector3(0, 0.21, 0))],
+		[dome, Transform3D(Basis().scaled(Vector3(1, 0.5, 1)), Vector3(0, 0.31, 0))],
+	], _glass(color))
+	var refl := _reflector(g, Vector3(0, 0.22, 0), color, Vector2(0.15, 0.16))
+	_spin(g, color, turns_per_sec, [refl])
+
+
+## Dönen dar huzme + çevreye hafif renk; yansıtıcılar huzmeyle döner (ikincisi ters yöne bakar)
+func _spin(g: Node3D, color: Color, turns_per_sec: float, reflectors: Array[Node3D]) -> void:
+	_omni(g, Vector3(0, 0.6, 0), color, 0.35, 5.0)
 	var head := Node3D.new()
+	head.position.y = 0.22
 	g.add_child(head)
 	var dir := Vector3(0, -0.24, -1).normalized()
 	_spot(head, Vector3.ZERO, dir, color, 6.0, 13.0, 24.0)
 	var shaft := _shaft(head, Vector3.ZERO, dir, 4.2, 1.0, color, 0.2)
 	_add(g, func(t: float, _dt: float) -> void:
-		head.rotation.y = fmod(t * turns_per_sec * TAU, TAU)
+		var yaw := fmod(t * turns_per_sec * TAU, TAU)
+		head.rotation.y = yaw
+		for i in reflectors.size():
+			reflectors[i].rotation.y = yaw + PI * i
 		_shaft_level(shaft, 1.0))
+
+
+## Lamba içindeki ayna: metal arka + parlayan ön yüz (-Z)
+func _reflector(parent: Node3D, pos: Vector3, color: Color, size: Vector2) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	parent.add_child(n)
+	_merged(n, [
+		[_box_mesh(Vector3(size.x, size.y, 0.02)), Transform3D(Basis(), Vector3(0, 0, 0.03))],
+	], _plain(Color(0.75, 0.75, 0.78), 0.2, 0.8))
+	var lit := _plain(color * 0.4, 0.6, 0.0)
+	lit.emission_enabled = true
+	lit.emission = color.lerp(Color.WHITE, 0.45)
+	lit.emission_energy_multiplier = 7.0
+	_merged(n, [
+		[_box_mesh(Vector3(size.x * 0.8, size.y * 0.8, 0.01)), Transform3D(Basis(), Vector3(0, 0, 0.012))],
+	], lit)
+	return n
+
+
+func _plain(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = roughness
+	m.metallic = metallic
+	return m
+
+
+## Renkli saydam kapak (normal karışım; additive değil, siste siluet ele vermez)
+func _glass(color: Color) -> StandardMaterial3D:
+	var m := _plain(Color(color, 0.5), 0.15, 0.0)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = 0.55
+	return m
+
+
+func _box_mesh(size: Vector3) -> BoxMesh:
+	var m := BoxMesh.new()
+	m.size = size
+	return m
+
+
+func _cylinder_mesh(top: float, bottom: float, height: float, segments: int = 24) -> CylinderMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = top
+	m.bottom_radius = bottom
+	m.height = height
+	m.radial_segments = segments
+	m.rings = 1
+	return m
+
+
+## Aynı malzemeli parçaları ([mesh, Transform3D]) tek mesh'te birleştirir → tek çizim çağrısı
+func _merged(parent: Node3D, parts: Array, mat: Material) -> void:
+	var st := SurfaceTool.new()
+	for p: Array in parts:
+		st.append_from(p[0] as Mesh, 0, p[1] as Transform3D)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
 
 
 ## Tavandan kabloyla sarkan, sallanan ampul

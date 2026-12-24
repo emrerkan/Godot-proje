@@ -15,10 +15,13 @@ const ICONS := preload("res://scenes/ui/IconSet.gd")
 const WEAPON_RENDER := preload("res://scenes/ui/WeaponRender.gd")
 const MATCH_END := preload("res://scenes/ui/MatchEndOverlay.gd")
 const SCOREBOARD := preload("res://scenes/ui/Scoreboard.gd")
+const TIMED_SCORE_BAR := preload("res://scenes/ui/TimedScoreBar.gd")
 const HUD_WIDGETS := preload("res://scenes/ui/TacticalHudWidgets.gd")
 const POWER_WHEEL := preload("res://scenes/ui/PowerWheel.gd")
 ## Güç slotu sol-alt HUD panelinin sağında (27 kenar + 472 panel + 19 boşluk)
 const SIDE_COL_X := 518
+## Oyuncu kartı ve güç slotunun ORTAK yüksekliği — iki kutu hep aynı boyda (kullanıcı)
+const STATUS_BOX_H := 173
 const SFX := preload("res://scenes/audio/Sfx.gd")
 ## Kapı kilidi bip aralığı: başta yavaş, açılmaya yaklaştıkça hızlanır (konumsuz — kapının yerini ele vermez)
 const UNLOCK_TICK_SLOW := 0.5
@@ -49,8 +52,8 @@ var _card_slots: HBoxContainer   # çoklu kart göstergesi (kart başına çizgi
 var _alert_toast: Control        # HUD_WIDGETS.AlanWakeToast (durum uyarıları)
 var _tip_toast: Control          # HUD_WIDGETS.AlanWakeToast (oyun içi tavsiyeler)
 var _last_obj_tip := ""          # hedef çipi tavsiyesi sadece DEĞİŞİNCE gösterilir
-var _time_chip: PanelContainer
-var _time_lbl: Label
+var _score_bar: TIMED_SCORE_BAR   # süreli maç: süre + takım skorları / ilk üç
+var _test_hint: Control          # sadece debug (tuş listesi)
 var _last_minute_warned := false
 var _unlock_panel: PanelContainer
 var _unlock_lbl: Label
@@ -90,7 +93,6 @@ var _player_card: PanelContainer
 var _player_card_style: StyleBoxFlat
 var _card_heal_tween: Tween
 var _char_lbl: Label
-var _team_chip_lbl: Label
 var _heart_gauge: Control
 var _ammo_strip: Control
 var _knife_icon: Control
@@ -210,17 +212,12 @@ func set_char_select_hidden(hidden: bool) -> void:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_TRANSLATION_CHANGED or _objective_lbl == null:
 		return
-	if _local_player and is_instance_valid(_local_player) and _team_chip_lbl != null:
-		if GameManager.is_deathmatch_cards():
-			_team_chip_lbl.text = tr("HERKES TEK")
-		else:
-			_team_chip_lbl.text = tr("%s TAKIM") % UITheme.team_tag(_local_player.team_id)
 	_update_objective()
 
 
 func _process(delta: float) -> void:
 	_update_unlock_ticks(delta)
-	_update_time_chip()
+	_update_score_bar(delta)
 	# Menü/oyun sonu açıkken sohbet Enter ile açılmasın
 	_chat.enabled = not _pause_panel.visible and not _end_overlay.visible
 	_crosshair.allowed = _chat.enabled and _alert_test == null and not POWER_WHEEL.is_open   # test paneli / güç çemberi açıkken fare serbest
@@ -448,6 +445,10 @@ func _setup_objective() -> void:
 	col.offset_bottom = 27
 	col.add_theme_constant_override("separation", 17)
 	_root.add_child(col)
+	_score_bar = TIMED_SCORE_BAR.new()   # en üstte
+	col.add_child(_score_bar)
+	_score_bar.solo_list.position = Vector2(27, 27)   # herkes tek: ilk üç sol üstte
+	_root.add_child(_score_bar.solo_list)
 
 	var wrap := CenterContainer.new()
 	col.add_child(wrap)
@@ -465,7 +466,6 @@ func _setup_objective() -> void:
 	_card_slots.add_theme_constant_override("separation", 12)
 	_card_slots.visible = false
 	obj_box.add_child(_card_slots)
-	_build_time_chip(col)
 
 	# Kapı kilidi ilerlemesi (biri kilit bölgesindeyken herkese görünür)
 	var unlock_wrap := CenterContainer.new()
@@ -519,37 +519,31 @@ func _setup_player_card() -> void:
 	_status_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_status_group)
 
-	# Sol-alt HUD paneli: koyu saydam cam + beyaz köşeli parantezler (┌ ┐ └ ┘), üstte karakter adı + takım
+	# Sol-alt HUD paneli: koyu saydam cam + beyaz köşeli parantezler (┌ ┐ └ ┘), üstte karakter adı (takım yazısı YOK — adın rengi takımın rengi)
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	card.offset_left = 27
 	card.offset_bottom = -27
-	card.offset_top = -184
+	card.offset_top = -27 - STATUS_BOX_H
 	card.offset_right = 499
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_player_card_style = UITheme.style(Color(UITheme.BG, 0.56), UITheme.RADIUS, UITheme.BORDER, 1, 18, 12)
 	card.add_theme_stylebox_override("panel", _player_card_style)
-	UITheme.add_brackets(card, UITheme.FRAME, 15.0, 2.5, -5.0)
+	UITheme.add_brackets(card, UITheme.FRAME, 15.0, 2.5, 1.0)   # kenarın üstünde: dışarı taşarsa kart slottan büyük görünür
 	_status_group.add_child(card)
 	_player_card = card
 
 	var body := Control.new()
 	body.custom_minimum_size = Vector2(436, 130)
+	body.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(body)
 
-	# Üst satır: kalp ikonunun tam üstünde karakter adı + sağda takım etiketi
-	var top := HBoxContainer.new()
-	top.position = Vector2(4, 0)
-	top.size = Vector2(428, 24)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_child(top)
+	# Üst satır: kalp ikonunun tam üstünde karakter adı
 	_char_lbl = UITheme.label("—", 19, UITheme.TEXT, UITheme.font_caps)
-	_char_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(_char_lbl)
-	_team_chip_lbl = UITheme.label("", 14, UITheme.TEXT_DIM, UITheme.font_caps)
-	_team_chip_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top.add_child(_team_chip_lbl)
+	_char_lbl.position = Vector2(4, 0)
+	_char_lbl.size = Vector2(428, 24)
+	body.add_child(_char_lbl)
 
 	# 1) Gerçekçi anatomik kalp (karakter adının tam altında — kırmızı sıvı dolumu + <%20 lub-dub nabız)
 	_heart_gauge = HUD_WIDGETS.HeartGauge.new(90.0)
@@ -592,7 +586,7 @@ func _setup_item_slot() -> void:
 	_item_slot.offset_top = -27
 	_item_slot.offset_bottom = -27
 	_item_slot.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_item_slot.custom_minimum_size = Vector2(173, 173)
+	_item_slot.custom_minimum_size = Vector2(173, STATUS_BOX_H)
 	_status_group.add_child(_item_slot)
 
 	var box := VBoxContainer.new()
@@ -659,6 +653,7 @@ func _setup_item_slot() -> void:
 ## Test modu (debug build) tuş hatırlatıcısı — skor panelinin altında
 func _setup_test_hint() -> void:
 	var chip := PanelContainer.new()
+	_test_hint = chip
 	chip.position = Vector2(27, 27)   # skor paneli kaldırıldı → sol üst köşe
 	chip.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.62), 17, Color(UITheme.ACCENT, 0.5), 1, 17, 10))
 	_root.add_child(chip)
@@ -1160,7 +1155,6 @@ func _on_local_player_spawned(player: Node) -> void:
 	var team_id: int = player.team_id
 	_char_lbl.text = UITheme.upper_tr(String(player.character_type))
 	_char_lbl.add_theme_color_override("font_color", TeamManager.get_color(team_id))
-	_team_chip_lbl.text = tr("DEATHMATCH · HERKES TEK") if GameManager.is_deathmatch() else (tr("%s TAKIM") % UITheme.team_tag(team_id))
 	_update_objective()
 
 	# Bıçak modu: mermi dizisi gizli, yerine beyaz bıçak silueti
@@ -1396,55 +1390,36 @@ func _is_timed() -> bool:
 	return GameManager.has_method("is_timed_match") and bool(GameManager.call("is_timed_match"))
 
 
-## Üst orta KALAN SÜRE çipini kur (hedef çipinin altında, col içinde)
-func _build_time_chip(col: VBoxContainer) -> void:
-	var tw := CenterContainer.new()
-	col.add_child(tw)
-	_time_chip = PanelContainer.new()
-	_time_chip.visible = false
-	_time_chip.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.62), 17, Color(1, 1, 1, 0.18), 1, 27, 8))
-	tw.add_child(_time_chip)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 14)
-	_time_chip.add_child(hb)
-	hb.add_child(UITheme.label("KALAN SÜRE", 18, UITheme.TEXT_DIM, UITheme.font_caps))
-	_time_lbl = UITheme.label("0:00", 28, UITheme.TEXT, UITheme.font_mono)
-	hb.add_child(_time_lbl)
-
-
-func _update_time_chip() -> void:
-	if _time_chip == null:
+## Üst orta süre + skor göstergesi (TimedScoreBar) — sadece süreli maç sürerken
+func _update_score_bar(delta: float) -> void:
+	if _score_bar == null:
 		return
-	var left: float = float(GameManager.get("match_time_left")) if "match_time_left" in GameManager else -1.0
+	var left: float = GameManager.match_time_left
 	var show := _is_timed() and GameManager.match_live and left >= 0.0
-	_time_chip.visible = show
+	_score_bar.set_shown(show)
+	if _test_hint != null:   # debug tuş listesi aynı köşede → ilk üçün altına iner
+		var list: Control = _score_bar.solo_list
+		_test_hint.position.y = 27.0 + (list.size.y + 14.0 if list.visible else 0.0)
 	if not show:
 		return
-	var secs := ceili(left)
-	_time_lbl.text = "%d:%02d" % [secs / 60, secs % 60]
-	var col := UITheme.TEXT
-	if left <= 10.0:
-		col = UITheme.DANGER
-		_time_chip.modulate.a = 0.85 + 0.15 * sin(Time.get_ticks_msec() / 120.0)
-	elif left <= 60.0:
-		col = UITheme.ACCENT
-		_time_chip.modulate.a = 1.0
-	else:
-		_time_chip.modulate.a = 1.0
-	_time_lbl.add_theme_color_override("font_color", col)
+	_score_bar.update_bar(delta, left)
 	if left <= 60.0 and not _last_minute_warned:
 		_last_minute_warned = true
 		_show_banner("SON 1 DAKİKA", UITheme.ACCENT)
 
 
-## "EN ÇOK ÖLDÜREN TAKIM KAZANIR": maç başında RULE_SHOW_TIME sn görünür, son RULE_FADE_TIME sn'de söner; geriye süre çipi kalır
+## "EN ÇOK ÖLDÜREN TAKIM KAZANIR": maç başında RULE_SHOW_TIME sn görünür, son RULE_FADE_TIME sn'de söner; geriye süre/skor göstergesi kalır
 const RULE_SHOW_TIME := 6.0
 const RULE_FADE_TIME := 0.6
 var _rule_left := 0.0
 var _objective_is_rule := false
+var _objective_hidden := false   # süreli ölüm maçı: bilgi TimedScoreBar'da, çip gerekmez
 
 
 func _update_rule_chip(delta: float) -> void:
+	if _objective_hidden:
+		_objective_chip.visible = false
+		return
 	if not _objective_is_rule:
 		_objective_chip.visible = true
 		return
@@ -1455,6 +1430,7 @@ func _update_rule_chip(delta: float) -> void:
 
 func _update_objective() -> void:
 	_objective_is_rule = false
+	_objective_hidden = false
 	var local_id := NetworkManager.get_local_id()
 	var local_team := _get_local_team()
 	var text := ""
@@ -1465,19 +1441,7 @@ func _update_objective() -> void:
 		text = _warmup_text if not _warmup_text.is_empty() else tr("ISINMA  ·  OYUNCULAR BEKLENİYOR")
 		col = UITheme.TEXT
 	elif GameManager.is_deathmatch() and _is_timed():
-		var dm_rows := GameManager.get_deathmatch_ranking()
-		if dm_rows.is_empty():
-			text = tr("DEATHMATCH · HERKES TEK")
-		else:
-			var leader: Dictionary = dm_rows[0]
-			var my_rk := dm_rows.size()
-			var my_k := 0
-			for r: Dictionary in dm_rows:
-				if int(r["peer_id"]) == local_id:
-					my_rk = int(r["rank"])
-					my_k = int(r["kills"])
-					break
-			text = tr("LİDER: %s (%d)  ·  SEN: #%d (%d)") % [String(leader["name"]), int(leader["kills"]), my_rk, my_k]
+		_objective_hidden = true
 	elif _is_timed():
 		text = tr("EN ÇOK ÖLDÜREN TAKIM KAZANIR")
 		_objective_is_rule = true
@@ -1567,6 +1531,7 @@ func _toggle_alert_test() -> void:
 ## Test: hedef çipini verilen görünümle çiz (bir sonraki gerçek olay eski haline döndürür)
 func debug_objective(text: String, col: Color, cards_mode := false, taken := 0, total := 0) -> void:
 	_objective_is_rule = false   # test önizlemesi sönmesin
+	_objective_hidden = false
 	_objective_lbl.text = tr(text)
 	_objective_lbl.add_theme_color_override("font_color", col)
 	_card_slots.visible = cards_mode

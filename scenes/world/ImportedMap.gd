@@ -850,6 +850,7 @@ func _place_lamps(space: PhysicsDirectSpaceState3D, seed_base: int) -> void:
 	var lamps := get_node_or_null("WallLamps")
 	if lamps == null:
 		return
+	lamps.set("map_id", String(NetworkManager.get_map_info().get("id", "")))
 	lamps.set("energy_scale", float(NetworkManager.get_map_info().get("lamp_energy", 1.0)))
 	var cands: Array[Vector3] = []
 	var dirs: Array[Vector3] = []
@@ -947,9 +948,12 @@ func _physics_process(delta: float) -> void:
 	var me: Variant = GameManager.active_players.get(NetworkManager.get_local_id())
 	var cam := get_viewport().get_camera_3d()
 	_occluders.clear()
-	if me == null or not is_instance_valid(me) or cam == null or me.is_dead:
+	if me == null or not is_instance_valid(me) or cam == null:
 		return
-	if _rescue_local_if_fallen(me as CharacterBody3D):
+	var watching: bool = me.is_dead and cam.has_method("is_watching_killer") and cam.is_watching_killer()
+	if me.is_dead and not watching:
+		return
+	if not me.is_dead and _rescue_local_if_fallen(me as CharacterBody3D):
 		return
 	var space := get_world_3d().direct_space_state
 	var cpos := cam.global_position
@@ -957,7 +961,7 @@ func _physics_process(delta: float) -> void:
 	for p in GameManager.active_players.values():
 		if is_instance_valid(p):
 			players_rids.append((p as CollisionObject3D).get_rid())
-	var base: Vector3 = (me as Node3D).global_position
+	var base: Vector3 = cam.get_focus_position() if watching else (me as Node3D).global_position
 	_canopy_cand.clear()
 	for h in OCCLUDE_HEIGHTS:
 		var target := base + Vector3(0, h, 0)
