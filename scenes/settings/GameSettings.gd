@@ -42,6 +42,21 @@ const DEFAULTS := {
 	# Kontrol
 	"mouse_sensitivity": 1.0,   # sanal nişangah hızı (0.2–3.0)
 	"camera_shake": 1.0,        # patlama sarsıntısı (0 = kapalı)
+	# Nişangah (CrosshairDraw.gd; varsayılan = klasik kehribar). Ölçüler px, 1920×1080 tuval
+	"ch_color": Color(1.0, 0.68, 0.25),
+	"ch_alpha": 1.0,
+	"ch_lines": true,
+	"ch_top": true,             # üst çizgi (kapalı = T)
+	"ch_len": 12.0,
+	"ch_thick": 3.0,
+	"ch_gap": 7.0,              # en küçük orta boşluk (saçılma açıksa üstüne açılır)
+	"ch_dot": true,
+	"ch_dot_size": 2.5,
+	"ch_ring": false,
+	"ch_ring_size": 16.0,
+	"ch_outline": 2.0,
+	"ch_spread": true,          # silahın saçılması kadar açılsın (kapalı = sabit; mermi yine saçılır)
+	"ch_kick": true,            # atışta kısa açılma
 	# Ses (0..1)
 	"vol_Master": 0.8,
 	"vol_Music": 0.6,
@@ -62,6 +77,7 @@ const PRESETS := {
 
 static var values: Dictionary = {}
 static var _loaded := false
+static var revision := 0           # set_all her çağrıda artırır (Crosshair ayarını buna göre tazeler)
 static var _applied := false
 static var _has_file := false   # hiç kaydedilmemişse açılışta pencere boyutuna dokunma (proje varsayılanı kalsın)
 
@@ -89,6 +105,7 @@ static func set_all(d: Dictionary) -> void:
 	for k: String in DEFAULTS:
 		if d.has(k):
 			values[k] = d[k]
+	revision += 1
 
 
 static func load_settings() -> void:

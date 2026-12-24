@@ -23,7 +23,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var ue_root: Node3D = (load(args[0]) as PackedScene).instantiate()
-	var mx_root: Node3D = (load(args[1]) as PackedScene).instantiate()
+	var mx_root: Node3D = _load_model(args[1])
 	get_root().add_child(ue_root)
 	get_root().add_child(mx_root)
 	var lib: Script = load(get_script().resource_path.get_base_dir().path_join("retarget_lib.gd"))
@@ -35,7 +35,17 @@ func _run() -> void:
 		if (n as MeshInstance3D).skin:
 			mi = n
 			break
-	var skin := mi.skin
+	var skin: Skin = mi.skin.duplicate()
+	for i in skin.get_bind_count():   # doğrudan okunan FBX'te bağlar ad yerine kemik indeksi taşır
+		if String(skin.get_bind_name(i)).is_empty():
+			skin.set_bind_name(i, mx.get_bone_name(skin.get_bind_bone(i)))
+	var arrays := mi.mesh.surface_get_arrays(0)
+	var per := 8 if (mi.mesh.surface_get_format(0) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) else 4
+	# Mixamo 2 parmak zinciri verdiyse (yapışık parmaklı model) eksik parmak kemiklerini ekle
+	var split: Script = load(get_script().resource_path.get_base_dir().path_join("split_fingers.gd"))
+	if split.needed(mx) and not split.apply(mx, skin, arrays, per):
+		quit(1)
+		return
 
 	# Mixamo kemik → bağlanma duruşundaki global transform (skin bind'inden; yoksa rest)
 	var mx_rest_g: Dictionary = lib._global_rests(mx)
@@ -138,14 +148,12 @@ func _run() -> void:
 			ue_bind_index[di] = new_skin.get_bind_count()
 			new_skin.add_named_bind(ue.get_bone_name(di), (B[di] as Transform3D).affine_inverse())
 
-	var arrays := mi.mesh.surface_get_arrays(0)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	for i in verts.size():
 		verts[i] *= k
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
-	var per := 8 if (mi.mesh.surface_get_format(0) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) else 4
 	var nb := PackedInt32Array()
 	var nw := PackedFloat32Array()
 	nb.resize(bones.size())
@@ -190,6 +198,17 @@ func _run() -> void:
 	var err := ResourceSaver.save(ps, args[2])
 	print("kaydedildi ", args[2], " err=", err)
 	quit()
+
+
+## İçe aktarılmamış FBX'i de (mixamo_upload/.gdignore) doğrudan okur
+static func _load_model(path: String) -> Node3D:
+	if ResourceLoader.exists(path):
+		return (load(path) as PackedScene).instantiate()
+	var doc := FBXDocument.new()
+	var state := FBXState.new()
+	var err := doc.append_from_file(path, state)
+	assert(err == OK, "FBX okunamadı: " + path)
+	return doc.generate_scene(state) as Node3D
 
 
 ## İki yönden ortonormal çerçeve (birincil a, ikincil b'nin a'ya dik bileşeni)

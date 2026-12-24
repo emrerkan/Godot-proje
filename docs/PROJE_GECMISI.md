@@ -302,6 +302,11 @@ Kullanıcı görsel tasarım raporundan 15 madde seçti, hepsi kodlandı (`docs/
 - Kullanıcının bulduğu hatalar düzeldi: takım seçmeden başlayınca nesnenin içinde doğma, Metro/Hastane'de çakışan zeminler.
 - `test_bots.gd` karakter seçimi sınırı 20 sn; bilgisayar yavaşken Labirent çarpışma kurulumu (~19 sn, tek kare) bunu aşıp testi düşürebiliyor.
 
+### Nişangah özelleştirme (2026-12-24)
+- Kullanıcı nişangahı (renk dahil) oyuncunun düzenlemesini istedi → HTML örnek onaylandı (`UI-Design/nisangah_ayarlari.html`), AYARLAR'a NİŞANGAH sekmesi eklendi.
+- Sonra sadeleştirildi (kullanıcı): önizlemede nişangah ortada sabit, silah/durum düğmeleri ve serbest renk seçici kaldırıldı, 12 hazır renk.
+- Onaylanan kararlar: saçılma göstergesi kapatılabilir; bıçak modunda yalnız renk değişir; özel silah nişangahı hep kırmızı kalır. Teknik ayrıntı: CLAUDE.md "Ayarlar".
+
 ## 3. Açık işler / fikirler (kullanıcı henüz istemedi, önerildi)
 
 - Flaşın sadece düşmanları etkilemesi istenirse: `PowerupManager._on_bomb_exploded` içine takım kontrolü (tek satır).

@@ -63,8 +63,13 @@ motor argümanları `OS.get_cmdline_args()`'a DÜŞMEZ — editör Çalıştırm
 `content_scale_factor` (UI 0.8-1.0), ses kanalları Master/Music/SFX/UI (yoksa oluşturur), FpsCounter.
 **Sanal nişangah:** Crosshair görünürken fare CAPTURED, `cursor_pos += relative × mouse_sensitivity`; `aim_screen_position(vp)`
 → Player._get_aim_target + Crosshair çizimi. Gizlenince fare serbest + `warp_mouse(cursor_pos)`. CameraController.add_trauma × `camera_shake`.
-MenuBackground3D `menu_background` false → asker yok. SettingsWindow: TASLAK + UYGULA/KAPAT/VARSAYILAN, sekmeler GRAFİK/KONTROLLER/SES/OYUN;
+MenuBackground3D `menu_background` false → asker yok. SettingsWindow: TASLAK + UYGULA/KAPAT/VARSAYILAN, sekmeler GRAFİK/KONTROLLER/NİŞANGAH/SES/OYUN;
 MainMenu sol alt "⚙ AYARLAR" (kapanınca arka plan ayarı değiştiyse yeniden kurar), HUD ESC menüsü "AYARLAR".
+
+**Nişangah özelleştirme (2026-12-24; ilk örnek `UI-Design/nisangah_ayarlari.html`, sonra sadeleştirildi):** `GameSettings` `ch_*` anahtarları (renk, opaklık, çizgi/üst çizgi/uzunluk/kalınlık/boşluk, nokta, halka, kontur, `ch_spread`, `ch_kick`).
+Çizimin TEK kaynağı `scenes/ui/CrosshairDraw.gd` (statik, preload: `config()` sınırlar, `draw()`, `draw_hit()`, `SHAPES`, `COLORS`, `RANGES`) ← `Crosshair.gd` (oyun; `GameSettings.revision` değişince tazelenir) + `CrosshairPreview.gd` (önizleme: nişangah ortada SABİT, fare/silah/durum yok — kullanıcı,
+resim `assets/ui/crosshair_preview.jpg`) + şekil düğmeleri. Renk = 12 hazır kutu (`COLORS`, satırı doldurur; serbest seçici/renk kodu YOK — kullanıcı). Kurallar: en az bir parça açık + opaklık ≥ %30; oyuncu rengi kırmızımsıysa mermi uyarısı beyaz (`warn_color`); saçılma göstergesi kapatılabilir (mermi yine saçılır);
+bıçak modunda yalnız RENK uygulanır, özel silah hep kırmızı. VARSAYILAN: NİŞANGAH sekmesinde yalnız `ch_*`, diğer sekmelerde `ch_*` hariç hepsi. Yalnız yerel, ağ yok.
 
 ## Sistem testi (benchmark) — `scenes/benchmark/Benchmark.gd` (preload, class_name YOK)
 `TacticalDark.exe --sysbench` (Godot'nun kendi `--benchmark` bayrağıyla çakışmasın diye bu ad; arkadaşlar için `tools/sistem_testi.bat` exe'nin yanına).
@@ -372,7 +377,7 @@ dokular `asset model/Survivalist_Textures/Textures/{Body,Top,Bottom,Equip}` (FBX
 import'ta "Textures/Body/... bulunamadı" hataları zararsız). `.import` ayarları elle: normal map `normal_map_invert_y=true`
 (UE/DirectX), renk 2K, ao/rough/metal 1K. `FPS_Arms/.gdignore`. Doku yoksa `FALLBACK_COLORS`.
 FPS kolları (`ALWAYS_HIDDEN`) hep gizli.
-**Özel gövdeler (5 karakterin HEPSİ — 2026-11-13; Survivalist OUTFITS artık sadece yedek):** Runner/Sniper Mixamo'da "2 Chain Fingers" (41 kemik: sadece başparmak+işaret) riglendi → diğer parmaklar el kemiğine bağlı.
+**Özel gövdeler (5 karakterin HEPSİ — 2026-11-13; Survivalist OUTFITS artık sadece yedek):** Runner/Sniper modellerinde parmaklar birbirine yapışık → Mixamo 65 kemik seçilse de 41 kemik (2 parmak zinciri) veriyor; `build_custom_character.gd` bu durumda `tools/split_fingers.gd` ile orta/yüzük/serçe kemiklerini ekler (2026-12-24; kaynak `*_mixamo_65.fbx`).
 Orijinal Tripo GLB'leri `<K>/kaynak/` (.gdignore — Godot meshopt'u açamıyor, import hatası veriyordu). `CUSTOM_MODELS` → `asset model/karakterler/<K>/<k>_rig.scn` (+ `_color.jpg`/`_orm.jpg` R=AO G=rough B=metal/`_normal.png` OpenGL).
 `apply_outfit` → `_apply_custom_body`: Survivalist mesh'leri gizlenir, `CustomBody` AYNI Skeleton3D'ye eklenir, `bone_rests` meta'sı `set_bone_rest` + `reset_bone_poses`
 (rest DÖNÜŞLERİ UE ile aynı, sadece kemik konumları karaktere göre → animasyon/UpperBodyLayer/SpineTwist/HandRifle değişmeden çalışır). Dosya yoksa OUTFITS'e düşer.

@@ -1,7 +1,8 @@
-## SettingsWindow.gd — AYARLAR penceresi (GRAFİK / KONTROLLER / SES / OYUN). Tam ekran modal, bulanık arka plan.
+## SettingsWindow.gd — AYARLAR penceresi (GRAFİK / KONTROLLER / NİŞANGAH / SES / OYUN). Tam ekran modal, bulanık arka plan.
 ## Ana menü (operatör kartı → AYARLAR) ve oyun içi ESC menüsü (HUD) `preload(...).new()` ile ekler, `open()` çağırır.
 ## TASLAK mantığı (lobi oda ayarlarıyla aynı): kontroller sadece `_draft`'ı değiştirir; UYGULA → GameSettings'e yaz +
-## kaydet + uygula; KAPAT / ✕ / ESC / dışına tıklama taslağı atar; VARSAYILAN taslağı fabrika ayarına çeker.
+## kaydet + uygula; KAPAT / ✕ / ESC / dışına tıklama taslağı atar; VARSAYILAN taslağı fabrika ayarına çeker
+## (NİŞANGAH sekmesinde yalnız nişangahı, diğer sekmelerde nişangah HARİÇ her şeyi).
 
 extends Control
 
@@ -10,6 +11,8 @@ signal applied
 
 const SETTINGS := preload("res://scenes/settings/GameSettings.gd")
 const BENCHMARK := preload("res://scenes/benchmark/Benchmark.gd")
+const CH_DRAW := preload("res://scenes/ui/CrosshairDraw.gd")
+const CH_PREVIEW := preload("res://scenes/ui/CrosshairPreview.gd")
 const CARD_SIZE := Vector2(1367, 983)   # UITheme taban 1920×1080'e sığar
 
 ## true ise ana menüde sekme içeriği olarak gömülür (bulanık modal/çerçeve/✕ yok)
@@ -27,6 +30,10 @@ var _res_option: OptionButton
 var _preset_option: OptionButton
 var _suppress_preset := false
 var _modal_tween: Tween = null
+var _tab := "graphics"
+var _row_control_w := 433.0             # satırdaki kontrolün en az genişliği (iki sütunlu NİŞANGAH'ta daha dar)
+var _ch_sync: Array[Callable] = []      # taslak her değiştiğinde: önizleme, şekil/renk seçimi, pasif satırlar
+var _ch_preview: Control
 
 
 func _ready() -> void:
@@ -139,7 +146,7 @@ func _build() -> void:
 	tabs.add_theme_constant_override("separation", 7)
 	box.add_child(tabs)
 	var group := ButtonGroup.new()
-	for t: Array in [["graphics", "GRAFİK"], ["controls", "KONTROLLER"], ["audio", "SES"], ["game", "OYUN"]]:
+	for t: Array in [["graphics", "GRAFİK"], ["controls", "KONTROLLER"], ["crosshair", "NİŞANGAH"], ["audio", "SES"], ["game", "OYUN"]]:
 		var b := Button.new()
 		b.text = t[1]
 		b.toggle_mode = true
@@ -157,6 +164,7 @@ func _build() -> void:
 	box.add_child(stack)
 	_pages["graphics"] = _page(stack, _build_graphics)
 	_pages["controls"] = _page(stack, _build_controls)
+	_pages["crosshair"] = _build_crosshair_page(stack)
 	_pages["audio"] = _page(stack, _build_audio)
 	_pages["game"] = _page(stack, _build_game)
 
@@ -170,7 +178,9 @@ func _build() -> void:
 	reset.theme_type_variation = "GhostButton"
 	reset.focus_mode = Control.FOCUS_NONE
 	reset.pressed.connect(func() -> void:
-		_draft = SETTINGS.DEFAULTS.duplicate(true)
+		for k: String in SETTINGS.DEFAULTS:
+			if k.begins_with("ch_") == (_tab == "crosshair"):
+				_draft[k] = SETTINGS.DEFAULTS[k]
 		_refresh_all())
 	foot.add_child(reset)
 	_dirty_lbl = UITheme.label("", 18, UITheme.ACCENT, UITheme.font_caps)
@@ -224,6 +234,7 @@ func _page(parent: Control, builder: Callable) -> Control:
 
 
 func _show_tab(which: String) -> void:
+	_tab = which
 	for k: String in _pages:
 		(_pages[k] as Control).visible = k == which
 		(_tab_buttons[k] as Button).set_pressed_no_signal(k == which)
@@ -350,6 +361,170 @@ func _build_controls(col: VBoxContainer) -> void:
 	col.add_child(UITheme.label("Tuş atama (değiştirme) ileride eklenecek.", 18, Color(UITheme.TEXT_DIM, 0.7)))
 
 
+## Solda önizleme (nişangah ortada sabit), sağda kaydırılabilir ayarlar
+func _build_crosshair_page(parent: Control) -> Control:
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	h.add_theme_constant_override("separation", 30)
+	parent.add_child(h)
+
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.05
+	left.add_theme_constant_override("separation", 12)
+	h.add_child(left)
+	_ch_preview = CH_PREVIEW.new()
+	_ch_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_ch_preview.custom_minimum_size = Vector2(0, 260)
+	left.add_child(_ch_preview)
+	_ch_sync.append(func() -> void: _ch_preview.conf = CH_DRAW.config(_draft))
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	h.add_child(scroll)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 8)
+	scroll.add_child(col)
+	var old_w := _row_control_w
+	_row_control_w = 0.0
+	_build_crosshair(col)
+	_row_control_w = old_w
+	return h
+
+
+func _build_crosshair(col: VBoxContainer) -> void:
+	_section(col, "ŞEKİL")
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 8)
+	col.add_child(grid)
+	for shape_name: String in CH_DRAW.SHAPES:
+		grid.add_child(_shape_button(shape_name))
+
+	_section(col, "RENK")
+	var sw_row := HBoxContainer.new()
+	sw_row.add_theme_constant_override("separation", 11)
+	var sw_wrap := MarginContainer.new()   # seçili kutunun çerçevesi kaydırma alanında kırpılmasın
+	for side: String in ["left", "top", "right", "bottom"]:
+		sw_wrap.add_theme_constant_override("margin_" + side, 6)
+	sw_wrap.add_child(sw_row)
+	col.add_child(sw_wrap)
+	for c: Color in CH_DRAW.COLORS:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(34, 44)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # renkler satırı doldurur
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(_set_crosshair_color.bind(c))
+		sw_row.add_child(b)
+		_ch_sync.append(func() -> void:
+			var on: bool = (_draft["ch_color"] as Color).to_html(false) == c.to_html(false)
+			var sb := UITheme.style(c, 4, Color.WHITE if on else Color(1, 1, 1, 0.25), 3 if on else 1)
+			if on:
+				sb.shadow_color = Color.BLACK   # beyaz/sarı renkte de seçili çerçeve ayırt edilsin
+				sb.shadow_size = 1
+				sb.expand_margin_left = 4
+				sb.expand_margin_right = 4
+				sb.expand_margin_top = 4
+				sb.expand_margin_bottom = 4
+			for state: String in ["normal", "hover", "pressed"]:
+				b.add_theme_stylebox_override(state, sb))
+	_section(col, "ÇİZGİLER")
+	_ch_check(col, "ch_lines", "Çizgiler")
+	_ch_check(col, "ch_top", "Üst çizgi", "", "ch_lines")
+	_ch_slider(col, "ch_len", "Uzunluk", "ch_lines")
+	_ch_slider(col, "ch_thick", "Kalınlık", "ch_lines")
+	_ch_slider(col, "ch_gap", "Orta boşluk", "ch_lines")
+	_section(col, "MERKEZ")
+	_ch_check(col, "ch_dot", "Nokta")
+	_ch_slider(col, "ch_dot_size", "Nokta boyutu", "ch_dot")
+	_ch_check(col, "ch_ring", "Halka")
+	_ch_slider(col, "ch_ring_size", "Halka boyutu", "ch_ring")
+	_section(col, "GÖRÜNÜRLÜK")
+	_ch_slider(col, "ch_outline", "Siyah kontur")
+	_ch_slider(col, "ch_alpha", "Opaklık")
+	_section(col, "HAREKET")
+	_ch_check(col, "ch_spread", "Saçılmayı göster", "Merminin sapabileceği alan kadar açılır")
+	_ch_check(col, "ch_kick", "Ateş tepmesi", "Her atışta kısa süre açılır")
+
+
+func _set_crosshair_color(c: Color) -> void:
+	_draft["ch_color"] = c
+	_update_dirty()
+
+
+func _shape_button(shape_name: String) -> Button:
+	var shape: Dictionary = CH_DRAW.SHAPES[shape_name]
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(0, 104)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func() -> void:
+		_draft.merge(shape, true)
+		_refresh_all())
+	var icon := Control.new()
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.draw.connect(func() -> void:
+		if _draft.is_empty():
+			return
+		var conf := CH_DRAW.config(_draft.merged(shape, true))
+		CH_DRAW.draw(icon, Vector2(icon.size.x * 0.5, 40.0), conf, conf["ch_gap"]))
+	b.add_child(icon)
+	var l := UITheme.label(shape_name, 18, UITheme.TEXT)
+	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	l.offset_top = -31
+	l.offset_bottom = -6
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(l)
+	_ch_sync.append(func() -> void:
+		var on := true
+		for k: String in shape:
+			on = on and _draft[k] == shape[k]
+		var frame := Color.WHITE if on else Color(1, 1, 1, 0.1)
+		b.add_theme_stylebox_override("normal", UITheme.style(Color(1, 1, 1, 0.05), 4, frame, 1))
+		b.add_theme_stylebox_override("hover", UITheme.style(Color(1, 1, 1, 0.12), 4, frame, 1))
+		b.add_theme_stylebox_override("pressed", UITheme.style(Color(1, 1, 1, 0.18), 4, frame, 1))
+		icon.queue_redraw())
+	return b
+
+
+func _ch_check(col: VBoxContainer, key: String, title: String, desc := "", needs := "") -> void:
+	var c := _check(col, title, desc,
+		func() -> bool: return bool(_draft[key]),
+		func(b: bool) -> void: _draft[key] = b)
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		c.add_theme_stylebox_override(state, UITheme.style(Color(1, 1, 1, 0.05), 4, UITheme.BORDER, 1, 8, 4))
+	c.custom_minimum_size = Vector2(60, 32)
+	var row := c.get_parent().get_parent() as Control
+	_ch_sync.append(func() -> void:
+		var off: bool = not needs.is_empty() and not _draft[needs]
+		# Son kalan parça kapatılamaz: nişangah tamamen kaybolmasın
+		var last: bool = key in CH_DRAW.PARTS and _draft[key] \
+			and CH_DRAW.PARTS.filter(func(p: String) -> bool: return _draft[p]).size() == 1
+		c.disabled = off or last
+		c.tooltip_text = "En az bir parça açık kalmalı" if last else ""
+		row.modulate.a = 0.42 if off else 1.0)
+
+
+func _ch_slider(col: VBoxContainer, key: String, title: String, needs := "") -> void:
+	var rng: Array = CH_DRAW.RANGES[key]
+	var pct := key == "ch_alpha"
+	var m := 100.0 if pct else 1.0
+	var s := _slider(col, title, "", rng[0] * m, rng[1] * m, rng[2] * m,
+		func() -> float: return float(_draft[key]) * m,
+		func(v: float) -> void: _draft[key] = v / m,
+		func(v: float) -> String: return "%d%%" % int(roundf(v)) if pct else String.num(v, 1).trim_suffix(".0") + " px")
+	(s.get_parent() as Control).custom_minimum_size.x = 320
+	var row := s.get_parent().get_parent().get_parent() as Control
+	_ch_sync.append(func() -> void:
+		var off: bool = not needs.is_empty() and not _draft[needs]
+		s.editable = not off
+		row.modulate.a = 0.42 if off else 1.0)
+
+
 func _build_audio(col: VBoxContainer) -> void:
 	_section(col, "SES SEVİYELERİ")
 	for b: Array in [["Master", "Ana ses"], ["Music", "Müzik"], ["SFX", "Efektler (silah, patlama, adım)"], ["UI", "Arayüz"]]:
@@ -395,12 +570,13 @@ func _row(col: VBoxContainer, title: String, desc: String, control: Control) -> 
 	row.add_child(h)
 	var txt := VBoxContainer.new()
 	txt.add_theme_constant_override("separation", 0)
+	txt.alignment = BoxContainer.ALIGNMENT_CENTER
 	txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(txt)
 	txt.add_child(UITheme.label(title, 23, UITheme.TEXT))
 	if not desc.is_empty():
 		txt.add_child(UITheme.label(desc, 18, UITheme.TEXT_DIM))
-	control.custom_minimum_size.x = maxf(control.custom_minimum_size.x, 433)
+	control.custom_minimum_size.x = maxf(control.custom_minimum_size.x, _row_control_w)
 	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(control)
 
@@ -506,6 +682,8 @@ func _current_preset_index() -> int:
 
 
 func _update_dirty() -> void:
+	for f in _ch_sync:
+		f.call()
 	var cur := SETTINGS.get_all()
 	var dirty := false
 	for k: String in _draft:
