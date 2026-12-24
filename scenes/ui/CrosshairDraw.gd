@@ -58,46 +58,81 @@ static func warn_color(user: Color) -> Color:
 
 
 ## gap = çizgilerin merkeze uzaklığı (saçılma + tepme dahil); halka da aynı miktarda açılır.
-## reload < 0 → şarjör halkası yok
-static func draw(ci: CanvasItem, c: Vector2, conf: Dictionary, gap: float, empty := false, critical := false, reload := -1.0) -> void:
+## reload < 0 → şarjör halkası yok. zoom: ayar ekranındaki büyütülmüş örnekler.
+## NETLİK: ölçüler GERÇEK ekran pikseline yuvarlanıp piksel uzayında çizilir (arayüz ölçeği / pencere boyutu ne olursa olsun
+## çizgi kenarları tam piksele oturur). Çizgiler kenar yumuşatmasız dikdörtgen, yalnız daireler yumuşatılır.
+static func draw(ci: CanvasItem, center: Vector2, conf: Dictionary, gap: float, empty := false, critical := false, reload := -1.0, zoom := 1.0) -> void:
+	var to_px := ci.get_viewport().get_final_transform() * ci.get_global_transform_with_canvas()
+	var s := to_px.get_scale().x * zoom
+	if s <= 0.001:
+		return
 	var a: float = conf["ch_alpha"]
 	var user: Color = conf["ch_color"]
 	var warn := Color(warn_color(user), a)
 	var col := warn if empty else Color(user, a)
 	var oc := Color(0, 0, 0, 0.75 * a)
-	var ow: float = conf["ch_outline"]
 	var lines: bool = conf["ch_lines"]
 	var ring: bool = conf["ch_ring"]
+	var dot: bool = conf["ch_dot"]
+	var ow := 0.0
+	if conf["ch_outline"] > 0.0:
+		ow = maxf(1.0, roundf(float(conf["ch_outline"]) * s))
+	var th := maxf(1.0, roundf(float(conf["ch_thick"]) * s))
+	# Nokta çapı çizgi kalınlığıyla aynı teklik/çiftlikte: ikisi de aynı merkezde tam piksele oturur
+	var dia := maxf(1.0, roundf(float(conf["ch_dot_size"]) * 2.0 * s))
+	if lines and int(dia) % 2 != int(th) % 2:
+		dia += 1.0
+	var odd := int(th if lines else dia) % 2 == 1
+	var c := (to_px * center).floor() + (Vector2(0.5, 0.5) if odd else Vector2.ZERO)
+	var ring_r := roundf(ring_radius(conf, gap) * s)
+	var ring_w := maxf(1.0, roundf(2.0 * s))
+	var g := roundf(gap * s) + (0.5 if odd else 0.0)
+	var ln := maxf(1.0, roundf(float(conf["ch_len"]) * s))
+	var dirs: Array[Vector2] = []
+	if lines:
+		dirs = [Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
+		if conf["ch_top"]:
+			dirs.append(Vector2.UP)
+
+	ci.draw_set_transform_matrix(to_px.affine_inverse())
+	# Önce tüm konturlar, sonra renkli parçalar (birinin konturu diğerinin rengini kesmesin)
+	if ow > 0.0:
+		if ring:
+			_ring(ci, c, ring_r, ring_w + ow * 2.0, oc)
+		for dir in dirs:
+			ci.draw_rect(_bar(c, dir, g, ln, th).grow(ow), oc)
+		if dot:
+			_disc(ci, c, dia * 0.5 + ow, oc)
 	var extent := 0.0
 	if ring:
-		var r := ring_radius(conf, gap)
-		if ow > 0.0:
-			ci.draw_arc(c, r, 0.0, TAU, 48, oc, 2.0 + ow * 2.0, true)
-		ci.draw_arc(c, r, 0.0, TAU, 48, warn if critical and not lines else col, 2.0, true)
-		extent = r
-	if lines:
-		var ln: float = conf["ch_len"]
-		var th: float = conf["ch_thick"]
-		for dir: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			if dir == Vector2.UP and not conf["ch_top"]:
-				continue
-			var p := c + dir * gap
-			var q := c + dir * (gap + ln)
-			if ow > 0.0:
-				ci.draw_line(p, q, oc, th + ow * 2.0, true)
-			ci.draw_line(p, q, warn if critical and dir == Vector2.DOWN else col, th, true)
-		extent = maxf(extent, gap + ln)
-	if conf["ch_dot"]:
-		var dr: float = conf["ch_dot_size"]
-		if ow > 0.0:
-			ci.draw_circle(c, dr + ow * 0.9, oc, true, -1.0, true)
-		ci.draw_circle(c, dr, warn if critical and not lines and not ring else col, true, -1.0, true)
-		extent = maxf(extent, dr)
+		_ring(ci, c, ring_r, ring_w, warn if critical and not lines else col)
+		extent = ring_r
+	for dir in dirs:
+		ci.draw_rect(_bar(c, dir, g, ln, th), warn if critical and dir == Vector2.DOWN else col)
+		extent = maxf(extent, g + ln)
+	if dot:
+		_disc(ci, c, dia * 0.5, warn if critical and not lines and not ring else col)
+		extent = maxf(extent, dia * 0.5)
 	if reload >= 0.0:
-		var rr := extent + 10.0
-		ci.draw_arc(c, rr, 0.0, TAU, 40, Color(1, 1, 1, 0.12), 5.0, true)
+		var rr := extent + 10.0 * s
+		_ring(ci, c, rr, 5.0 * s, Color(1, 1, 1, 0.12))
 		if reload > 0.0:
-			ci.draw_arc(c, rr, -PI / 2.0, -PI / 2.0 + TAU * reload, 40, Color(user, 1.0), 5.0, true)
+			_ring(ci, c, rr, 5.0 * s, Color(user, 1.0), reload)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+static func _bar(c: Vector2, dir: Vector2, g: float, ln: float, th: float) -> Rect2:
+	var side := Vector2(absf(dir.y), absf(dir.x)) * th * 0.5
+	return Rect2(c + dir * g - side, Vector2.ZERO).expand(c + dir * (g + ln) + side)
+
+
+## Godot'nun yumuşatması kenarın dışına ~1 px ekler → o kadar ince verilir ki sonuç istenen kalınlıkta kalsın
+static func _ring(ci: CanvasItem, c: Vector2, r: float, w: float, col: Color, part := 1.0) -> void:
+	ci.draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * part, clampi(int(r * 3.0), 32, 160), col, maxf(w - 0.8, 0.6), true)
+
+
+static func _disc(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	ci.draw_circle(c, maxf(r - 0.4, 0.5), col, true, -1.0, true)
 
 
 static func ring_radius(conf: Dictionary, gap: float) -> float:

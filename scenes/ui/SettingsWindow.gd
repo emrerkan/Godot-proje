@@ -34,6 +34,8 @@ var _tab := "graphics"
 var _row_control_w := 433.0             # satırdaki kontrolün en az genişliği (iki sütunlu NİŞANGAH'ta daha dar)
 var _ch_sync: Array[Callable] = []      # taslak her değiştiğinde: önizleme, şekil/renk seçimi, pasif satırlar
 var _ch_preview: Control
+var _ch_icons: Array[Control] = []
+const SHAPE_ICON_ZOOM := 1.4
 
 
 func _ready() -> void:
@@ -391,6 +393,12 @@ func _build_crosshair_page(parent: Control) -> Control:
 	_row_control_w = 0.0
 	_build_crosshair(col)
 	_row_control_w = old_w
+	# Kaydırınca / pencere boyutu değişince şekil örnekleri yeniden piksele oturtulur (net kalsın)
+	var redraw_icons := func(_v: float = 0.0) -> void:
+		for ic in _ch_icons:
+			ic.queue_redraw()
+	scroll.get_v_scroll_bar().value_changed.connect(redraw_icons)
+	get_viewport().size_changed.connect(redraw_icons)
 	return h
 
 
@@ -457,7 +465,7 @@ func _set_crosshair_color(c: Color) -> void:
 func _shape_button(shape_name: String) -> Button:
 	var shape: Dictionary = CH_DRAW.SHAPES[shape_name]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(0, 104)
+	b.custom_minimum_size = Vector2(0, 126)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func() -> void:
@@ -470,8 +478,9 @@ func _shape_button(shape_name: String) -> Button:
 		if _draft.is_empty():
 			return
 		var conf := CH_DRAW.config(_draft.merged(shape, true))
-		CH_DRAW.draw(icon, Vector2(icon.size.x * 0.5, 40.0), conf, conf["ch_gap"]))
+		CH_DRAW.draw(icon, Vector2(icon.size.x * 0.5, 49.0), conf, conf["ch_gap"], false, false, -1.0, SHAPE_ICON_ZOOM))
 	b.add_child(icon)
+	_ch_icons.append(icon)
 	var l := UITheme.label(shape_name, 18, UITheme.TEXT)
 	l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	l.offset_top = -31
