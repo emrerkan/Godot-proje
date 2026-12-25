@@ -307,6 +307,12 @@ Kullanıcı görsel tasarım raporundan 15 madde seçti, hepsi kodlandı (`docs/
 - Sonra sadeleştirildi (kullanıcı): önizlemede nişangah ortada sabit, silah/durum düğmeleri ve serbest renk seçici kaldırıldı, 12 hazır renk.
 - Onaylanan kararlar: saçılma göstergesi kapatılabilir; bıçak modunda yalnız renk değişir; özel silah nişangahı hep kırmızı kalır. Teknik ayrıntı: CLAUDE.md "Ayarlar".
 
+### Çıkış terminali (2026-12-25)
+- Kullanıcı: kapıda "bomba kuruyormuş gibi" animasyon + cepten kart çıkarma + E tuşu istedi; klibi (Mixamo Working On Device) kendisi indirdi, tasarımı ve ön izlemeyi onayladı
+  (`UI-Design/cikis_terminali_tasarimi.html`). Mixamo'da uygun "cepten çıkarma" klibi bulamadı → hareket kodla (IK).
+- Kararlar: tam kilit yerine "hareket/ateş iptal eder ve sıfırlar"; kart sayısı toplam süreyi değiştirmez; kartlar dağınıksa hepsi çemberde, E'ye TEK kişi basar (diğerleri korur).
+- Botlar rakip görmezken terminali kullanır, görünce ateş eder (işlem iptal), tehlike geçince baştan başlar.
+
 ## 3. Açık işler / fikirler (kullanıcı henüz istemedi, önerildi)
 
 - Flaşın sadece düşmanları etkilemesi istenirse: `PowerupManager._on_bomb_exploded` içine takım kontrolü (tek satır).

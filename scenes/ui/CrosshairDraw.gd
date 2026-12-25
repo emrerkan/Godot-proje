@@ -128,10 +128,18 @@ static func _bar(c: Vector2, dir: Vector2, g: float, ln: float, th: float) -> Re
 
 ## Godot'nun yumuşatması kenarın dışına ~1 px ekler → o kadar ince verilir ki sonuç istenen kalınlıkta kalsın
 static func _ring(ci: CanvasItem, c: Vector2, r: float, w: float, col: Color, part := 1.0) -> void:
-	ci.draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * part, clampi(int(r * 3.0), 32, 160), col, maxf(w - 0.8, 0.6), true)
+	ci.draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * part, clampi(int(r * 3.0), 32, 160), col, maxf(w - 0.3, 0.8), true)
 
 
 static func _disc(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	# Çok küçük daire yumuşatılınca soluk leke oluyor → köşeleri kırpılmış tam piksel kare (parçalar üst üste binmez)
+	if r <= 3.5:
+		var cut := 1.0 if r >= 2.0 else 0.0
+		ci.draw_rect(Rect2(c.x - r, c.y - r + cut, r * 2.0, (r - cut) * 2.0), col)
+		if cut > 0.0:
+			ci.draw_rect(Rect2(c.x - r + cut, c.y - r, (r - cut) * 2.0, cut), col)
+			ci.draw_rect(Rect2(c.x - r + cut, c.y + r - cut, (r - cut) * 2.0, cut), col)
+		return
 	ci.draw_circle(c, maxf(r - 0.4, 0.5), col, true, -1.0, true)
 
 

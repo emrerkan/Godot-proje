@@ -101,6 +101,8 @@ var _wall_wait := 0.0
 
 ## Ölü: tüfek sağ elde kalır (iki elle hizalama düşen kolların arasında savuruyordu). Player ölüm/respawn'da yazar.
 var one_hand := false
+## Çıkış terminalinde: tüfek ve bıçak gizli (Player._enter_terminal / _exit_terminal yazar)
+var stowed := false
 ## UpperBodyLayer — takla/dash/ölümde (katman ağırlığı 0) prosedürel hareket de söner. Atanmazsa 1 sayılır.
 var layer: Node = null
 var _visual := false             # headless değil
@@ -260,6 +262,14 @@ func _process_modification_with_delta(delta: float) -> void:
 	if sk == null or rifle == null or _grip < 0 or _support < 0:
 		return
 	_advance_motion(delta)
+	if stowed:
+		aim_error = 0.0
+		aim_valid = false
+		rifle.visible = false
+		if knife:
+			knife.visible = false
+		return
+	rifle.visible = true   # stowed bitince (aşağıdaki bıçak dalları gerekirse yine gizler)
 	if knife_only and knife:
 		_knife_time = maxf(_knife_time - delta, 0.0)
 		aim_error = 0.0

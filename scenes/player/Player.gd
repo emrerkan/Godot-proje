@@ -281,6 +281,8 @@ const SPINE_TWIST_SCRIPT := preload("res://scenes/player/SpineTwistModifier.gd")
 const UPPER_BODY_SCRIPT := preload("res://scenes/player/UpperBodyLayer.gd")
 const HAND_RIFLE_SCRIPT := preload("res://scenes/player/HandRifle.gd")
 var _upper: Node = null       # UpperBodyLayer — tüfek pozları (AimIdle taban + aksiyonlar)
+const TERMINAL_HANDS_SCRIPT := preload("res://scenes/player/TerminalHands.gd")
+var _term_hands: Node = null  # TerminalHands — çıkış terminalinde kartı çıkarıp takan sağ el
 var _hand_rifle: Node = null  # HandRifle — tüfek görseli eller arasında
 
 ## Üst gövde aksiyonları (_action_rpc ile diğer peer'lara da oynatılır)
@@ -500,6 +502,8 @@ func initialize(p_peer_id: int, p_team_id: int, p_character: String = "Visioner"
 			_hand_rifle.knife = knife
 			_hand_rifle.knife_only = is_knife_mode()
 			sk.add_child(_hand_rifle)
+			_term_hands = TERMINAL_HANDS_SCRIPT.new()
+			sk.add_child(_term_hands)
 		_anim_player = _find_anim_player(_char_mesh)
 		_play_idle()
 		# BodyLight sadece karakter mesh'ine değsin (zemine/duvara ışık/gölge taşmasın)
@@ -802,6 +806,15 @@ func _update_animation(delta: float) -> void:
 			_play_breath("crouch", -2.0)   # kullanıcının çömelme kaydı (kumaş + nefes)
 		_breath_mode = move_mode
 
+	# Çıkış terminali: tek diz üstünde çalışma (kart takma bölümünde gövde yavaş, sağ el TerminalHands'te)
+	if _term_on:
+		if _anim_player.has_animation(ANIM_TERMINAL):
+			if _anim_player.current_animation != ANIM_TERMINAL:
+				_play_breath("crouch", -2.0)
+				_anim_player.play(ANIM_TERMINAL, 0.35)
+			_anim_player.speed_scale = 2.1 if _term_t < 0.75 else (0.35 if _term_t < TERMINAL.cards_time(GameManager.get_card_total()) else 1.0)
+		return
+
 	# Takla: klip bir kez, zamanı _flip_t yönetir (uzaklarda da aynı RPC'den başlar)
 	if _flip != Flip.NONE:
 		var flip_clip: StringName = FLIP_ANIMS[_flip]
@@ -888,6 +901,13 @@ func _update_leg_facing(step: Vector3, moving: bool, delta: float) -> void:
 	if _char_mesh == null:
 		return
 	var target := 0.0
+	if _term_on:
+		# Gövde terminale (root yönü) döner, omurga bükülmez — poz klipten
+		_leg_yaw = lerp_angle(_leg_yaw, 0.0, 1.0 - exp(-LEG_TURN_SPEED * delta))
+		_char_mesh.transform.basis = Basis(Vector3.UP, _leg_yaw) * _mesh_base_basis
+		if _spine_twist:
+			_spine_twist.twist = 0.0
+		return
 	if _flip != Flip.NONE or _dash_timer > 0.0:
 		# Takla / Dash: gövde hareket yönünde sabit (nişan dönse de), omurga bükülmez
 		var locked_yaw := _flip_face_yaw if _flip != Flip.NONE else _dash_face_yaw
@@ -1197,13 +1217,15 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_flip_timer(delta)
 	_update_dash_timer(delta)
+	_update_terminal(delta)
 	_stab_timer = maxf(_stab_timer - delta, 0.0)
 	if _input_driven:
 		if is_local:
 			_update_flashlight(delta)
-		if is_local or _bot_driven:
-			_handle_stab_input(delta)  # tuzaktayken de (_handle_local_input erken döner); bot: istek set_bot_input'tan
-		_handle_local_input(delta)    # bot: girdi set_bot_input'tan
+		if not _handle_terminal_input(delta):   # terminaldeyken hareket/ateş/bıçak yok (basılırsa iptal eder, aynı karede işler)
+			if is_local or _bot_driven:
+				_handle_stab_input(delta)  # tuzaktayken de (_handle_local_input erken döner); bot: istek set_bot_input'tan
+			_handle_local_input(delta)    # bot: girdi set_bot_input'tan
 	else:
 		_interpolate_remote(delta)
 	_update_animation(delta)
@@ -1417,6 +1439,7 @@ func _aim_special_laser() -> void:
 	if _special_laser == null or not is_instance_valid(_special_laser) or not _special_laser.is_inside_tree():
 		_special_laser_tip = null
 		return
+	_special_laser.visible = not _term_on   # terminaldeyken tüfek saklı
 	var from := (_special_laser.get_parent() as Node3D).global_position
 	var to := _get_aim_target()
 	var dist := from.distance_to(to)
@@ -1588,7 +1611,11 @@ func _handle_local_input(delta: float) -> void:
 	if reload_pressed and current_weapon and not typing and not is_knife_mode():
 		current_weapon.reload()
 
-	# Pozisyon senkronizasyonu
+	_sync_state(delta)
+
+
+## Pozisyon senkronizasyonu
+func _sync_state(delta: float) -> void:
 	_sync_timer += delta
 	if _sync_timer >= SYNC_RATE:
 		_sync_timer = 0.0
@@ -1623,6 +1650,156 @@ func set_bot_input(move_dir: Vector3, aim_pos: Vector3, fire: bool, reload: bool
 	if reload:
 		_bot_reload_req = true
 	_bot_run = run
+
+
+# ─────────────────────────────────────────────
+# Çıkış terminali (E · kartı okut)
+# ─────────────────────────────────────────────
+# Kim çalışıyor / ne kadar ilerledi: GameManager (host) → door_unlock + get_unlocking_peer(). Her peer kendi
+# _term_t sayacını yürütür ve host oranına yakın tutar; animasyon, TerminalHands ve terminal ekranı bunu okur.
+
+const TERMINAL := preload("res://scenes/world/DoorTerminal.gd")
+const TERMINAL_KEY := KEY_E
+const ANIM_TERMINAL := &"TerminalWork"
+const TERMINAL_MOVE_SPEED := 4.0     # E'den sonra terminalin önüne kayma (m/sn)
+const TERMINAL_DRIFT := 0.3          # yerel sayaç host'tan en fazla bu kadar ayrılır (sn)
+var _term_on := false
+var _term_t := 0.0
+var _term_cancelled := false         # yerelde bırakıldı; host onayı gelene kadar yeniden girme
+var _term_key_down := false
+var _term_dir := Vector3.ZERO        # başlarken basılı olan yön: bırakılana kadar iptal sayılmaz
+var _term_spot := Vector3.ZERO
+
+
+func is_at_terminal() -> bool:
+	return _term_on
+
+
+func terminal_time() -> float:
+	return _term_t
+
+
+func _update_terminal(delta: float) -> void:
+	var active := GameManager.get_unlocking_peer() == peer_id and is_instance_valid(GameManager.door_instance)
+	if not active:
+		_term_cancelled = false
+	if active and not _term_cancelled:
+		if not _term_on:
+			_enter_terminal()
+		var host_t := GameManager.door_unlock * GameManager.get_door_unlock_time()
+		var before := TERMINAL.filled_at(_term_t, GameManager.get_card_total())
+		_term_t = maxf(_term_t, minf(_term_t + delta, host_t + TERMINAL_DRIFT))   # çekişmede host durur → biz de
+		_term_t = maxf(_term_t, host_t - TERMINAL_DRIFT)
+		if is_local and TERMINAL.filled_at(_term_t, GameManager.get_card_total()) > before:
+			SFX.play_ui(get_tree(), "mag_in", -8.0)   # konumsuz + sadece kendisi: çıkışın yerini ele vermesin
+		if _term_hands:
+			_term_hands.t = _term_t
+			_term_hands.show_card = not _vis_hidden
+	elif _term_on:
+		_exit_terminal()
+
+
+func _enter_terminal() -> void:
+	_term_on = true
+	_term_t = 0.0
+	move_mode = MoveMode.WALK   # diz çökmek mermi bağışıklığı vermez
+	var door := GameManager.door_instance as Node3D
+	var away := global_position - door.global_position
+	away.y = 0.0
+	if away.length() < 0.2:
+		away = global_transform.basis.z   # tam üstündeyse geri adım
+		away.y = 0.0
+	_term_spot = door.global_position + away.normalized() * TERMINAL.STAND_DIST
+	_term_dir = _wanted_dir()
+	if _upper:
+		_upper.cancel_action()
+		_upper.set_enabled_smooth(false)
+	if _hand_rifle:
+		_hand_rifle.cancel_motion()
+		_hand_rifle.stowed = true
+	if _term_hands:
+		_term_hands.start(self, door.get("terminal"), GameManager.get_card_total())
+
+
+func _exit_terminal() -> void:
+	if not _term_on:
+		return
+	_term_on = false
+	_term_t = 0.0
+	if _hand_rifle:
+		_hand_rifle.stowed = false
+	if _term_hands:
+		_term_hands.stop()
+	if _upper and not is_dead:
+		_upper.set_enabled_smooth(true)
+
+
+## Terminale başla (yerel: E tuşu, bot: BotBrain). Şart: menzil + kartların hepsi çemberde (GameManager)
+func use_terminal() -> void:
+	if _term_on or is_dead or is_trapped or _airborne or _flip != Flip.NONE or _dash_timer > 0.0 or _stab_timer > 0.0:
+		return
+	if GameManager.get_terminal_state(peer_id) == GameManager.Terminal.READY:
+		GameManager.request_terminal(peer_id, true)
+
+
+func cancel_terminal() -> void:
+	if not _term_on or GameManager.state != GameManager.State.IN_GAME:
+		return
+	_term_cancelled = true
+	GameManager.request_terminal(peer_id, false)
+	_exit_terminal()
+
+
+func _wanted_dir() -> Vector3:
+	if _bot_driven:
+		return _bot_move
+	if not is_local or ChatBox.is_typing:
+		return Vector3.ZERO
+	return Vector3(Input.get_axis("move_left", "move_right"), 0.0, Input.get_axis("move_up", "move_down"))
+
+
+## true → bu kare girdiyi terminal tuttu. Hareket/ateş/bıçak/zıplama/çömelme iptal eder (false → normal akış aynı karede işler).
+func _handle_terminal_input(delta: float) -> bool:
+	var typing := is_local and ChatBox.is_typing
+	if is_local:
+		var key_down := not typing and Input.is_physical_key_pressed(TERMINAL_KEY)
+		var pressed := key_down and not _term_key_down
+		_term_key_down = key_down
+		if pressed:
+			use_terminal()
+	if not _term_on:
+		return false
+	var dir := _wanted_dir()
+	if dir == Vector3.ZERO:
+		_term_dir = Vector3.ZERO
+	var stop := dir != Vector3.ZERO and dir != _term_dir and not is_trapped
+	if _bot_driven:
+		stop = stop or _bot_fire or _bot_stab_req or _bot_jump
+	elif not typing and not preload("res://scenes/ui/PowerWheel.gd").is_open:
+		var space := Input.is_physical_key_pressed(KEY_SPACE)
+		var ctrl := Input.is_physical_key_pressed(KEY_CTRL)
+		var stab := Input.is_physical_key_pressed(STAB_KEY) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		stop = stop or Input.is_action_just_pressed("shoot") or (space and not _space_was_down) \
+				or (ctrl and not _ctrl_was_down) or (stab and not _stab_was_down)
+		if not stop:
+			_space_was_down = space
+			_ctrl_was_down = ctrl
+			_stab_was_down = stab
+	if stop:
+		cancel_terminal()
+		return _term_on   # maç bittiyse (son poz) bırakılmaz
+	# Terminalin önüne kay, ona dön
+	var to := _term_spot - global_position
+	to.y = 0.0
+	var step := to.limit_length(TERMINAL_MOVE_SPEED * delta) / delta if not is_trapped else Vector3.ZERO
+	velocity = Vector3(step.x, 0.0 if is_on_floor() else velocity.y - AIR_GRAVITY * delta, step.z)
+	move_and_slide()
+	var door := GameManager.door_instance as Node3D
+	var look := door.global_position - global_position
+	if Vector2(look.x, look.z).length() > 0.1:
+		rotation.y = lerp_angle(rotation.y, atan2(-look.x, -look.z), 1.0 - exp(-14.0 * delta))
+	_sync_state(delta)
+	return true
 
 
 ## Bot tetiği için "tıklama anı": basılmaya başladığı kare. Basılı tutulmaya devam ederse silah hazır olunca
@@ -2371,6 +2548,7 @@ func _apply_death(hit_dir: Vector3 = Vector3.ZERO) -> void:
 	_death_token += 1
 	_end_flip()  # is_dead zaten true → üst gövde katmanı açılmaz
 	_end_dash()
+	_exit_terminal()
 	_stab_pending = -1.0  # ölürken savrulan bıçak sonradan isabet etmesin
 	_stab_timer = 0.0
 	if _hand_rifle:

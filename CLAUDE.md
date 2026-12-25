@@ -67,7 +67,7 @@ MenuBackground3D `menu_background` false → asker yok. SettingsWindow: TASLAK +
 MainMenu sol alt "⚙ AYARLAR" (kapanınca arka plan ayarı değiştiyse yeniden kurar), HUD ESC menüsü "AYARLAR".
 
 **Nişangah özelleştirme (2026-12-24; ilk örnek `UI-Design/nisangah_ayarlari.html`, sonra sadeleştirildi):** `GameSettings` `ch_*` anahtarları (renk, opaklık, çizgi/üst çizgi/uzunluk/kalınlık/boşluk, nokta, halka, kontur, `ch_spread`, `ch_kick`).
-Çizimin TEK kaynağı `scenes/ui/CrosshairDraw.gd` (statik, preload: `config()` sınırlar, `draw()`, `draw_hit()`, `SHAPES`, `COLORS`, `RANGES`) ← `Crosshair.gd` (oyun; `GameSettings.revision` değişince tazelenir) + `CrosshairPreview.gd` (önizleme: nişangah ortada SABİT, fare/silah/durum yok — kullanıcı,
+Çizimin TEK kaynağı `scenes/ui/CrosshairDraw.gd` (statik, preload: `config()` sınırlar, `draw(…, zoom)` ölçüleri GERÇEK ekran pikseline oturtur — yumuşatmalı `draw_line` bulanıktı, `draw_hit()`, `SHAPES`, `COLORS`, `RANGES`) ← `Crosshair.gd` (oyun; `GameSettings.revision` değişince tazelenir) + `CrosshairPreview.gd` (önizleme: 2 kat büyütülmüş, nişangah ortada SABİT, fare/silah/durum yok — kullanıcı,
 resim `assets/ui/crosshair_preview.jpg`) + şekil düğmeleri. Renk = 12 hazır kutu (`COLORS`, satırı doldurur; serbest seçici/renk kodu YOK — kullanıcı). Kurallar: en az bir parça açık + opaklık ≥ %30; oyuncu rengi kırmızımsıysa mermi uyarısı beyaz (`warn_color`); saçılma göstergesi kapatılabilir (mermi yine saçılır);
 bıçak modunda yalnız RENK uygulanır, özel silah hep kırmızı. VARSAYILAN: NİŞANGAH sekmesinde yalnız `ch_*`, diğer sekmelerde `ch_*` hariç hepsi. Yalnız yerel, ağ yok.
 
@@ -252,7 +252,7 @@ Test: 3 headless süreçle (host + 2 client, localhost) doğrulandı — yeni ho
 `active_players: Dictionary` (peer_id → Player node), `player_stats` (peer_id → {kills,deaths}),
 `cards: Dictionary` (card_id → Card node; Card `carrier_peer` -1 = yerde, "cards" grubu), `door_instance`.
 **ÇOKLU KART (2026-11-06):** oda ayarı `card_count` 1-3. Kazanma = TEK çıkış, bir takım N kartın HEPSİNİ aynı anda taşır (biriktirme YOK),
-o takımın tüm taşıyıcıları canlı + `DOOR_UNLOCK_RADIUS` içindeyken `_update_door_unlock` sayar → `handle_card_delivered(team_id)`.
+o takımın tüm taşıyıcıları canlı + `DOOR_UNLOCK_RADIUS` içinde VE biri terminalde (E) çalışırken `_update_door_unlock` sayar → `handle_card_delivered(team_id)`.
 Bir oyuncu çok kart taşır (`Player.cards_held`, `has_card` getter). Sorgular: `get_card_total/get_cards_held/get_team_cards/get_card_carriers/
 is_card_carrier/get_unlocking_team`; `cards_changed` sinyali; `door_unlock_changed(ratio, TEAM_id)`. Ölüm/ayrılma `_drop_cards_of` →
 halka (r 0.9 m, komşu ≥0.8 m, duvara ışınla içeri, zemin ışını) → `_apply_card_drop_rpc(ids, positions, team)`. Spawn `_pick_card_positions`
@@ -270,7 +270,7 @@ geri sayım (ısınma sürer; `_load_status_rpc`'nin 4. alanı `countdown` → `
 | `_spawn_local_player()` | `_begin_actual_game_rpc`, `restore_from_migration` | Player instantiate, `initialize()`, `_notify_player_spawned.rpc()` broadcast, client ise `_request_active_players.rpc_id(1)` |
 | `handle_card_pickup(peer_id)` | `Card.gd._on_body_entered` (host) veya `request_card_pickup` RPC | `_apply_card_pickup_rpc` broadcast → `card_picked_up` sinyali |
 | `handle_card_drop(pos)` | ölüm sırasında taşıyıcı öldüyse, veya host | `_apply_card_drop_rpc` broadcast → `card_dropped` sinyali |
-| `handle_card_delivered(peer_id)` | `Door.gd._on_body_entered` (host) | `state=ENDED`, `_end_game_rpc.rpc(team_id)` |
+| `handle_card_delivered(team_id, winner_peer)` | `_update_door_unlock` (host, terminal bitince) | `state=ENDED`, `_end_game_rpc.rpc(team_id)` |
 | `handle_player_death(dead, killer)` | `Player._die()` (host) | kill sayısı artır, `_announce_kill_rpc` broadcast, kart taşıyıcıysa düşür, `_schedule_respawn()` |
 | `_schedule_respawn(peer_id)` | kendi | 3s bekle, `is_instance_valid()` kontrolü, `TeamManager.get_spawn_position()`, `player.respawn()` |
 | `on_player_disconnected(peer_id)` | `NetworkManager._on_peer_disconnected` (host+client) | kart düşür, node temizle, `_check_last_team_standing()` |
@@ -505,13 +505,16 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   rastgele birini seçer (eski sabit koordinatlar duvara denk geliyordu). `TeamManager.get_spawn_position` ofseti ±0.6 m.
 - `Card.gd` (Area3D): `_on_body_entered` — sadece local oyuncu + ölü değil + kart yok + pickup-blocked değilse →
   host ise `GameManager.handle_card_pickup()` direkt, client ise `request_card_pickup.rpc_id(1,...)`.
-- **Kapı KİLİDİ (anında teslim YOK):** host `GameManager._process` → `_update_door_unlock`: kart taşıyıcısı kapıya XZ
-  ≤ `DOOR_UNLOCK_RADIUS` (3 m) ise `door_unlock += delta/DOOR_UNLOCK_TIME` (5 s), dışarı çıkar/ölür/kart düşerse **0'a sıfırlanır**;
-  1.0 → `handle_card_delivered` (state IN_GAME guard). `_door_unlock_rpc` (başlangıç/sıfırlanma anında + 10 Hz) → `door_unlock_changed`
-  sinyali → `Door.gd` (görsel: `_init`'te eklenen yer çemberi **TAHLİYE NOKTASI** görünümü (kapı modeli yok — tscn BoxMesh `mesh = null`,
-  düğüm ProximityReveal listesinde): `spatial_door_zone.gdshader` ince kesintisiz çember ("O") + ortada sırayla yanan 3 yukarı ok,
-  `spatial_door_beam.gdshader` 7 m ışık sütunu (additive, yukarı kayan bantlar), etiket "▲ ÇIKIŞ" (72 px, kontur); boşta fosfor
-  yeşili, kilit açılırken kehribar + hızlanma (`active`). İlerleme yayı yok, etiket "KİLİT AÇILIYOR %", ışık kehribara döner) + HUD: taşıyıcıya
+- **Çıkış TERMİNALİ (E · kartı okut, 2026-12-25; çemberde durmak artık YETMEZ):** `DoorTerminal.gd` (Door `_init`'te ekler; kodla kurulan çanta, yuva sayısı = `card_count`, ÇARPIŞMASI YOK — gizli çıkışı ele vermesin;
+  takılan kart TUTUCU düğümle açılır, `mesh.visible` ProximityReveal'in). Yerel E → `Player.use_terminal` → `GameManager.request_terminal(pid, start)` → host `_host_terminal` (`_terminal_peer`) → `_update_door_unlock` (`DOOR_UNLOCK_TIME` 5 s / ölüm maçı 3.5 s) → `_door_unlock_rpc`;
+  `get_unlocking_peer()` = terminalde çalışan (HER modda). `get_terminal_state(pid)` NONE/WAITING/READY (menzil `TERMINAL_RANGE` 2 m, kart taşıyan tüm takım çemberde) → HUD `_update_terminal_prompt`, E, bot, host ortak. Biri basar, diğer taşıyıcılar serbest.
+  Player `_update_terminal` (her peer: `_term_t` sayacı, host oranına ±0.3 sn), `_handle_terminal_input`: YENİ hareket/ateş/bıçak/zıplama/çömelme/Q → `cancel_terminal` → ilerleme 0 (başlarken basılı yön sayılmaz). Poz = `TerminalWork` klibi (`anims/Working On Device.fbx`, tam gövde, üst katman kapalı, `HandRifle.stowed`),
+  cepten kart çıkarma = `TerminalHands.gd` (sağ kol IK). Kart zaman çizelgesi `DoorTerminal.cards_time/filled_at` (ilk 1 sn + kart başına 0.6, toplam sürenin İÇİNDE). Test: `tools/test_terminal_net.gd` (host+client), `test_bots.gd -- C`; maç gerçekten bittiği için `APPDATA`'yı geçici klasöre çevir.
+  Çemberde canlı rakip varken ilerleme durur; taşıyıcı çıkar/ölürse 0. `door_unlock_changed`
+  sinyali → HUD; `Door.gd` `door_unlock`'u okur (görsel: `_init`'te eklenen yer çemberi **TAHLİYE NOKTASI** görünümü (kapı modeli yok — tscn BoxMesh `mesh = null`,
+  düğüm ProximityReveal listesinde): `spatial_door_zone.gdshader` ince kesintisiz çember ("O"; ortadaki oklar kullanıcı isteğiyle KALDIRILDI) + çember etrafında uçuşan toz (`_build_dust`, görünürlüğü ProximityReveal `_factor`'ından — gizli çıkışı ele vermesin),
+  `spatial_door_beam.gdshader` 7 m ışık sütunu (additive, yukarı kayan bantlar), HEPSİ KEHRİBAR (kullanıcı, 2026-12-25: yeşil değil), kilit açılırken
+  parlaklaşma + hızlanma (`active`); yazı/etiket YOK (kullanıcı)) + HUD: taşıyıcıya
   `_carrier_bar` (karakterin başı üstünde, `unproject_position` ile takip eder, kalan sn) / takım KORU / rakip DURDUR → üst `_unlock_panel`. `request_card_delivery` RPC bilerek etkisiz (client kilidi atlayamasın); Door `_on_body_entered` boş
   (tscn bağlantısı duruyor). Başlangıç güçleri bildirimsiz (`_set_item_rpc(..., silent=true)`).
 - **`PowerupManager.gd`** (Map.tscn → `PowerupManager` Node; RPC'ler bu node path'iyle, tüm peer'larda aynı):
@@ -609,6 +612,8 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   (`_transport_bar`, KOD sayfasında başlığın altına taşınır). ODAYI KUR + `_create_summary` + `_status_lbl` kaydırma alanının DIŞINDA sabit alt şeritte (düğme asla aşağıda kalmaz).
   ODA KUR: solda `MapPreviewBanner` (büyük resim + 11 `MapThumb`), sağda ayarlar; başlık yanı açıklama `_play_notes`, `_update_create_summary`. ODALAR: solda hep açık filtreler
   (`_build_filter_column`, `_on_filter_pressed`; açılır liste yok), sağda `_build_room_row` (harita resmi + `_room_detail_text`). Yeni harita → `MapThumb.SHORT_NAMES`'e kısa ad ekle.
+  **HIZLI KATIL (2026-12-25):** iki menü tasarımında da ilk madde → `_start_quick_join` (seçili STEAM/LAN'da arar; ODALAR filtreleri uygulanmaz) → `RoomManager.quick_join_candidates` (şifresiz + lobide + yeri var + aynı sürüm, en kalabalık önce)
+  → `join_server`; ret/zaman aşımında `NetworkManager.cancel_join` + sıradaki oda (en çok `QUICK_MAX_TRIES`). Oda yoksa pencerede TEKRAR DENE / ODA KUR. Bağlantıyı biz kapatırken `_closing_join` migration/menü akışını susturur. Test: `tools/test_quick_join.gd` (host+client).
   FORMAT düğmeleri `_size_buttons`, sağda "n OYUNCU"; `_update_size_options` haritanın `max_team`'i üstünü kapatır,
   son seçim `settings.cfg [room]`) → `create_server(..., {map, team_size})` (yayına ilk andan doğru girer; Lobby ⚙ ile sonra da değişir).
   Arka plan `MenuBackground3D` (aşağıda). **Müzik** `scenes/audio/MenuMusic.gd` (statik; player ROOT'ta → sahne geçişinde kesilmez): MainMenu + Lobby `play` (çalıyorsa dokunmaz),

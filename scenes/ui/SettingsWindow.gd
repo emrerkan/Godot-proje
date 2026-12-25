@@ -345,7 +345,7 @@ func _build_controls(col: VBoxContainer) -> void:
 	for k: Array in [["W A S D", "Hareket"], ["Shift", "Koş"], ["Space", "Zıpla"],
 			["Ctrl", "Çömel"], ["Ctrl + Space", "Takla"], ["F", "Feneri kapat / aç"],
 			["Sol tık", "Ateş"], ["V / Sağ tık", "Bıçakla"],
-			["R", "Şarjör değiştir"], ["Q", "Özel gücü kullan"], ["Enter / T", "Sohbet / takım sohbeti"],
+			["R", "Şarjör değiştir"], ["Q", "Özel gücü kullan"], ["E", "Çıkış terminalini kullan"], ["Enter / T", "Sohbet / takım sohbeti"],
 			["TAB", "Skor tablosu"], ["ESC", "Menü"]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 23)

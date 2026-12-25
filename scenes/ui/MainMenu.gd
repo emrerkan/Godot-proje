@@ -1,6 +1,6 @@
 ## MainMenu.gd
 ## Giriş ekranı (BF1 düzeni): solda oyun kimliği + operatör kartı, sağ üstte gezinme `OYNA | PROFİL | AYARLAR`.
-## OYNA alt menüyü açar (ODALAR / ODA KUR / KOD İLE KATIL); madde üzerine gelince fener oraya tutulur
+## OYNA alt menüyü açar (HIZLI KATIL / ODALAR / ODA KUR / KOD İLE KATIL); madde üzerine gelince fener oraya tutulur
 ## (2D: canvas_ui_menu_beam.gdshader lekesi, 3D: MenuBackground3D fareyi bırakıp maddeye kilitlenir).
 ## Maddeye tıklayınca ekranı kaplamayan cam panel açılır, arka plan bulanıklaşır (BlurBackdrop).
 ## UI tamamen kodla kurulur; görünüm UITheme temasından gelir. Değerler 1920×1080 tabanına göre (UITheme.BASE_RESOLUTION).
@@ -35,7 +35,7 @@ const BACKEND := preload("res://scenes/profile/BackendClient.gd")
 const QUEST_BADGES := preload("res://scenes/ui/QuestRewardBadges.gd")
 
 ## OYNA alt menüsü: [anahtar, metin, panel başlığı] — anahtar = _pages anahtarı
-const PLAY_ITEMS := [["browse", "ODALAR"], ["create", "ODA KUR"], ["code", "KOD İLE KATIL"]]
+const PLAY_ITEMS := [["quick", "HIZLI KATIL"], ["browse", "ODALAR"], ["create", "ODA KUR"], ["code", "KOD İLE KATIL"]]
 ## Oyun paneli genişliği sayfaya göre (yükseklik: odalar sabit, diğerleri içerik kadar) — ekranı kaplamasın
 const PLAY_CARD_SIZE := {"browse": Vector2(1620, 840), "create": Vector2(1620, 840), "code": Vector2(680, 0)}
 const TOAST_TIME := 5.0
@@ -167,6 +167,26 @@ var _modal_pw_input: LineEdit
 var _modal_status: Label
 var _modal_room_ip := ""
 
+# HIZLI KATIL penceresi — arama/bağlanma sürerken _quick_active; her başlatma/iptal _quick_run'ı artırır (eski döngü durur)
+const QUICK_SEARCH_LAN := 5.0      # sn — LAN yayını 2 sn'de bir gelir
+const QUICK_SEARCH_STEAM := 9.0    # sn — Steam listesi 4 sn'de bir yenilenir
+const QUICK_SETTLE := 0.5          # sn — LAN: ilk oda görülünce diğerleri için kısa bekleme (en kalabalığı seçilsin)
+const QUICK_TIMEOUT_LAN := 6.0     # sn — cevap vermeyen odadan sıradakine geç
+const QUICK_TIMEOUT_STEAM := 15.0
+const QUICK_MAX_TRIES := 4
+var _quick_layer: Control
+var _quick_blur: ShaderMaterial
+var _quick_card: PanelContainer
+var _quick_title: Label
+var _quick_detail: Label
+var _quick_retry_btn: Button
+var _quick_create_btn: Button
+var _quick_cancel_btn: Button
+var _quick_active := false
+var _quick_run := 0
+var _quick_failed := false
+var _quick_reason := ""            # host'un ret sebebi (oda dolu, sürüm farkı…)
+
 
 func _ready() -> void:
 	UITheme.apply(get_tree())  # sahne tek başına (F6) çalıştırılırsa da tema gelsin
@@ -239,13 +259,17 @@ func _process(_delta: float) -> void:
 	# "Taranıyor" göstergesi nabız gibi yanıp söner
 	if _scan_dot and _play_modal.visible and _current_tab == "browse":
 		_scan_dot.modulate.a = 0.35 + 0.65 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0))
+	if _quick_title:
+		_quick_title.modulate.a = (0.55 + 0.45 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0))) if _quick_active else 1.0
 
 
-## ESC sırası: şifre modalı → oyun paneli → PROFİL/AYARLAR'dan ana ekrana dönüş → OYNA alt menüsünü kapat
+## ESC sırası: hızlı katıl → şifre modalı → oyun paneli → PROFİL/AYARLAR'dan ana ekrana dönüş → OYNA alt menüsünü kapat
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel"):
 		return
-	if _modal.visible:
+	if _quick_layer.visible:
+		_close_quick_join()
+	elif _modal.visible:
 		_close_modal()
 	elif _play_modal.visible:
 		_close_play_panel()
@@ -368,6 +392,7 @@ func _build_ui() -> void:
 	_build_toast()
 	_build_play_modal()
 	_build_password_modal()
+	_build_quick_layer()
 
 
 func _make_section_root() -> Control:
@@ -556,9 +581,11 @@ func _build_card_sub_bar() -> Control:
 
 
 func _on_card_item_activated(key: String) -> void:
-	if _play_modal.visible or _modal.visible:
+	if _play_modal.visible or _modal.visible or _quick_layer.visible:
 		return
 	match key:
+		"quick":
+			_start_quick_join()
 		"create", "browse", "code":
 			_open_play_panel(key)
 		"profile":
@@ -1014,7 +1041,7 @@ func _build_top_nav() -> Control:
 	return _top_bar
 
 
-## OYNA alt menüsü: OYNA sekmesinin hemen altında sola yaslı açılır (ODALAR / ODA KUR / KOD İLE KATIL)
+## OYNA alt menüsü: OYNA sekmesinin hemen altında sola yaslı açılır (HIZLI KATIL / ODALAR / ODA KUR / KOD İLE KATIL)
 func _build_play_menu() -> VBoxContainer:
 	var menu := VBoxContainer.new()
 	menu.anchor_left = 0.5
@@ -1083,7 +1110,7 @@ func _build_play_item(key: String, text: String) -> Control:
 		b.add_theme_color_override(state, Color.WHITE)
 	b.add_theme_color_override("font_pressed_color", UITheme.ACCENT)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.pressed.connect(_open_play_panel.bind(key))
+	b.pressed.connect(_start_quick_join if key == "quick" else _open_play_panel.bind(key))
 	row.add_child(b)
 
 	# Fener lekesi: yazıdan geniş, sağa doğru yumuşak taşar; tıklamaları engellemez
@@ -1166,7 +1193,7 @@ func _set_play_open(open: bool) -> void:
 			row.modulate.a = 0.0
 			_play_menu_tween.tween_property(row, "modulate:a", 1.0, 0.18).set_delay(0.045 * i)
 			i += 1
-		(_play_items["browse"]["button"] as Button).grab_focus()
+		(_play_items["quick"]["button"] as Button).grab_focus()
 	else:
 		for key: String in _play_items:
 			(_play_items[key]["button"] as Button).release_focus()
@@ -1182,7 +1209,7 @@ func _set_play_open(open: bool) -> void:
 
 ## Oda keşfi: OYNA alt menüsü ya da oyun paneli açıkken dinle (liste panel açılmadan dolsun, ODALAR sayacı canlı)
 func _update_listening() -> void:
-	if _play_open or (_play_modal and _play_modal.visible):
+	if _play_open or _quick_active or (_play_modal and _play_modal.visible):
 		RoomManager.start_listening()
 	else:
 		RoomManager.stop_listening()
@@ -2507,6 +2534,150 @@ func _close_modal() -> void:
 
 
 # ─────────────────────────────────────────────
+#  Hızlı katıl
+# ─────────────────────────────────────────────
+
+func _build_quick_layer() -> void:
+	# Arama sürerken dışına yanlışlıkla tıklamak iptal etmesin — VAZGEÇ ya da ESC
+	var parts := _make_blur_layer(func() -> void:
+		if not _quick_active:
+			_close_quick_join())
+	_quick_layer = parts[0]
+	_quick_blur = parts[1]
+	_quick_card = PanelContainer.new()
+	_quick_card.custom_minimum_size = Vector2(680, 0)
+	_quick_card.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.9), 23, UITheme.BORDER, 1, 40, 34))
+	UITheme.add_brackets(_quick_card, UITheme.FRAME, 30)
+	(parts[2] as Control).add_child(_quick_card)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	_quick_card.add_child(box)
+	box.add_child(UITheme.label("HIZLI KATIL", 20, UITheme.TEXT_DIM, UITheme.font_caps))
+	_quick_title = UITheme.label("", 32, UITheme.TEXT, UITheme.font_bold)
+	box.add_child(_quick_title)
+	_quick_detail = UITheme.label("", 20, UITheme.TEXT_DIM)
+	_quick_detail.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # oda adı içerebilir
+	_quick_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quick_detail.custom_minimum_size = Vector2(0, 58)
+	box.add_child(_quick_detail)
+
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 17)
+	btns.alignment = BoxContainer.ALIGNMENT_END
+	box.add_child(btns)
+	_quick_cancel_btn = _quick_button(btns, "Vazgeç", "GhostButton", _close_quick_join)
+	_quick_create_btn = _quick_button(btns, "ODA KUR", "GhostButton", func() -> void:
+		_close_quick_join()
+		_open_play_panel("create"))
+	_quick_retry_btn = _quick_button(btns, "TEKRAR DENE", "PrimaryButton", _start_quick_join)
+
+
+func _quick_button(parent: Control, text: String, variation: String, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.theme_type_variation = variation
+	b.custom_minimum_size = Vector2(170, 56)
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.pressed.connect(on_press)
+	parent.add_child(b)
+	return b
+
+
+## Seçili ağda (STEAM / LAN) uygun oda bulup girer. Oda girişi reddeder ya da cevap vermezse sıradakini dener.
+func _start_quick_join() -> void:
+	if _quick_active:
+		return
+	var player_name := _get_player_name()
+	if player_name.is_empty():
+		return
+	_save_name(player_name)
+	_quick_run += 1
+	var run := _quick_run
+	var tree := get_tree()
+	var steam := RoomManager.is_steam()
+	_quick_active = true
+	_quick_reason = ""
+	_set_quick_view(true, "Oda aranıyor…", tr("Steam odalarına bakılıyor.") if steam else tr("Yerel ağdaki odalara bakılıyor."))
+	if _cards_3d:
+		_cards_3d.set_input_blocked(true)
+	if not _quick_layer.visible:
+		_fade_layer(_quick_layer, _quick_blur, _quick_card, true)
+	_quick_cancel_btn.grab_focus()
+	_update_listening()
+
+	var tried: Dictionary = {}
+	var search_end := Time.get_ticks_msec() + int((QUICK_SEARCH_STEAM if steam else QUICK_SEARCH_LAN) * 1000.0)
+	var settle_end := 0
+	while tried.size() < QUICK_MAX_TRIES:
+		await tree.process_frame
+		if run != _quick_run:
+			return
+		var now := Time.get_ticks_msec()
+		var rooms := RoomManager.quick_join_candidates(tried)
+		if rooms.is_empty():
+			if now > search_end:
+				break
+			continue
+		if settle_end == 0:
+			settle_end = now + (0 if steam else int(QUICK_SETTLE * 1000.0))
+		if now < settle_end:
+			continue
+
+		var room: Dictionary = rooms[0]
+		tried[String(room["room_code"])] = true
+		_set_quick_view(true, "Odaya giriliyor…", "%s, %s, %d / %d" % [room.get("room_name", ""),
+			tr(str(room.get("map_name", "Labirent"))), int(room.get("player_count", 0)),
+			int(room.get("max_players", NetworkManager.MAX_PLAYERS))])
+		_quick_failed = false
+		NetworkManager.join_server(String(room.get("ip", "")), player_name, "")
+		var deadline := now + int((QUICK_TIMEOUT_STEAM if steam else QUICK_TIMEOUT_LAN) * 1000.0)
+		while not _quick_failed and Time.get_ticks_msec() < deadline:
+			await tree.process_frame
+			if run != _quick_run:   # girildi (_on_joined_server) ya da vazgeçildi
+				return
+		NetworkManager.cancel_join()
+		_set_quick_view(true, "Oda aranıyor…", tr("O odaya girilemedi, başka oda aranıyor."))
+
+	# Uygun oda yok
+	var detail := tr("Şu an açık oda yok. Kendi odanı kurabilirsin.")
+	if not _quick_reason.is_empty():
+		detail = tr(_quick_reason)
+	elif not tried.is_empty():
+		detail = tr("Bulunan odalar cevap vermedi.")
+	elif not RoomManager.discovered_rooms.is_empty():
+		detail = tr("Açık odalar dolu, oyunda, şifreli ya da farklı sürümde.")
+	_quick_active = false
+	_update_listening()
+	_set_quick_view(false, "Uygun oda bulunamadı", detail)
+	_quick_retry_btn.grab_focus()
+
+
+func _set_quick_view(searching: bool, title: String, detail: String) -> void:
+	_quick_title.text = title
+	_quick_detail.text = detail
+	_quick_cancel_btn.text = "Vazgeç" if searching else "Kapat"
+	_quick_create_btn.visible = not searching
+	_quick_retry_btn.visible = not searching
+
+
+## Pencereyi kapatır; arama/bağlanma sürüyorsa iptal eder
+func _close_quick_join() -> void:
+	if not _quick_layer.visible:
+		return
+	_quick_run += 1
+	if _quick_active:
+		_quick_active = false
+		NetworkManager.cancel_join()
+	_fade_layer(_quick_layer, _quick_blur, _quick_card, false)
+	if _cards_3d:
+		_cards_3d.set_input_blocked(false)
+	if _play_open:
+		(_play_items["quick"]["button"] as Button).grab_focus()
+	_update_listening()
+
+
+# ─────────────────────────────────────────────
 #  Oda kur / Kod ile katıl
 # ─────────────────────────────────────────────
 
@@ -2574,6 +2745,7 @@ func _on_steam_invite(lobby_id: int) -> void:
 	SteamManager.take_pending_invite()
 	if lobby_id == 0 or _get_player_name().is_empty():
 		return
+	_close_quick_join()
 	_set_status("Steam daveti açılıyor...", "busy")
 	var info: Dictionary = await SteamManager.fetch_lobby_info(lobby_id)
 	if not is_inside_tree():
@@ -2587,11 +2759,16 @@ func _on_server_created() -> void:
 
 
 func _on_joined_server() -> void:
+	_quick_run += 1
+	_quick_active = false
 	RoomManager.stop_listening()
 	get_tree().change_scene_to_file.call_deferred("res://scenes/ui/Lobby.tscn")
 
 
 func _on_connection_failed() -> void:
+	if _quick_active:
+		_quick_failed = true   # hızlı katıl döngüsü sıradaki odaya geçer
+		return
 	_set_busy(false)
 	_set_status("Bağlantı başarısız! Oda kapanmış ya da kod hatalı olabilir.", "error")
 	if _modal.visible:
@@ -2600,6 +2777,10 @@ func _on_connection_failed() -> void:
 
 
 func _on_kicked(reason: String) -> void:
+	if _quick_active:
+		_quick_failed = true
+		_quick_reason = reason
+		return
 	_set_busy(false)
 	if _modal.visible:
 		# Muhtemelen yanlış şifre — modal açık kalsın, tekrar denensin

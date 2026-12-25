@@ -1,7 +1,7 @@
 78098b89c88a74ebe8c20117b8754620
-::res://::1798144680
-CLAUDE.md::TextFile::-1::1798146054::0::1::::<><><>0<>0<><>::
-default_env.tres::Environment::6696662647191849165::1798144680::0::1::::<><><>0<>0<><>::
+::res://::1798146444
+CLAUDE.md::TextFile::-1::1798146368::0::1::::<><><>0<>0<><>::
+default_env.tres::Environment::6696662647191849165::1798146444::0::1::::<><><>0<>0<><>::
 DOKUMANTASYON.md::TextFile::-1::1793201239::0::1::::<><><>0<>0<><>::
 export_presets.cfg::TextFile::-1::1797856954::0::1::::<><><>0<>0<><>::
 final konular.txt::TextFile::-1::1797420313::0::1::::<><><>0<>0<><>::
@@ -34,7 +34,7 @@ readme.md::TextFile::-1::1797858783::0::1::::<><><>0<>0<><>::
 ::res://addons/godot_mcp/Runtime/Tools/::1791898624
 ::res://addons/godot_mcp/tools/::1791898627
 ::res://addons/godot_mcp/ui/::1791898627
-::res://anims/::1798146118
+::res://anims/::1798146218
 Backflip.fbx::PackedScene::9204392349169328720::1793377632::1793377732::1::::<><><>0<>0<>f365faea53271365cedb6ee3a8484822<>res://.godot/imported/Backflip.fbx-5b51e5fab309ceeecbf4f899fef8b1f3.scn::
 Breathing Idle.fbx::PackedScene::6540072514156262424::1791454023::1791898819::1::::<><><>0<>0<>2a113c6b45ac1bff9ee730219903fb24<>res://.godot/imported/Breathing Idle.fbx-00ee10aea8c4798d7675b9b9b440ad62.scn::
 Dying.fbx::PackedScene::6100011304237600514::1792097320::1792098638::1::::<><><>0<>0<>d9f95c0613572ad08a35bf726e500698<>res://.godot/imported/Dying.fbx-eb1c0876693d705bef67ae941daa16fb.scn::
@@ -730,7 +730,7 @@ T_Military_Shirt3_Skin2_color.png::CompressedTexture2D::1146801405143985076::159
 T_Military_Shirt3_Skin3_color.png::CompressedTexture2D::7567844859254953132::1599431578::1792005953::1::::<><><>0<>0<>6fd8047e650100afd6704744d4da1c95<>res://.godot/imported/T_Military_Shirt3_Skin3_color.png-fb31848b31bc90c56c04d11f91e57245.s3tc.ctex::
 ::res://assets/::1797514530
 ::res://assets/ui/::1798145963
-crosshair_preview.jpg::CompressedTexture2D::1144560109180313433::1798145906::1798145963::1::::<><><>0<>0<>e97888665f7761702e9f2561263fb23c<>res://.godot/imported/crosshair_preview.jpg-ae268a36adab2e7811128122f81130e4.ctex::
+crosshair_preview.jpg::CompressedTexture2D::1144560109180313433::1798146654::1798146695::1::::<><><>0<>0<>e97888665f7761702e9f2561263fb23c<>res://.godot/imported/crosshair_preview.jpg-ae268a36adab2e7811128122f81130e4.ctex::
 ::res://assets/ui/map_previews/::1797517682
 desert_v3.png::CompressedTexture2D::3516077985917003341::1797517654::1797517682::1::::<><><>0<>0<>25f83f1b4bda26d9dbb8c001cb8b37c1<>res://.godot/imported/desert_v3.png-5e007a9991cf6897bbb80eb706bf4c1d.ctex::
 desert_v3_1.png::CompressedTexture2D::6556841636707001653::1797517655::1797517682::1::::<><><>0<>0<>a8d4f43e265cad188833f5737d40bb5d<>res://.godot/imported/desert_v3_1.png-3a54241232443937cbb92d1efde51bc5.ctex::
@@ -830,7 +830,7 @@ version.json::JSON::-1::1798123020::0::1::::<><><>0<>0<><>::
 DEVAM_NOTU_SOHBET.md::TextFile::-1::1793371116::0::1::::<><><>0<>0<><>::
 GOREV_VE_DB_TASARIMI.md::TextFile::-1::1796850644::0::1::::<><><>0<>0<><>::
 KARAKTER_TASARIM_PROMPTLARI.md::TextFile::-1::1794501986::0::1::::<><><>0<>0<><>::
-PROJE_GECMISI.md::TextFile::-1::1798146054::0::1::::<><><>0<>0<><>::
+PROJE_GECMISI.md::TextFile::-1::1798146368::0::1::::<><><>0<>0<><>::
 SANAT_KITABI.md::TextFile::-1::1796977851::0::1::::<><><>0<>0<><>::
 STEAM_MULTIPLAYER_VE_PATCHER_PLANI.md::TextFile::-1::1797859284::0::1::::<><><>0<>0<><>::
 ::res://docs/claude_turkce/::1792934414
@@ -932,8 +932,8 @@ QuestManager.gd::GDScript::8369403061830862876::1796983673::0::1::::<>RefCounted
 FpsCounter.gd::GDScript::4647926397458315530::1793618674::0::1::::<>CanvasLayer<><>0<>0<><>::
 GameSettings.gd::GDScript::2415301790995857930::1798145908::0::1::::GameSettings<>RefCounted<><>0<>0<><>::
 Lang.gd::GDScript::8106666341045231932::1793300822::0::1::::<>RefCounted<><>0<>0<><>::
-LangEN.gd::GDScript::4404694485949967786::1798145908::0::1::::<>RefCounted<><>0<>0<><>::
-::res://scenes/ui/::1798145962
+LangEN.gd::GDScript::4404694485949967786::1798146368::0::1::::<>RefCounted<><>0<>0<><>::
+::res://scenes/ui/::1798146369
 AlertTestPanel.gd::GDScript::8170637961199222443::1796309973::0::1::::<>Control<><>0<>0<><>::
 BlurBackdrop.gdshader::Shader::7215197929924138539::1795709827::0::1::::<><><>0<>0<><>::
 ButtonGlow.gd::GDScript::4575613962671875788::1793797898::0::1::::<>ColorRect<><>0<>0<><>::
@@ -944,10 +944,9 @@ CharacterSelect.gd::GDScript::8797244693588930917::1797976922::0::1::::<>Control
 CharacterSelect.tscn::PackedScene::5265227833291186888::1791462691::0::1::::<><><>0<>0<><>::res://scenes/ui/CharacterSelect.gd
 ChatBox.gd::GDScript::4992965310883462549::1796158142::0::1::::ChatBox<>PanelContainer<><>0<>0<><>::
 Crosshair.gd::GDScript::7026228812099379399::1798145908::0::1::::<>Control<><>0<>0<><>::
-CrosshairDraw.gd::GDScript::2417916659363053411::1798145906::0::1::::<>RefCounted<><>0<>0<><>::
-CrosshairPreview.gd::GDScript::9223093776571223371::1798145906::0::1::::<>Control<><>0<>0<><>::
+CrosshairDraw.gd::GDScript::2417916659363053411::1798146368::0::1::::<>RefCounted<><>0<>0<><>::
+CrosshairPreview.gd::GDScript::9223093776571223371::1798146367::0::1::::<>Control<><>0<>0<><>::
 DeathRecap.gd::GDScript::7018879047481843138::1798109589::0::1::::<>Control<><>0<>0<><>::
-HsvPicker.gd::GDScript::8906013220184813368::1798145906::0::1::::<>HBoxContainer<><>0<>0<><>::
 HUD.gd::GDScript::8879953225524299369::1798114135::0::1::::<>CanvasLayer<><>0<>0<><>::
 HUD.tscn::PackedScene::344922376::1791902497::0::1::::<><><>0<>0<><>::res://scenes/ui/HUD.gd
 IconSet.gd::GDScript::5514173660624733722::1796975892::0::1::::<>Control<><>0<>0<><>::
@@ -976,7 +975,7 @@ QuestRewardBadges.gd::GDScript::1098158103755849912::1796975927::0::1::::<>RefCo
 QuestTreeCanvas.gd::GDScript::3050704272130952946::1796977695::0::1::::<>Control<><>0<>0<><>::
 Scoreboard.gd::GDScript::7463837397172977408::1797977097::0::1::::<>Control<><>0<>0<><>::
 SegmentPicker.gd::GDScript::4332776703607320853::1797973188::0::1::::<>HBoxContainer<><>0<>0<><>::
-SettingsWindow.gd::GDScript::5973615292798000246::1798146054::0::1::::<>Control<><>0<>0<><>::
+SettingsWindow.gd::GDScript::5973615292798000246::1798146368::0::1::::<>Control<><>0<>0<><>::
 SharpViewport.gd::GDScript::6302344673585518953::1793618596::0::1::::<>TextureRect<><>0<>0<><>::
 StatsPage.gd::GDScript::8535445286980426893::1797409846::0::1::::<>VBoxContainer<><>0<>0<><>::
 TacticalHudWidgets.gd::GDScript::7331348488075267569::1797891633::0::1::::<>RefCounted<><>0<>0<><>::

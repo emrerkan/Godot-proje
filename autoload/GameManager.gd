@@ -17,11 +17,15 @@ signal cards_changed  # kart alındı / düştü / doğdu (HUD + Minimap)
 signal warmup_status(loaded: int, total: int, seconds_left: int, countdown: int)
 
 ## ─── Kapı kilidi ───
-## Kart taşıyıcısı kapının çevresindeki çemberde (DOOR_UNLOCK_RADIUS) DOOR_UNLOCK_TIME sn kalırsa kazanır.
+## Kart taşıyıcısı çıkış terminalinde (E, TERMINAL_RANGE) DOOR_UNLOCK_TIME sn çalışırsa kazanır; kart taşıyan takım
+## arkadaşlarının hepsi çemberde (DOOR_UNLOCK_RADIUS) olmalı. Çalışan oyuncu hareket/ateş ederse de sıfırlanır.
 ## Çıkar / ölür / kartı düşürürse ilerleme SIFIRLANIR. Host hesaplar (_update_door_unlock), _door_unlock_rpc ile yayar.
 const DOOR_UNLOCK_TIME := 5.0
 const DOOR_UNLOCK_TIME_DM := 3.5
 const DOOR_UNLOCK_RADIUS := 3.0
+const TERMINAL_RANGE := 2.0            # E bu mesafeden çalışır (m)
+const TERMINAL_HOST_TOLERANCE := 0.8   # host doğrulaması: gecikmeli konum payı
+const TERMINAL_START_RATIO := 0.001
 const DOOR_SYNC_INTERVAL := 0.1
 const TIMER_SYNC_INTERVAL := 5.0
 var match_time_left: float = -1.0      # tüm peer'larda: süreli maçta kalan sn, değilse -1 (HUD okur)
@@ -29,7 +33,8 @@ var end_reason: String = ""            # "time" = süre doldu, "card" = kapı a�
 var winning_peer_id: int = -1          # Kartlı Ölüm Maçı'nda kapıyı açarak (veya tek kalarak) kazanan peer
 var _timer_sync_left := 0.0            # host
 var door_unlock := 0.0                # 0..1 (tüm peer'larda, host'tan gelir)
-var _unlock_peer := -1                # Ölüm Maçı + Kartlı: kilidi açan oyuncu (-1 yok)
+var _unlock_peer := -1                # terminalde çalışan oyuncu (her mod, tüm peer'lar; -1 yok)
+var _terminal_peer := -1              # sadece host: terminali kullanan (request_terminal)
 var _door_sync_timer := 0.0
 
 ## ─── XP (kalıcı profil — PlayerProfile) ───
@@ -1213,78 +1218,82 @@ func is_in_door_unlock_zone(pid: int) -> bool:
 	return Vector2(cp.x - dp.x, cp.z - dp.z).length() <= DOOR_UNLOCK_RADIUS
 
 
-func _update_door_unlock(delta: float) -> void:
-	var inside := false
-	var contested := false
+## Terminal durumu (tüm peer'larda yerel hesap; HUD yazısı, E tuşu, bot ve host doğrulaması ortak kullanır)
+enum Terminal { NONE, WAITING, READY }
+
+func get_terminal_state(pid: int, tolerance: float = 0.0) -> int:
+	if state != State.IN_GAME or not match_live or door_unlock > 0.0 or not is_in_door_unlock_zone(pid):
+		return Terminal.NONE
+	var d: Vector3 = (active_players[pid] as Node3D).global_position - (door_instance as Node3D).global_position
+	if Vector2(d.x, d.z).length() > TERMINAL_RANGE + tolerance:
+		return Terminal.NONE
 	var total := get_card_total()
-	var team_now := -1
-	var peer_now := -1
-	var unlock_time := get_door_unlock_time()
-	if total > 0 and door_instance and is_instance_valid(door_instance):
-		var dp: Vector3 = (door_instance as Node3D).global_position
-		if is_deathmatch():
-			for pid: int in get_card_carriers():
-				if get_cards_held(pid) < total:
-					continue
-				var carrier: Variant = active_players.get(pid)
-				if carrier == null or not is_instance_valid(carrier) or carrier.is_dead:
-					continue
-				var cp: Vector3 = (carrier as Node3D).global_position
-				if Vector2(cp.x - dp.x, cp.z - dp.z).length() <= DOOR_UNLOCK_RADIUS:
-					inside = true
-					peer_now = pid
-					team_now = int(NetworkManager.players.get(pid, {}).get("team_id", -1))
-					break
-		else:
-			for tid: int in _teams_with_cards():
-				if get_team_cards(tid) != total:
-					continue
-				# T'nin kart taşıyan HER oyuncusu canlı ve çıkış bölgesinde olmalı
-				var all_in := true
-				for pid: int in get_card_carriers():
-					if int(NetworkManager.players.get(pid, {}).get("team_id", -1)) != tid:
-						continue
-					var carrier: Variant = active_players.get(pid)
-					if carrier == null or not is_instance_valid(carrier) or carrier.is_dead:
-						all_in = false
-						break
-					var cp: Vector3 = (carrier as Node3D).global_position
-					if Vector2(cp.x - dp.x, cp.z - dp.z).length() > DOOR_UNLOCK_RADIUS:
-						all_in = false
-						break
-				if all_in:
-					inside = true
-					team_now = tid
-				break  # N kartın hepsini tutan en fazla bir takım olabilir
-		# Çekişmeli (contested) kontrolü: çemberde canlı rakip varsa kilit ilerlemesi duraklar
-		if inside:
-			for opid: int in active_players:
-				var other: Variant = active_players[opid]
-				if other == null or not is_instance_valid(other) or other.is_dead:
-					continue
-				var is_enemy := (opid != peer_now) if is_deathmatch() else (int(NetworkManager.players.get(opid, {}).get("team_id", -1)) != team_now)
-				if not is_enemy:
-					continue
-				var op: Vector3 = (other as Node3D).global_position
-				if Vector2(op.x - dp.x, op.z - dp.z).length() <= DOOR_UNLOCK_RADIUS:
-					contested = true
-					break
-	var owner_changed := (peer_now != _unlock_peer and _unlock_peer != -1) if is_deathmatch() else (team_now != _unlock_team and _unlock_team != -1)
-	if owner_changed and door_unlock > 0.0:
-		door_unlock = 0.0  # taşıyıcı/takım değişti: sıfırdan
-		_door_sync_timer = 0.0
-		_send_door_unlock(0.0)
+	var held := get_cards_held(pid) if is_deathmatch() else get_team_cards(_team_of(pid))
+	if total <= 0 or held < total:
+		return Terminal.NONE
+	return Terminal.READY if _all_cards_at_door(pid) else Terminal.WAITING
+
+
+func _team_of(pid: int) -> int:
+	return int(NetworkManager.players.get(pid, {}).get("team_id", -1))
+
+
+## Kartların HEPSİ bu oyuncuda (ölüm maçı) / takımında ve kart taşıyan herkes canlı + çemberde mi?
+func _all_cards_at_door(pid: int) -> bool:
+	var total := get_card_total()
+	if total <= 0 or not is_in_door_unlock_zone(pid):
+		return false
+	if is_deathmatch():
+		return get_cards_held(pid) >= total
+	var tid := _team_of(pid)
+	if get_team_cards(tid) < total:
+		return false
+	for cid: int in get_card_carriers():
+		if _team_of(cid) == tid and not is_in_door_unlock_zone(cid):
+			return false
+	return true
+
+
+## Terminali kullanmaya başla / bırak (yerel oyuncu E tuşu, host'taki bot). Kararı host verir;
+## sonuç door_unlock + _unlock_peer ile herkese gelir (Player._update_terminal animasyonu oynatır).
+func request_terminal(pid: int, start: bool) -> void:
+	if NetworkManager.is_host():
+		_host_terminal(pid, start)
+	elif multiplayer.has_multiplayer_peer() and multiplayer.get_peers().size() > 0:
+		_terminal_request_rpc.rpc_id(1, start)
+
+
+@rpc("any_peer", "reliable")
+func _terminal_request_rpc(start: bool) -> void:
+	if NetworkManager.is_host():
+		_host_terminal(multiplayer.get_remote_sender_id(), start)
+
+
+func _host_terminal(pid: int, start: bool) -> void:
+	if not start:
+		if pid == _terminal_peer:
+			_terminal_peer = -1   # sıradaki _update_door_unlock ilerlemeyi sıfırlar
+	elif _terminal_peer == -1 and get_terminal_state(pid, TERMINAL_HOST_TOLERANCE) == Terminal.READY:
+		_terminal_peer = pid
+
+
+func _update_door_unlock(delta: float) -> void:
+	if _terminal_peer != -1 and not _all_cards_at_door(_terminal_peer):
+		_terminal_peer = -1
 	var prev := door_unlock
-	if inside:
-		if not contested:
-			door_unlock = minf(door_unlock + delta / unlock_time, 1.0)
-		_unlock_team = team_now
-		_unlock_peer = peer_now
-	else:
+	if _terminal_peer == -1:
 		door_unlock = 0.0
+	else:
+		_unlock_peer = _terminal_peer
+		_unlock_team = _team_of(_terminal_peer)
+		# Başladığı an 0'dan büyük olmalı: "biri terminalde" bilgisi oranla birlikte yayılır
+		door_unlock = maxf(door_unlock, TERMINAL_START_RATIO)
+		if not _is_door_contested():
+			door_unlock = minf(door_unlock + delta / get_door_unlock_time(), 1.0)
 	if door_unlock >= 1.0:
 		_send_door_unlock(1.0)
-		handle_card_delivered(_unlock_team, _unlock_peer)
+		handle_card_delivered(_unlock_team, _terminal_peer if is_deathmatch() else -1)
+		_terminal_peer = -1
 		return
 	if door_unlock == prev:
 		return
@@ -1293,6 +1302,21 @@ func _update_door_unlock(delta: float) -> void:
 	if prev == 0.0 or door_unlock == 0.0 or _door_sync_timer <= 0.0:
 		_door_sync_timer = DOOR_SYNC_INTERVAL
 		_send_door_unlock(door_unlock)
+
+
+## Çekişmeli: çemberde canlı rakip varsa kilit ilerlemesi duraklar
+func _is_door_contested() -> bool:
+	var dp: Vector3 = (door_instance as Node3D).global_position
+	for opid: int in active_players:
+		var other: Variant = active_players[opid]
+		if other == null or not is_instance_valid(other) or other.is_dead:
+			continue
+		if opid == _terminal_peer or (not is_deathmatch() and _team_of(opid) == _unlock_team):
+			continue
+		var op: Vector3 = (other as Node3D).global_position
+		if Vector2(op.x - dp.x, op.z - dp.z).length() <= DOOR_UNLOCK_RADIUS:
+			return true
+	return false
 
 
 func _send_door_unlock(ratio: float) -> void:
@@ -1980,6 +2004,7 @@ func restore_from_migration(mig: Dictionary) -> void:
 		return
 	door_unlock = 0.0  # kilit ilerlemesi host değişince sıfırdan
 	_unlock_peer = -1
+	_terminal_peer = -1
 	winning_peer_id = -1
 	end_reason = ""
 	_timer_sync_left = TIMER_SYNC_INTERVAL

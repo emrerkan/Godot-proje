@@ -12,6 +12,7 @@ const SFX := preload("res://scenes/audio/Sfx.gd")
 
 # Sol ve sağ 3D kart maddeleri (MainMenu eylemleriyle birebir eşleşir)
 const LEFT_ITEMS: Array[Array] = [
+	["quick", "HIZLI KATIL"],
 	["create", "ODA KUR"],
 	["browse", "ODALAR"],
 	["code", "KOD İLE KATIL"],
@@ -280,7 +281,15 @@ func _build_card_node(
 
 	# Menü yazıları: ön yüzde dikeyde ortalı; hover'da beyaz + altında ince kehribar vurgu çizgisi
 	var count := items.size()
-	var spacing := 0.54 if count >= 3 else 0.60
+	var spacing := 0.60
+	var font_px := 74
+	var text_x := 0.0
+	if count >= 4:   # 4 madde: alt satırlar sağdaki kartın altında kalmasın → biraz küçük + sola
+		spacing = 0.44
+		font_px = 64
+		text_x = -0.07
+	elif count == 3:
+		spacing = 0.54
 	var start_y := spacing * float(count - 1) * 0.5
 
 	for i in count:
@@ -293,9 +302,9 @@ func _build_card_node(
 
 		var lbl := Label3D.new()
 		lbl.text = text
-		lbl.position = Vector3(0.0, y_pos, front_z + 0.002)
+		lbl.position = Vector3(text_x, y_pos, front_z + 0.002)
 		lbl.font = UITheme.font_bold
-		lbl.font_size = 74
+		lbl.font_size = font_px
 		lbl.pixel_size = 0.0028
 		lbl.modulate = idle_col
 		lbl.outline_size = 0
@@ -305,7 +314,7 @@ func _build_card_node(
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.width = 430.0
+		lbl.width = 430.0 if count < 4 else 360.0   # KOD İLE KATIL iki satıra insin (tek satır sağ kartın altına taşıyor)
 		node.add_child(lbl)
 
 		# Hover olunca yazının altında beliren ince odak çizgisi
@@ -313,7 +322,7 @@ func _build_card_node(
 		var u_mesh := QuadMesh.new()
 		u_mesh.size = Vector2(0.74, 0.016)
 		u_bar.mesh = u_mesh
-		u_bar.position = Vector3(0.0, y_pos - 0.16, front_z + 0.001)
+		u_bar.position = Vector3(text_x, y_pos - 0.16, front_z + 0.001)
 		u_bar.scale = Vector3(0.01, 1.0, 1.0)
 		var u_mat := StandardMaterial3D.new()
 		u_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

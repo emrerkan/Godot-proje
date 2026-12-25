@@ -14,7 +14,7 @@ const B_RUN_MS := 6000            # B: botsuz maç izleme süresi
 const MOVE_MIN := 3.0             # A: en az bir bot bu kadar metre yer değiştirmeli
 const K_RUN_MS := 25000           # K: bıçak modu izleme süresi
 const D_RUN_MS := 15000           # D: Deathmatch (Süreli FFA) izleme süresi
-const C_RUN_MS := 8000            # C: Kartlı Ölüm Maçı (kapı açma 3.5 sn + pay)
+const C_RUN_MS := 14000           # C: Kartlı Ölüm Maçı (E'siz bekleme + iptal + terminal 3.5 sn + pay)
 
 
 ## Motor hata günlüğü (SCRIPT ERROR / push_error / C++ hata). Uyarılar sayılmaz.
@@ -275,6 +275,7 @@ func _on_live() -> void:
 				GM.handle_card_pickup(1, cid)
 				_check(GM.is_card_carrier(1), "C: host kartı alamadı")
 				(ap[1] as Node3D).global_position = (GM.door_instance as Node3D).global_position
+				term_step = 0
 		elif scenario == "D":
 			_check(GM.cards.is_empty(), "D: Deathmatch'te kart doğdu")
 			_check(GM.door_instance == null, "D: Deathmatch'te kapı doğdu")
@@ -317,8 +318,34 @@ func _on_live() -> void:
 		_check(NM.get_bot_ids().is_empty(), "botsuz maçta get_bot_ids boş değil")
 
 
+## C: çemberde durmak yetmez → E başlatır → iptal sıfırlar → yeniden E ile 3.5 sn'de biter
+var term_step := -1
+
+func _drive_terminal(pl: Node, elapsed: int) -> void:
+	match term_step:
+		0:
+			if elapsed > 1000:
+				_check(float(GM.door_unlock) == 0.0, "C: E'ye basılmadan kilit ilerledi")
+				_check(int(GM.get_terminal_state(1)) == 2, "C: terminal hazır değil: %d" % int(GM.get_terminal_state(1)))
+				pl.use_terminal()
+				term_step = 1
+		1:
+			if elapsed > 2000:
+				_check(float(GM.door_unlock) > 0.0 and int(GM.get_unlocking_peer()) == 1, "C: terminal başlamadı")
+				_check(bool(pl.is_at_terminal()) and not bool(pl.is_crouching()), "C: oyuncu terminal pozunda değil")
+				pl.cancel_terminal()
+				term_step = 2
+		2:
+			if elapsed > 2300:
+				_check(float(GM.door_unlock) == 0.0 and not bool(pl.is_at_terminal()), "C: iptal kilidi sıfırlamadı")
+				pl.use_terminal()
+				term_step = 3
+
+
 func _track() -> void:
 	var ap: Dictionary = GM.active_players
+	if scenario == "C" and ap.has(1) and is_instance_valid(ap[1]):
+		_drive_terminal(ap[1], _now() - phase_t)
 	for bid: int in start_pos:
 		if ap.has(bid) and is_instance_valid(ap[bid]):
 			var p: Node3D = ap[bid]

@@ -212,6 +212,25 @@ func get_ip_for_code(code: String) -> String:
 	return code.strip_edges()  # Direkt IP girilmişse (localhost testi)
 
 
+## HIZLI KATIL adayları: şifresiz, lobide bekleyen, yeri olan, aynı sürümdeki odalar — en kalabalık önce
+## (maç en çabuk orada başlar; eşitlikte rastgele). `skip` = bu aramada denenmiş kodlar (code → true).
+func quick_join_candidates(skip: Dictionary = {}) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for code: String in discovered_rooms:
+		var r: Dictionary = discovered_rooms[code]
+		if skip.has(code) or bool(r.get("has_password", false)) or str(r.get("state", "lobby")) != "lobby":
+			continue
+		if int(r.get("player_count", 0)) >= int(r.get("max_players", NetworkManager.MAX_PLAYERS)):
+			continue
+		if str(r.get("version", PatchBoot.version)) != PatchBoot.version:
+			continue
+		out.append(r)
+	out.shuffle()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("player_count", 0)) > int(b.get("player_count", 0)))
+	return out
+
+
 # ─────────────────────────────────────────────
 # UDP
 # ─────────────────────────────────────────────
@@ -222,6 +241,7 @@ func _send_broadcast() -> void:
 		"room_code":    room_code,
 		"has_password": not room_password.is_empty(),
 		"player_count": NetworkManager.get_player_count(),
+		"version":      PatchBoot.version,
 	}
 	# Oda özellikleri: team_size, max_players, map_name, state ("lobby"/"game") — ana menü listesi gösterir
 	info.merge(NetworkManager.get_room_status())

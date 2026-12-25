@@ -299,6 +299,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if me == null or me.is_dead or item == NONE:
 		return
 	get_viewport().set_input_as_handled()
+	me.cancel_terminal()   # güç kullanmak terminaldeki işi bırakır
 	var now := Time.get_ticks_msec()
 	if item == Type.TRAP_BREAKER and not me.is_trapped:
 		# Kullanıcı kararı: tuzakta değilken de kullanılabilir → boşa harcanır, slot boşalır (host _use_trap_breaker)

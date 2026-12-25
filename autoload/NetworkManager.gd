@@ -192,7 +192,14 @@ func create_server(player_name: String, p_room_name: String = "", p_password: St
 	return true
 
 
+## Her katılma denemesinde artar — iptal edilen Steam denemesi await'ten dönünce bağlantı kurmasın
+var _join_seq := 0
+## Bağlantıyı biz kapatıyoruz → SceneMultiplayer'ın connection_failed / server_disconnected sinyalleri yok sayılır
+var _closing_join := false
+
+
 func join_server(address: String, player_name: String, p_password: String = "") -> void:
+	_join_seq += 1
 	local_player_name  = player_name
 	_pending_password  = p_password
 	# Steam odası: RoomManager listesinden "steam:<lobi>", KOD İLE KATIL'dan "steamcode:<kod>"
@@ -213,6 +220,22 @@ func join_server(address: String, player_name: String, p_password: String = "") 
 	_connect_multiplayer_signals()
 
 
+## Henüz odaya kabul edilmemiş katılma denemesini sessizce bırakır (HIZLI KATIL: vazgeç / zaman aşımı → sıradaki oda)
+func cancel_join() -> void:
+	_join_seq += 1
+	_close_join_peer()
+	SteamManager.leave_lobby()
+
+
+func _close_join_peer() -> void:
+	_closing_join = true
+	if multiplayer.multiplayer_peer:
+		multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = null
+	_closing_join = false
+	players.clear()
+
+
 ## Steam ile katılma: lobiye gir → lobi sahibinin (host) Steam kimliğine SteamMultiplayerPeer ile bağlan (SDR relay).
 ## Bağlanınca akış ENet ile aynı: connected_to_server → register_player (şifre + sürüm kontrolü host'ta).
 const STEAM_CONNECT_TIMEOUT_MS := 15000
@@ -222,16 +245,24 @@ func _join_steam(address: String) -> void:
 		emit_signal("kicked", "Steam açık değil — Steam'i açıp oyunu yeniden başlat")
 		return
 	RoomManager.set_transport(RoomManager.Transport.STEAM)  # davetle gelen LAN modunda olabilir
+	var seq := _join_seq
 	var lid := 0
 	if address.begins_with("steamcode:"):
 		var found: Array = await SteamManager.request_lobbies(address.trim_prefix("steamcode:"))
+		if seq != _join_seq:
+			return
 		if found.is_empty():
 			emit_signal("kicked", "Bu kodla Steam odası bulunamadı")
 			return
 		lid = int(found[0]["lobby_id"])
 	else:
 		lid = int(address.trim_prefix("steam:"))
-	if not await SteamManager.join_lobby(lid):
+	var entered: bool = await SteamManager.join_lobby(lid)
+	if seq != _join_seq:  # bu arada vazgeçildi / başka odaya geçildi
+		if entered and SteamManager.lobby_id == lid:
+			SteamManager.leave_lobby()
+		return
+	if not entered:
 		emit_signal("connection_failed")
 		return
 	var peer := SteamManager.make_client_peer(SteamManager.get_lobby_owner(lid))
@@ -369,6 +400,8 @@ func _on_connected_to_server() -> void:
 
 
 func _on_connection_failed() -> void:
+	if _closing_join:
+		return
 	# Migration sırasında yeni host'a bağlanılamadıysa (henüz hazır değil) tekrar aramaya dön
 	if _is_migrating and _reconnect_attempts < 3:
 		_reconnect_attempts += 1
@@ -422,7 +455,7 @@ func get_migration_winning_team() -> int:
 
 
 func _on_server_disconnected() -> void:
-	if _is_migrating:
+	if _is_migrating or _closing_join:
 		return
 	# Steam odasında oda sahibi devri henüz yok (planda Aşama 4) → herkes menüye döner
 	if RoomManager.is_steam():
@@ -665,10 +698,7 @@ func _accept_player(migration_state: Dictionary = {}, p_room_name: String = "", 
 @rpc("authority", "reliable")
 func _reject_player(reason: String) -> void:
 	emit_signal("kicked", reason)
-	if multiplayer.multiplayer_peer:
-		multiplayer.multiplayer_peer.close()
-	multiplayer.multiplayer_peer = null
-	players.clear()
+	_close_join_peer()
 
 
 # ─────────────────────────────────────────────

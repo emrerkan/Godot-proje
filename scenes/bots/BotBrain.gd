@@ -317,6 +317,14 @@ func _physics_process(delta: float) -> void:
 	else:
 		_burst_left = 0.0
 	var reload := _reload_decision() if not _knife else false
+	# Kapıda: rakip yokken terminali kullan (görünce ateş eder → Player işlemi iptal eder, tehlike geçince yeniden başlar)
+	if live and _state == BotState.CARRY and not fighting and move == Vector3.ZERO:
+		if bool(_pl.is_at_terminal()):
+			jump = false
+		elif GameManager.get_terminal_state(int(_pl.peer_id)) == GameManager.Terminal.READY:
+			crouch = false
+			jump = false
+			_pl.use_terminal()
 	_pl.set_bot_input(move, aim_point, fire, reload, run, crouch, jump, stab)
 
 
@@ -726,7 +734,7 @@ func _travel(pos: Vector3, goal: Vector3) -> Array:
 	match _state:
 		BotState.CARRY:
 			if d <= DOOR_HOLD_DIST:
-				return [Vector3.ZERO, false]   # kapıda bekle — kilit açılıyor
+				return [Vector3.ZERO, false]   # terminalin başında
 		BotState.ESCORT:
 			if d <= ESCORT_DIST:
 				return [Vector3.ZERO, false]

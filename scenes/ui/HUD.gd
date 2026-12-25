@@ -232,6 +232,7 @@ func _process(delta: float) -> void:
 	_root.visible = not _end_overlay.visible   # maç sonunda göstergeler arkada görünmesin
 
 	_update_carrier_bar_position()
+	_update_terminal_prompt()
 	_update_trap_bar_position()
 	_update_power_status(delta)
 
@@ -486,6 +487,7 @@ func _setup_objective() -> void:
 	_unlock_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	urow.add_child(_unlock_bar)
 	_build_carrier_bar()
+	_build_terminal_prompt()
 	GameManager.door_unlock_changed.connect(_on_door_unlock_changed)
 	GameManager.cards_changed.connect(_update_objective)
 
@@ -1688,7 +1690,8 @@ func _on_card_picked_up(carrier_peer_id: int, _carrier_pos: Vector3, carrier_tea
 
 ## Taşıyıcının kendi kilit barı: karakterin başının üstünde onu takip eder (yerdeki dolan yay kaldırıldı — kullanıcı:
 ## "yerde durmasın, karakterin ekranında dolan bir bar olsun"). Takım/rakipler üstteki _unlock_panel'i görür.
-const CARRIER_BAR_HEAD := 2.8     # bar bu yüksekliğin ekran izdüşümünde (m)
+const CARDS_TIME := preload("res://scenes/world/DoorTerminal.gd")
+const CARRIER_BAR_HEAD := 4.6     # bar bu yüksekliğin ekran izdüşümünde (m) — kafa üstü kartların (3.52) üstünde
 var _carrier_bar: PanelContainer
 var _carrier_bar_fill: RingProgress
 var _carrier_bar_lbl: Label
@@ -1697,20 +1700,62 @@ func _build_carrier_bar() -> void:
 	_carrier_bar = PanelContainer.new()
 	_carrier_bar.visible = false
 	_carrier_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_carrier_bar.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.7), 7, Color(UITheme.SUCCESS, 0.7), 1, 13, 8))
+	_carrier_bar.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.7), 7, Color(UITheme.ACCENT, 0.7), 1, 13, 8))
 	_root.add_child(_carrier_bar)
 	# Yazı + yanında dolan çember (saniye yok)
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	_carrier_bar.add_child(box)
-	_carrier_bar_lbl = UITheme.label("KİLİT AÇILIYOR", 18, UITheme.SUCCESS, UITheme.font_caps)
+	_carrier_bar_lbl = UITheme.label("KİLİT AÇILIYOR", 18, UITheme.ACCENT, UITheme.font_caps)
 	_carrier_bar_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(_carrier_bar_lbl)
 	_carrier_bar_fill = RingProgress.new()
-	_carrier_bar_fill.color = UITheme.SUCCESS
+	_carrier_bar_fill.color = UITheme.ACCENT
 	_carrier_bar_fill.custom_minimum_size = Vector2(26, 26)
 	_carrier_bar_fill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(_carrier_bar_fill)
+
+
+## Çıkış terminali yazısı (karakterin üstünde): "[E] KARTI OKUT" ya da kart taşıyan arkadaşlar çemberde değilse uyarı
+var _terminal_prompt: PanelContainer
+var _terminal_key: Control
+var _terminal_lbl: Label
+
+func _build_terminal_prompt() -> void:
+	_terminal_prompt = PanelContainer.new()
+	_terminal_prompt.visible = false
+	_terminal_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_terminal_prompt.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.7), 7, UITheme.BORDER, 1, 13, 8))
+	_root.add_child(_terminal_prompt)
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	_terminal_prompt.add_child(box)
+	var key := PanelContainer.new()
+	key.add_theme_stylebox_override("panel", UITheme.style(Color(1, 1, 1, 0.12), 4, UITheme.FRAME, 1, 9, 1))
+	key.add_child(UITheme.label("E", 18, UITheme.TEXT, UITheme.font_caps))
+	box.add_child(key)
+	_terminal_key = key
+	_terminal_lbl = UITheme.label("KARTI OKUT", 18, UITheme.TEXT, UITheme.font_caps)
+	_terminal_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.add_child(_terminal_lbl)
+
+
+func _update_terminal_prompt() -> void:
+	var st: int = GameManager.Terminal.NONE
+	if _local_player != null and is_instance_valid(_local_player) and not _local_player.is_dead and not _local_player.is_trapped:
+		st = GameManager.get_terminal_state(NetworkManager.get_local_id())
+	_terminal_prompt.visible = st != GameManager.Terminal.NONE
+	if not _terminal_prompt.visible:
+		return
+	var ready := st == GameManager.Terminal.READY
+	_terminal_key.visible = ready
+	_terminal_lbl.text = "KARTI OKUT" if ready else "KART TAŞIYANLAR ÇEMBERE GELMELİ"
+	_terminal_prompt.reset_size()
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var sp := cam.unproject_position((_local_player as Node3D).global_position + Vector3(0, CARRIER_BAR_HEAD, 0))
+	_terminal_prompt.position = (sp - Vector2(_terminal_prompt.size.x * 0.5, _terminal_prompt.size.y)).round()
 
 
 func _update_carrier_bar_position() -> void:
@@ -1746,6 +1791,8 @@ func _on_door_unlock_changed(ratio: float, unlock_team_id: int) -> void:
 	_last_unlock = ratio
 	_unlock_team = unlock_team_id
 	_carrier_bar.visible = false
+	var cards_part: float = CARDS_TIME.cards_time(GameManager.get_card_total()) / GameManager.get_door_unlock_time()
+	_carrier_bar_lbl.text = "KART OKUNUYOR" if ratio < cards_part else "KİLİT AÇILIYOR"
 	if ratio <= 0.0 or ratio >= 1.0:
 		_unlock_panel.visible = false
 		if ratio <= 0.0 and was > 0.0:
