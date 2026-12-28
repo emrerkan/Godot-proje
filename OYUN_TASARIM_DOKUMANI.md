@@ -42,7 +42,7 @@ Spawn → karanlıkta ilerle / keşif → kartı bul → (takım taşıyıcıyı
 ### Hareket ve hayatta kalma
 - **Yürüme** varsayılandır (yavaş ve kontrollü).
 - **Koşu** (Shift) hızlıdır ama dayanıklılık harcar (4 sn).
-- **Çömelme** (Ctrl) en fazla 3 sn sürer; çömelmiş oyuncuya **mermi isabet etmez**. Bu bir refleks savunmasıdır,
+- **Çömelme** (Ctrl) en fazla 3 sn sürer; çömelmiş oyuncuya **ayaktan atılan mermi isabet etmez** (atan da çömelmişse eder). Bu bir refleks savunmasıdır,
   saklanma yeri değildir. Bomba çömelmeyi umursamaz.
 
 ### Özel güçler

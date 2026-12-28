@@ -56,7 +56,7 @@ const FILES := {
 	"lunge_whoosh": ["lunge_whoosh_1.ogg", "lunge_whoosh_2.ogg"],                             # RPG cloth4/cloth2 (gövde savrulması)
 }
 ## Kodla sentezlenen sesler (bip/çan/çınlama — sentezin iyi yaptığı basit sesler)
-const SYNTH: Array[String] = ["tinnitus", "smoke", "unlock_tick", "unlock_tick_enemy", "unlock_reset", "match_win", "match_lose", "xp_tick", "xp_roll", "xp_level_up", "kill_card_pop", "kill_card_write", "kill_card_settle", "foghorn"]
+const SYNTH: Array[String] = ["tinnitus", "smoke", "unlock_tick", "unlock_tick_enemy", "unlock_reset", "match_win", "match_lose", "xp_tick", "xp_roll", "xp_level_up", "kill_card_pop", "kill_card_write", "kill_card_settle", "foghorn", "power_cut", "crate_break"]
 
 static var _cache: Dictionary = {}   # ad → Array[AudioStream]
 static var _mutex := Mutex.new()
@@ -285,6 +285,26 @@ static func _synth(sound: String) -> PackedFloat32Array:
 				_tone(b, 2.1 * k, 0.6, 92.0, 86.0, 0.5, 0.35, 0.9, 0.5, 0.3)
 				_tone(b, 2.1 * k, 0.35, 116.0, 110.0, 0.5, 0.35, 0.8, 0.4, 0.2)
 			return _finish(b, 0.6, 1.6)
+		"power_cut":
+			# Elektrik kutusu vuruldu: cızırtılı ark + 100 Hz uğultunun pesleşerek sönmesi
+			var b := _buf(1.3)
+			for k in 6:
+				_noise(b, rng, [0.0, 0.05, 0.13, 0.19, 0.34, 0.52][k], 0.8 - 0.1 * k, 0.001, 0.018, 7000.0, 1500.0)
+			_tone(b, 0.0, 0.5, 100.0, 34.0, 0.35, 0.004, 0.3, 0.6, 0.45)
+			return _finish(b, 0.6, 1.5)
+		"crate_break":
+			# Ahşap kasa kırıldı: tok gövde darbesi + art arda çatırtı + yere düşen tahtalar
+			var b := _buf(0.95)
+			_tone(b, 0.0, 0.7, 170.0, 85.0, 0.04, 0.001, 0.06, 0.4, 0.2)
+			_noise(b, rng, 0.0, 0.9, 0.001, 0.045, 2600.0, 250.0)
+			for k in 7:
+				_noise(b, rng, 0.02 + 0.03 * k + rng.randf() * 0.02, 0.75 - 0.07 * k, 0.0005, 0.009, 5200.0, 700.0)
+			for k in 5:
+				var s := 0.3 + 0.11 * k + rng.randf() * 0.05
+				var f := rng.randf_range(280.0, 620.0)
+				_tone(b, s, 0.26 - 0.035 * k, f, f * 0.93, 0.03, 0.001, 0.022, 0.5, 0.25)
+				_noise(b, rng, s, 0.2 - 0.025 * k, 0.001, 0.014, 2400.0, 300.0)
+			return _finish(b, 0.7, 1.4)
 		"unlock_tick":
 			var b := _buf(0.12)
 			_tone(b, 0.0, 0.8, 1050.0, 1050.0, 0.0, 0.001, 0.035, 0.0, 0.25)

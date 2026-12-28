@@ -60,7 +60,7 @@ Test: `_set_save_path_for_tests(yol)`. UI: UpgradePage İSTATİSTİK sekmesi (`_
 (ölçeklemeden sonra) → `apply_all`: pencere modu/çözünürlük (**sadece kayıtlı dosya varsa**, debug'da ortalama yok — editörün çok
 pencereli testi bozulmasın; açılışta pencere proje varsayılanından (1152×648) farklı boyuttaysa = `--resolution` verilmiş → ilk uygulamada atlanır, `_window_size_from_cli`;
 motor argümanları `OS.get_cmdline_args()`'a DÜŞMEZ — editör Çalıştırma Örnekleri argümanları), vsync, `Engine.max_fps`, root `scaling_3d_scale` (3D ölçek), FXAA/MSAA, gölge atlası (0 = kapalı),
-`content_scale_factor` (UI 0.8-1.0), ses kanalları Master/Music/SFX/UI (yoksa oluşturur), FpsCounter.
+`content_scale_factor` (UI gerçek 0.6-1.0, oyuncuya %80-%120 görünür: `UI_SCALE_LABEL_OFFSET`; varsayılan %100 = 0.8), ses kanalları Master/Music/SFX/UI (yoksa oluşturur), FpsCounter.
 **Sanal nişangah:** Crosshair görünürken fare CAPTURED, `cursor_pos += relative × mouse_sensitivity`; `aim_screen_position(vp)`
 → Player._get_aim_target + Crosshair çizimi. Gizlenince fare serbest + `warp_mouse(cursor_pos)`. CameraController.add_trauma × `camera_shake`.
 MenuBackground3D `menu_background` false → asker yok. SettingsWindow: TASLAK + UYGULA/KAPAT/VARSAYILAN, sekmeler GRAFİK/KONTROLLER/NİŞANGAH/SES/OYUN;
@@ -118,6 +118,12 @@ ParticleProcessMaterial + `spatial_fx_dust.gdshader` gürültü duman shader'ı,
 Olay (kısa karartma, reaktör, tren, konveyör, sis düdüğü…): zamanı HOST seçer (`EVENT_FIRST`/`EVENT_GAP`) → `_event_rpc` → her peer kendi çizer (`EVENT_TIME`); karartma `WallLamps.zone_power` (Callable, lamba düzeyi çarpanı). Huzmeler `_shaft_level` ile sis bombasında söner.
 Aynı kotta binen model zeminleri `ImportedMap.FLOOR_DROP` ile indirilir (`separate_floors`, çarpışmadan önce; Metro ray yatağı, Hastane). Sis/buhar `_glow_plume`, ıslak zemin `spatial_map_puddle.gdshader`; düdük `Sfx` SYNTH "foghorn". Dash tozu: `DustEmitter.start_trail/stop_trail` + `dash_start`/`dash_end` ← `Player._dash_rpc` / `_end_dash` (gizli/ölüyken durur).
 
+**Vurulabilir objeler** `scenes/world/Breakables.gd` (2026-12-28; ImportedMap çocuğu "Breakables" — RPC için ad SABİT; MAPS `"breakables": true`, `forest_v3_1` DIŞINDA hepsi — orada varil/kutu modeli yok; iki çöl haritasında yalnız varil var): adında `BARREL_KEYWORDS` (Barrel, Camp_Jerrycan) / `BOX_KEYWORDS` (PowerBox) geçen mesh'ler, kimlik = mesh adı, gövdede `breakable` meta'sı.
+`Bullet._report_breakable` (yalnız atanın client'ı / bot için host) → host `_host_hit` (can host'ta, puan host'taki silah hasarından: tüfek 1, ≥40 → 2, ≥100/özel → 3). **Varil** 3 puan → `_burst_rpc` + host `blast()` (60 hasar, 3.5 m, %35 kenar, duvar korur, atan ve takımı hasar almaz — bomba kuralı; öldürme patlatana, yöntem bomba),
+yakındaki obje `CHAIN_DELAY` sonra; maç boyunca geri gelmez → `GameManager.broken_props` (migration'da taşınır). **Elektrik kutusu** 1 puan → `_outage_rpc`: 18 m içindeki (daha uzaksa en yakın lambayı kapsayan, `_fit_radii`) duvar lambaları 25 sn söner (`WallLamps.box_power` ← `power_at`), sonra onarılır. Bomba da tetikler (`PowerupManager._detonate_later` → `blast`), ısınmada etkisiz, ses SYNTH `power_cut`.
+Nişan: nişangah objenin üstündeyse `Player._update_weapon_aim` → `weapon.aim_exact` (eğim geçişi yok; yoksa mermi bel hizasındaki varilin üstünden geçiyordu). Bot ızgarası güncellenmez (bot boş yerin çevresinden dolaşır). Kullanıcı kararı: duvar yıkılmaz, devrilen/itilen obje yok. **Ahşap kasa** (DENEME, MAPS `"crates": true` yalnız `warehouse_v3`; malzemesi `CRATE_MATERIAL` olan mesh'ler): 3 puan → `_smash_rpc`, hasarsız, geri gelmez (`broken_props`), görsel `scenes/fx/CrateFx.gd` (kasa dokusundan tahtalar), ses SYNTH `crate_break`; varil/bomba da kırar. Test: `tools/test_breakables_net.gd` (aim [harita] + host/c1/c2 + `audit [haritalar]` = tüm haritaların obje denetimi; yeni haritada çalıştır).
+Saçılan parçalar `scenes/fx/DebrisBurst.gd` ← `ExplosionFx.spawn(…, source)`: varil kendi mesh'inden bölünür (`shatter`, önbellekli), parçalar elle hesaplı yörüngeyle döner/seker/yerde kalır (~6 sn; RigidBody yok), bomba da küçük kırıntı saçar; kıvılcım = sivri `streak_mesh` (eski kutu çubuklar kullanıcıya yapay geldi).
+
 **Görsel/his paketi (2026-12-22; rapor `docs/denetim/GORSEL_TASARIM_RAPORU.html`):** karakter ışığı gövdenin DIŞINDA (`Player._setup_char_light`, `CHAR_LIGHT_OFFSET`, sadece mesh'lerde layer 20; uzak oyuncu yalnız feneri açıkken/ölüyken aydınlanır, görünmez asla) + ayak altı Decal (`_setup_foot_shadow`).
 Geri tepme `HandRifle` (karakter tablosu + kol IK; mermi `BulletMuzzle`'dan doğar, tepme mermiyi KAYDIRMAZ; duvar önünde tüfek iner: `_update_wall`/`_measure_wall`, gövde→namlu ışını 30 Hz, `WALL_*` sabitleri, yalnız görsel + her peer kendi hesaplar, `wall_body` null ise (menü/önizleme) kapalı), karaktere özel şarjör `RELOAD_CLIP_KEYS` + Sniper sürgü, TOSS 0.6 sn. Vuruş yönü: `take_damage(..., hit_from)` → `_sync_health(…, hit_dir)` / `_apply_death(hit_dir)` (omurga itmesi, yönlü düşüş).
 Sis = `SmokeCloud` + `fog_smoke_cloud.gdshader` (4.4 m). **Additive malzemeler sis rengini ikinci kez ekleyip silueti ele verir → yeni additive shader'a `fog_disabled`, StandardMaterial'a `disable_fog = true` koy**; WallLamps huzmesi `SmokeCloud.hides_from_camera` ile söner.
@@ -156,6 +162,8 @@ Steam'de host ayrılırsa migration YOK → menü. Davet: `invite_received` / `p
 `scenes/updater/PatchUpdater.gd` (statik) ← `Main._load_menu`: GitHub `dizzgame/test` `releases/latest/download/version.json` (4 sn) → indir → boyut+SHA-256 → `OS.set_restart_on_exit` + quit;
 editör/headless/`--sysbench`/`--no-patch`'te atlanır (test: `--patch-url=`, `--patch-no-restart`). Sürüm kontrolü: `NetworkManager.register_player(..., client_version)` ≠ `PatchBoot.version` → ret.
 Üretim: `tools/build_base.ps1 -Version X` (tam paket, base pck `_release/base_X.pck` SAKLANIR) / `tools/build_patch.ps1 -Version Y [-Publish]`; `data/version.json` elle değiştirilmez. `export_presets.cfg` `embed_pck=false`.
+**Sürüm Yöneticisi (masaüstü uygulaması):** `tools/SurumYoneticisi.vbs` (çift tık) → `tools/surum_yoneticisi/` `SurumYoneticisi.ps1` + `arayuz.xaml` (WPF pencere) → gizli süreçte `islem.ps1 -Islem durum/hazirla/yayinla/sil/kod_al/surum_gonder/surum_esitle/tam_kurulum`
+(yama üretimini build_patch/build_base'e bırakır). Kuyruk = `_patch_out/<v>` içinde olup GitHub'da olmayan sürümler. Manifeste `base_sha256`/`commit`/`commitlenmemis` ekler (oyun yok sayar) → iki bilgisayar arasında taban/kod farkı uyarısı; canlı yamada olup yenisinde olmayan dosyalar "GERİ ALINIR" uyarısı verir. Bu .ps1'ler UTF-8 BOM'lu kalmalı (PS 5.1 Türkçe).
 
 `scenes/ui/UITheme.gd` (**class_name, statik — autoload DEĞİL**): `UITheme.apply(get_tree())` (Main.gd + MainMenu._ready)
 kodla Theme kurup `root.theme`'e atar (sahne geçişlerinde korunur, tüm sahneler etkilenir). **Ekran ölçekleme de burada**
@@ -242,7 +250,8 @@ boyutu sınırını uygular. Yeni katılana `_sync_room_settings.rpc_id` + herke
 Test: 3 headless süreçle (host + 2 client, localhost) doğrulandı — yeni host + yeniden bağlanan oyunda kalır, karakter/konum korunur.
 
 **Sinyaller:** `server_created`, `joined_server`, `connection_failed`, `player_connected/disconnected`,
-`player_list_updated`, `kicked(reason)`, `host_migrated`, `chat_received(msg)`.
+`player_list_updated`, `kicked(reason)`, `host_migrated`, `chat_received(msg)`, `pings_updated`.
+**Ping (TAB skor tablosu):** host `_process` sn'de bir `_ping_request` → client `_ping_reply` → `pings` (yumuşatılmış ms) → `_sync_pings`; `get_ping(peer)` (-1 = host/bot/yok). ENet + Steam ortak. Scoreboard `_ping_text` ("Host", bot boş, >`PING_BAD` 150 kırmızı).
 
 ---
 
@@ -350,7 +359,7 @@ Basınca `STAB_LUNGE_DIST` 1 m ileri hamle (tuzakta yok). Öldürme yöntemi `ta
 "Seni (arkadan) bıçaklayan", XP `XP_KNIFE_BONUS` 100 / `XP_BACKSTAB_BONUS` 200 (`KILL_KNIFE`/`KILL_BACKSTAB`; `XP_KILL` 100 üstüne → toplam 200/300; SADECE BIÇAK modunda `*_KNIFE_MODE` 40/80).
 `_handle_stab_input` (local, `_handle_local_input`'tan ÖNCE — tuzakta o erken döner) → `_broadcast_action(Action.STAB)`
 (her peer: `Stab` klibi üst gövdede `STAB_DURATION` 0.9 s, `HandRifle.show_knife` tüfeği gizleyip sağ ele prosedürel bıçak koyar,
-`_stab_timer` ateşi kilitler + `_aim_corr`'u 0'a çeker — bıçak göğüsten düz saplar). `STAB_HIT_TIME` sonra `_find_stab_target`
+`_stab_timer` ateşi kilitler + `_aim_corr`'u 0'a çeker — bıçak göğüsten düz saplar). `STAB_HIT_START`–`STAB_HIT_END` (0.12–0.30 sn) penceresinde her fizik karesi, ilk bulunan (kullanıcı: "vuruyorum sayılmıyor"; duvar ışını tüm oyuncu gövdelerini yok sayar) `_find_stab_target`
 (yerel: nişan ±60° koni, `STAB_RANGE` 1.9 m, duvar ışını) → host `_request_stab` (sender = bu oyuncu, takım, menzil+tolerans, duvar)
 → arka/ön kararı → `take_damage` (çömelme korumaz). `STAB_COOLDOWN` 1 s.
 **Sadece bıçak modu** (`is_knife_mode()` = `NetworkManager.get_weapon_mode()=="knife"`; oda ayarı SİLAH: NORMAL/SADECE BIÇAK; özel güç bıçakta da seçilebilir ama `_pick_type` ÖZEL SİLAH'ı doğurmaz — tüfek yok;
@@ -358,7 +367,7 @@ arkadan bıçaklama ekranda da sadece "BIÇAK"/"BIÇAKLA ÖLDÜRME" yazar, XP bo
 `speed` × `KNIFE_SPEED_MULT` 1.15, bekleme `KNIFE_STAB_COOLDOWN` 0.6 s, SOL TIK = bıçak (basılı tutunca tekrar), tüfek ateşi/şarjör yok
 (`current_weapon` yine kurulur), `HandRifle.knife_only` → tüfek hep gizli, bıçak hep sağ elde, `aim_error` 0; üst gövde tabanı `Idle`
 (AimIdle değil — ayrı bıçak duruş klibi YOK, ileride Mixamo bıçak idle eklenebilir). HUD mermi yerine "BIÇAK", Crosshair nokta+halka.
-**Çömelme bağışıklığı:** `is_crouching()` → `Bullet._on_body_entered` mermiyi yok etmeden geçirir; host
+**Çömelme bağışıklığı** (kullanıcı 2026-12-28: İKİSİ DE çömelmişse vurulur; ayaktaki çömeleni vuramaz, çömelen ayaktakini vurur): atış anındaki duruş `_spawn_bullet(…, crouch_shot)` → `Bullet.crouch_shot`, host `fired_crouched_recently()` ile doğrular. `is_crouching()` → `Bullet._on_body_entered` mermiyi yok etmeden geçirir; host
 `take_damage(amount, shooter, source)` `source==DAMAGE_BULLET` ise çömelmiş hedefe işlemez (host, `_broadcast_state` modunu kullanır).
 Bomba `DAMAGE_EXPLOSION` (1) gönderir → çömelme korumaz.
 
@@ -446,8 +455,8 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   paraleldi, namlu ~0.3 m sağda olduğu için mermi nişangahı ıskalıyordu (kullanıcı); nişan < `AIM_CONVERGE_MIN` 0.6 m / namlunun arkasındaysa gövde yönü
   + saçılma açısı → `_spawn_bullet.rpc()` (call_local).
 - **Dikey nişan** (kullanıcı: farklı yükseklikteki rakip vurulamıyordu — mermiler tamamen yataydı): Player atıştan önce `weapon.aim_point = _get_shot_aim_point()`
-  (nişangahtan fizik ışını: rakip gövdesi → onun göğsü `SHOT_AIM_CHEST` 1.15, zemin/üst yüzey (normal.y>0.6) → o noktanın 1.15 m üstü, duvar/boşluk → INF;
-  bot: `_bot_aim` + 1.15) → `Weapon._pitched` namludan o noktaya eğim (≤`MAX_PITCH_DEG` 40), yükseklik farkı `PITCH_DEADZONE` 0.45 m altındaysa YATAY
+  (nişangahtan fizik ışını: rakip gövdesi → onun göğsü `SHOT_AIM_CHEST` 1.15, zemin/üst yüzey (normal.y>0.6) → o noktanın 1.15 m üstü, duvar/boşluk ve DUVAR TEPESİ (`_is_wall_top`: oyuncuya doğru zeminde >1.2 m dik düşüş; rampa/merdiven sayılmaz) → INF;
+  bot: `_bot_aim` + 1.15) → `Weapon._pitched` namludan o noktaya eğim (≤`MAX_PITCH_DEG` 65), yükseklik farkı `PITCH_BLEND_START` 0.36 m altındaysa YATAY, `PITCH_BLEND_END` 0.80 m'de tam eğim, arası yumuşak (`_pitch_weight`)
   (düzde mermi hedefin ardında yere gömülmesin). Yön RPC'de zaten 3B → ağ protokolü değişmedi. Özel silah da aynı.
 - `Bullet.initialize(dir, speed, dmg, shooter_peer, shooter_team, max_dist)`: verilen 3B yönde (düzde yatay) hareket. Görsel `Model` =
   `asset model/mermiler/Mermi_OyunIci_Tracer_Scale.glb` (uç -Z, ×14 ölçek ~0.6 m, turuncu emissive iz; ışık yok) →
@@ -485,7 +494,7 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   `cast_motion` = hücrenin EN YÜKSEK yüzeyi; tek ışın 0.4 m ince duvarları kaçırıyordu) → `_wall` maskesi. Zemini olmayan hücre
   (Liman su havuzu, çarpışmasız) → `_build_void_walls` görünmez kutu, `VOID_WALL_LAYER` 16: sadece oyuncu çarpar (Player maskesine
   eklenir), mermi/bomba/lamba/görüş ışınları maske 1 → geçer; boşluğa komşu hücreler 0.5 m alt hücre ışınıyla ayrıca kapatılır
-  (rampa/gövde kısmi hücreleri). `water_floor` (Liman): su mesh'i aynı katmanda güvenlik zemini. Haritanın 4 m altına düşen
+  (rampa/gövde kısmi hücreleri). Kaya engeli `_build_rock_blockers` (Rock/Boulder/Cliff, ≥0.9 m): taşın üstünde aynı katmanda görünmez prizma → üstüne çıkılıp duvarlara atlanamaz (kullanıcı), mermi geçer; bot ızgarası `_mark_rock_cells`. Duvar tepesi engeli `_build_wall_top_blockers` (adında "Wall" geçen ≥2.2 m mesh'ler + MapMoments duvarları; tepenin üstünde başlayan kutular) → hiçbir duvarın üstünde durulamaz; yeni haritada duvar adında "Wall" olmalı. `water_floor` (Liman): su mesh'i aynı katmanda güvenlik zemini. Haritanın 4 m altına düşen
   yerel oyuncu kendi spawn'ına ışınlanır (`FALL_RESCUE_DEPTH`). MAPS `water_emission` (Liman 0.15) →
   `minimap_texture/min/max` (Minimap `_check_map_source`), güç noktaları (`PowerupManager.set_points`), otomatik duvar lambaları
   (Marker3D + `WallLamps.rebuild()`; GLB'lerin WallLamps/PowerupPoints grupları BOŞ). Tohumlu RNG (harita id). **PERFORMANS (2026-11-13, v3 ani droplar):** `_prewarm_render` (`_finish`'ten önce, perde açıkken) her (malzeme, mesh) çiftinin opak+saydam (0.5) kopyasını,

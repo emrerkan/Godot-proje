@@ -33,11 +33,14 @@ var _done := false   # ışın taraması + Area sinyali aynı karede iki kez iş
 ## Özel silah mermisi (make_special): çömelmiş hedefi de vurur, takım arkadaşından geçer (yok olmaz),
 ## ilk rakipte hasar verip durur. Hasar kaynağı DAMAGE_SPECIAL → host çömelme korumasını uygulamaz.
 var is_special := false
+## Çömelerek atıldı (Weapon._spawn_bullet) → çömelmiş rakibi de vurur; ayaktan atılan mermi çömelmişin içinden geçer
+var crouch_shot := false
 const SPECIAL_FX_PATH := "res://scenes/weapons/SpecialGunFx.gd"
 ## = Player.DAMAGE_SPECIAL (Player'ı preload etmek Player→Weapon→Bullet döngüsü yaratırdı)
 const DAMAGE_SPECIAL := 4
 const BLOOD_FX := preload("res://scenes/fx/BloodFx.gd")
 const IMPACT_FX := preload("res://scenes/fx/ImpactFx.gd")
+const BREAKABLES := preload("res://scenes/world/Breakables.gd")
 const STREAK_SHADER := preload("res://scenes/weapons/bullet_tracer_streak.gdshader")
 const SPLAT_CHANCE := 0.3   # isabetlerin bu kadarında hedefin arkasına küçük yer lekesi
 
@@ -297,7 +300,7 @@ func _physics_process(delta: float) -> void:
 		if col is CharacterBody3D:
 			# Atanın kendisi / çömelmiş hedef: içinden geç, taramaya devam
 			# Özel mermi: çömelmiş hedefi GEÇMEZ (vurur), takım arkadaşının içinden geçer
-			var crouch_skip: bool = not is_special and col.has_method("is_crouching") and col.is_crouching()
+			var crouch_skip: bool = not is_special and not crouch_shot and col.has_method("is_crouching") and col.is_crouching()
 			var ally_skip: bool = is_special and not GameManager.is_deathmatch() and col.get("team_id") == shooter_team_id
 			if col.get("peer_id") == shooter_peer_id or crouch_skip or ally_skip:
 				exclude.append((col as CollisionObject3D).get_rid())
@@ -307,6 +310,7 @@ func _physics_process(delta: float) -> void:
 			return
 		# Duvar / engel
 		if pierce_walls:
+			_report_breakable(col)
 			if is_special:
 				IMPACT_FX.spawn(get_tree(), hit_pos, hit["normal"], col, true)
 			exclude.append(hit["rid"])
@@ -320,11 +324,13 @@ func _physics_process(delta: float) -> void:
 			if _walls_pierced < max_wall_pierces:
 				_walls_pierced += 1
 				_last_wall_travel = hit_travel
+				_report_breakable(col)
 				IMPACT_FX.spawn(get_tree(), hit_pos, hit["normal"], col)
 				seg_from = hit_pos + direction * 0.05
 				continue
 		global_position = hit_pos
 		IMPACT_FX.spawn(get_tree(), hit_pos, hit["normal"], col)
+		_report_breakable(col)
 		_done = true
 		queue_free()
 		return
@@ -358,8 +364,8 @@ func _on_body_entered(body: Node) -> void:
 			return
 
 		# Çömelmiş hedef: mermi üstünden geçer (yok olmaz, hasar yok). Host take_damage'de de kontrol eder.
-		# Özel mermi çömelmeyi umursamaz.
-		if not is_special and body.has_method("is_crouching") and body.is_crouching():
+		# Özel mermi ve çömelerek atılan mermi çömelmeyi umursamaz.
+		if not is_special and not crouch_shot and body.has_method("is_crouching") and body.is_crouching():
 			return
 
 		# Doğma koruması (2.5 sn vurulamaz): mermi durur ama kan / hasar yok (host take_damage de engeller)
@@ -378,12 +384,7 @@ func _on_body_entered(body: Node) -> void:
 			if randf() < SPLAT_CHANCE:
 				BLOOD_FX.splat(get_tree(), global_position + Vector3(direction.x, 0.0, direction.z) * 0.6, 0.6)
 
-		# Sadece atan oyuncunun clienti hasar bildirir — çift hasar önlenir.
-		# Bot mermisi: botun "client"ı yok → host bildirir (diğer peer'lar bildirmez, çift hasar yine yok)
-		var reporter := NetworkManager.get_local_id() == shooter_peer_id
-		if not reporter and NetworkManager.is_host() and NetworkManager.is_bot(shooter_peer_id):
-			reporter = true
-		if reporter:
+		if _is_reporter():
 			var source: int = DAMAGE_SPECIAL if is_special else 0   # 0 = Player.DAMAGE_BULLET
 			var hit_dist := Vector2(global_position.x - _spawn_pos.x, global_position.z - _spawn_pos.z).length()
 			var final_damage := compute_damage_at(hit_dist)
@@ -391,6 +392,21 @@ func _on_body_entered(body: Node) -> void:
 				body.take_damage(final_damage, shooter_peer_id, source)
 			else:
 				body.take_damage.rpc_id(1, final_damage, shooter_peer_id, source)
+	else:
+		_report_breakable(body)
 
 	_done = true
 	queue_free()
+
+
+## Sadece atan oyuncunun clienti hasar bildirir — çift hasar önlenir.
+## Bot mermisi: botun "client"ı yok → host bildirir (diğer peer'lar bildirmez, çift hasar yine yok)
+func _is_reporter() -> bool:
+	return NetworkManager.get_local_id() == shooter_peer_id \
+			or (NetworkManager.is_host() and NetworkManager.is_bot(shooter_peer_id))
+
+
+## Varil / elektrik kutusu (Breakables) — diğer engellerde etkisiz
+func _report_breakable(col: Object) -> void:
+	if col != null and col.has_meta(BREAKABLES.META) and _is_reporter():
+		BREAKABLES.report_hit(get_tree(), col, shooter_peer_id, is_special)

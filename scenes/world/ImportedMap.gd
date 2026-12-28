@@ -140,6 +140,9 @@ func _ready() -> void:
 
 	var space := get_world_3d().direct_space_state
 	_snap_points(space)
+	_build_rock_blockers(space, _model)
+	_build_wall_top_blockers(_model)
+	_build_wall_top_blockers(moments)   # MapMoments'in eklediği duvarlar (Kuantum iç halka)
 	await _scan_heights(space)
 	if not is_instance_valid(self):
 		return
@@ -157,6 +160,11 @@ func _ready() -> void:
 		lamp_nodes = wl.get_children()
 	preload("res://scenes/fx/MapEnvFx.gd").setup(self, String(info.get("id", "map")), _bounds, lamp_nodes)
 	moments.call("build", _model, wl)
+	if bool(info.get("breakables", false)):   # patlayan varil + ışık kesen elektrik kutusu
+		var breakables: Node3D = preload("res://scenes/world/Breakables.gd").new()
+		breakables.name = "Breakables"
+		add_child(breakables)
+		breakables.call("setup", _model, wl)
 	await _prewarm_render()
 	if not is_instance_valid(self):
 		return
@@ -731,6 +739,203 @@ func _build_void_walls(space: PhysicsDirectSpaceState3D) -> void:
 			body.add_child(cs)
 
 
+## ── Kaya engeli (kullanıcı: taşın üstünden köşe duvarlarına çıkılabiliyordu) ──
+## Zıplama + kenara tutunma ~1.5 m çıkarır: yer → kaya → 3 m duvar. Kayanın ROCK_SKIRT üstünde kalan kesiti, tepesinden
+## ROCK_BLOCK_ABOVE yukarı uzanan görünmez dolu prizma olur. VOID_WALL_LAYER → yalnız oyuncu/bot çarpar; mermi, bomba, görüş ve
+## yükseklik taraması kayanın gerçek şeklini görür. ROCK_MIN_HEIGHT altındaki alçak taşlara dokunulmaz.
+const ROCK_KEYWORDS: Array[String] = ["Rock", "Boulder", "Cliff"]
+const ROCK_MIN_HEIGHT := 0.9
+const ROCK_SKIRT := 0.6
+const ROCK_BLOCK_ABOVE := 3.5
+var _rock_polys: Array[PackedVector2Array] = []   # xz kesitleri (get_nav_grid: bot bu hücrelere girmesin)
+
+func _build_rock_blockers(space: PhysicsDirectSpaceState3D, root: Node) -> void:
+	if not _convex_props:
+		return
+	var body := StaticBody3D.new()
+	body.name = "RockBlockers"
+	body.collision_layer = VOID_WALL_LAYER
+	body.collision_mask = 0
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or not _has_keyword(String(mi.name), ROCK_KEYWORDS) \
+				or _has_keyword(String(mi.name), NO_COLLISION_KEYWORDS) or _has_keyword(String(mi.name), _extra_hidden):
+			continue
+		var bb := mi.global_transform * mi.get_aabb()
+		# Kayanın çevresindeki zemin: en alçak komşu (yanındaki duvarın tepesi sayılmasın)
+		var ground := INF
+		var c := bb.get_center()
+		for k in 8:
+			var d := Vector2.RIGHT.rotated(TAU * k / 8.0) * (Vector2(bb.size.x, bb.size.z) * 0.5 + Vector2(0.5, 0.5))
+			var g: Variant = _ray_down(space, Vector3(c.x + d.x, bb.end.y, c.z + d.y), 0.2, bb.size.y + 3.0)
+			if g != null:
+				ground = minf(ground, (g as Vector3).y)
+		if ground == INF:
+			ground = bb.position.y
+		if bb.end.y - ground < ROCK_MIN_HEIGHT:
+			continue
+		var cut := ground + ROCK_SKIRT
+		var pts := PackedVector2Array()
+		var faces := mi.mesh.get_faces()
+		for i in range(0, faces.size(), 3):
+			for e in 3:
+				var a := mi.global_transform * faces[i + e]
+				var b := mi.global_transform * faces[i + (e + 1) % 3]
+				if a.y >= cut:
+					pts.append(Vector2(a.x, a.z))
+				if (a.y < cut) != (b.y < cut):   # kesit çizgisi
+					var m := a.lerp(b, (cut - a.y) / (b.y - a.y))
+					pts.append(Vector2(m.x, m.z))
+		var hull := Geometry2D.convex_hull(pts)
+		if hull.size() < 4:
+			continue
+		var solid := PackedVector3Array()
+		for p in hull:
+			solid.append(Vector3(p.x, ground - 0.5, p.y))
+			solid.append(Vector3(p.x, bb.end.y + ROCK_BLOCK_ABOVE, p.y))
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = solid
+		var cs := CollisionShape3D.new()
+		cs.name = "Block_%s" % mi.name
+		cs.shape = shape
+		body.add_child(cs)
+		_rock_polys.append(hull)
+	if body.get_child_count() == 0:
+		body.free()
+		return
+	add_child(body)
+
+
+## ── Duvar tepesi engeli (kullanıcı: kenar/köşe duvarlarının üstüne hiçbir yerden çıkılmasın) ──
+## Adında "Wall" geçen ≥WALL_TOP_MIN boylu her mesh'in tepe yüzeyi (yukarı bakan üst üçgenler, mesh'in kendi ekseninde 0.25 m
+## hücrelere işlenip dikdörtgenlere birleştirilir) üstüne yalnız oyuncuyu durduran kutular. Kutu tepenin ÜSTÜNDE başlar →
+## duvar dibi, kapı boşlukları, mermi ve bomba etkilenmez; halka/oda biçimli tek parça duvarların içi açık kalır.
+const WALL_TOP_MIN := 2.2
+const WALL_TOP_CELL := 0.25
+const WALL_TOP_BAND := 0.7      # yanındaki hücre bundan daha yüksekse burası duvar tepesi değil, dar çıkıntıdır
+const WALL_TOP_BLOCK := 4.0
+
+func _build_wall_top_blockers(root: Node) -> void:
+	if not _convex_props:
+		return
+	var body := StaticBody3D.new()
+	body.name = "WallTopBlockers"
+	body.collision_layer = VOID_WALL_LAYER
+	body.collision_mask = 0
+	for n in root.find_children("*Wall*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or _has_keyword(String(mi.name), NO_COLLISION_KEYWORDS) or _has_keyword(String(mi.name), _extra_hidden):
+			continue
+		var gt := mi.global_transform
+		if (gt * mi.get_aabb()).size.y < WALL_TOP_MIN:
+			continue
+		# Yalnız Y ekseninde dönmüşse kutular duvarla aynı yöne bakar; ölçek noktalara uygulanır (şekiller ölçeksiz kalsın)
+		var rot := gt.basis.orthonormalized() if absf(gt.basis.y.normalized().y) > 0.999 and gt.basis.determinant() > 0.0 else Basis()
+		var frame := Transform3D(rot, gt.origin)
+		var to_local := frame.affine_inverse() * gt
+		var pts := to_local * mi.mesh.get_faces()
+		var base := INF
+		for p in pts:
+			base = minf(base, p.y)
+		var tops: Dictionary = {}   # hücre → en yüksek yüzey (tek parça çevre duvarında köşe kuleleri duvardan yüksek olabilir)
+		for i in range(0, pts.size(), 3):
+			var a := pts[i]
+			var b := pts[i + 1]
+			var c := pts[i + 2]
+			var ty := maxf(a.y, maxf(b.y, c.y))
+			if ty - base < WALL_TOP_MIN:
+				continue
+			var nrm := (b - a).cross(c - a)
+			if absf(nrm.y) < nrm.length() * 0.7 or nrm.length_squared() < 1e-8:
+				continue
+			for x in range(floori(minf(a.x, minf(b.x, c.x)) / WALL_TOP_CELL + 0.01), ceili(maxf(a.x, maxf(b.x, c.x)) / WALL_TOP_CELL - 0.01)):
+				for z in range(floori(minf(a.z, minf(b.z, c.z)) / WALL_TOP_CELL + 0.01), ceili(maxf(a.z, maxf(b.z, c.z)) / WALL_TOP_CELL - 0.01)):
+					var key := Vector2i(x, z)
+					tops[key] = maxf(ty, float(tops.get(key, -INF)))
+		# Yarım metrelik yükseklik dilimleri ayrı kutulanır; daha yüksek duvara bitişik dar çıkıntı atlanır (üstünde durulamaz)
+		var levels: Dictionary = {}   # dilim → {cells, top}
+		for key: Vector2i in tops:
+			var y: float = tops[key]
+			var ledge := false
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if float(tops.get(key + d, -INF)) > y + WALL_TOP_BAND:
+					ledge = true
+					break
+			if ledge:
+				continue
+			var lv := floori(y / 0.5)
+			if not levels.has(lv):
+				levels[lv] = {"cells": {}, "top": -INF}
+			levels[lv]["cells"][key] = true
+			levels[lv]["top"] = maxf(y, float(levels[lv]["top"]))
+		for lv: int in levels:
+			var top: float = levels[lv]["top"]
+			for r in _merge_cells(levels[lv]["cells"]):
+				var box := BoxShape3D.new()
+				box.size = Vector3(r.size.x * WALL_TOP_CELL, WALL_TOP_BLOCK, r.size.y * WALL_TOP_CELL)
+				var cs := CollisionShape3D.new()
+				cs.shape = box
+				var mid := (Vector2(r.position) + Vector2(r.size) * 0.5) * WALL_TOP_CELL
+				cs.transform = frame * Transform3D(Basis(), Vector3(mid.x, top + 0.05 + WALL_TOP_BLOCK * 0.5, mid.y))
+				body.add_child(cs)
+	add_child(body)
+
+
+## Hücre kümesini dikdörtgenlere birleştirir (önce uzun yön, sonra genişlet)
+static func _merge_cells(cells: Dictionary) -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	var keys := cells.keys()
+	keys.sort()
+	for k: Vector2i in keys:
+		if not cells.has(k):
+			continue
+		var w := 1
+		while cells.has(k + Vector2i(w, 0)):
+			w += 1
+		var h := 1
+		while cells.has(k + Vector2i(0, h)):
+			h += 1
+		var size := Vector2i(w, 1) if w >= h else Vector2i(1, h)
+		var side := Vector2i(0, 1) if w >= h else Vector2i(1, 0)
+		var run := maxi(w, h)
+		var along := Vector2i(1, 0) if w >= h else Vector2i(0, 1)
+		while true:
+			var full := true
+			var start := k + side * (size.y if w >= h else size.x)
+			for i in run:
+				if not cells.has(start + along * i):
+					full = false
+					break
+			if not full:
+				break
+			size += side
+		for x in size.x:
+			for z in size.y:
+				cells.erase(k + Vector2i(x, z))
+		out.append(Rect2i(k, size))
+	return out
+
+
+## Kaya engeline değen (köşe ya da merkez) hücreleri geçilmez yapar
+func _mark_rock_cells(wall: PackedByteArray) -> PackedByteArray:
+	for poly in _rock_polys:
+		var r := Rect2(poly[0], Vector2.ZERO)
+		for p in poly:
+			r = r.expand(p)
+		var x0 := clampi(int((r.position.x - _bounds.position.x) / GRID_STEP), 0, _grid_w - 1)
+		var x1 := clampi(int((r.end.x - _bounds.position.x) / GRID_STEP), 0, _grid_w - 1)
+		var z0 := clampi(int((r.position.y - _bounds.position.z) / GRID_STEP), 0, _grid_h - 1)
+		var z1 := clampi(int((r.end.y - _bounds.position.z) / GRID_STEP), 0, _grid_h - 1)
+		for z in range(z0, z1 + 1):
+			for x in range(x0, x1 + 1):
+				var c := _cell_center(x, z)
+				for o: Vector2 in [Vector2.ZERO, Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(-0.5, 0.5), Vector2(0.5, 0.5)]:
+					if Geometry2D.is_point_in_polygon(Vector2(c.x, c.z) + o * GRID_STEP, poly):
+						wall[z * _grid_w + x] = 1
+						break
+	return wall
+
+
 ## Bot gezinme ızgarası (BotNav sözleşmesi): {wall, width, height, origin, cell}; idx = z*width + x, 1 = geçilmez.
 ## Yükseklik taraması bitmeden {} döner. Geçilmez = minimap duvarı + void/kısmi void hücre + zıplama isteyen basamağın
 ## üst hücresi (NAV_STEP_MAX). Hücre (0,0) min köşesi = _bounds min X/Z (_cell_center ile aynı hiza).
@@ -761,6 +966,7 @@ func get_nav_grid() -> Dictionary:
 						blocked = true
 						break
 			wall[i] = 1 if blocked else 0
+	wall = _mark_rock_cells(wall)
 	_nav_grid = {
 		"wall": wall,
 		"width": _grid_w,

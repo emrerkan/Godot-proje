@@ -45,6 +45,8 @@ var _lamps: Array[Dictionary] = []
 var map_id := ""
 ## Olay karartması (MapMoments): Callable(konum) → 0..1 güç; geçersizse tam güç
 var zone_power := Callable()
+## Vurulan elektrik kutusu (Breakables): Callable(konum) → 0..1 güç; olay karartmasıyla çarpılır
+var box_power := Callable()
 ## Harita bazlı lamba gücü çarpanı (ImportedMap: MAPS "lamp_energy")
 var energy_scale := 1.0   # {light, bulb_mat, shaft_mat, kind, rng, level, timer, state}
 
@@ -351,6 +353,8 @@ func _process(delta: float) -> void:
 		var lv: float = L["level"]
 		if zone_power.is_valid():
 			lv *= float(zone_power.call(lt.global_position))
+		if box_power.is_valid():
+			lv *= float(box_power.call(lt.global_position))
 		lt.light_energy = float(L["energy"]) * lv * energy_scale
 		(L["bulb_mat"] as StandardMaterial3D).emission_energy_multiplier = (0.2 + 3.0 * lv) * energy_scale * float(L["glow"])
 		# Huzmenin orta-alt noktası sisin içinde/arkasındaysa huzme söner (sisteki oyuncunun silueti sızmasın)

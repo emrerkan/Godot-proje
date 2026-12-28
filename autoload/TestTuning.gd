@@ -134,19 +134,19 @@ signal powerup_spawn_requested
 # ─────────────────────────────────────────────
 @export_group("Ortam Işığı")
 ## Karanlık bölgelerin aydınlığı (fener/lamba ışığını değiştirmez). İlk denenecek ayar.
-@export_range(0.0, 8.0, 0.05) var ambient_energy: float = 1.0:
+@export_range(0.0, 8.0, 0.05) var ambient_energy: float = 2.55:
 	set(v):
 		ambient_energy = v
 		_notify_lighting()
 
 ## Tüm görüntünün pozlaması (fener ve lambalar dahil her şeyi parlatır)
-@export_range(0.2, 6.0, 0.05) var light_exposure: float = 1.6:
+@export_range(0.2, 6.0, 0.05) var light_exposure: float = 2.55:
 	set(v):
 		light_exposure = v
 		_notify_lighting()
 
 ## Pus yoğunluğu çarpanı (1 = haritanın kendi değeri, 0 = pus yok)
-@export_range(0.0, 4.0, 0.05) var fog_density_mult: float = 1.0:
+@export_range(0.0, 4.0, 0.05) var fog_density_mult: float = 1.35:
 	set(v):
 		fog_density_mult = v
 		_notify_lighting()
@@ -281,7 +281,7 @@ signal powerup_spawn_requested
 	set(v):
 		tank_spread_degrees = v
 		_notify_character("Tank")
-@export_range(5.0, 200.0, 1.0) var tank_bullet_speed: float = 32.0:
+@export_range(5.0, 200.0, 1.0) var tank_bullet_speed: float = 37.0:
 	set(v):
 		tank_bullet_speed = v
 		_notify_character("Tank")
@@ -319,7 +319,7 @@ signal powerup_spawn_requested
 	set(v):
 		visioner_spread_degrees = v
 		_notify_character("Visioner")
-@export_range(5.0, 200.0, 1.0) var visioner_bullet_speed: float = 32.0:
+@export_range(5.0, 200.0, 1.0) var visioner_bullet_speed: float = 37.0:
 	set(v):
 		visioner_bullet_speed = v
 		_notify_character("Visioner")
@@ -357,7 +357,7 @@ signal powerup_spawn_requested
 	set(v):
 		runner_spread_degrees = v
 		_notify_character("Runner")
-@export_range(5.0, 200.0, 1.0) var runner_bullet_speed: float = 30.0:
+@export_range(5.0, 200.0, 1.0) var runner_bullet_speed: float = 35.0:
 	set(v):
 		runner_bullet_speed = v
 		_notify_character("Runner")
@@ -395,7 +395,7 @@ signal powerup_spawn_requested
 	set(v):
 		sniper_spread_degrees = v
 		_notify_character("Sniper")
-@export_range(5.0, 200.0, 1.0) var sniper_bullet_speed: float = 80.0:
+@export_range(5.0, 200.0, 1.0) var sniper_bullet_speed: float = 90.0:
 	set(v):
 		sniper_bullet_speed = v
 		_notify_character("Sniper")
@@ -433,7 +433,7 @@ signal powerup_spawn_requested
 	set(v):
 		medic_spread_degrees = v
 		_notify_character("Medic")
-@export_range(5.0, 200.0, 1.0) var medic_bullet_speed: float = 35.0:
+@export_range(5.0, 200.0, 1.0) var medic_bullet_speed: float = 40.0:
 	set(v):
 		medic_bullet_speed = v
 		_notify_character("Medic")
@@ -564,9 +564,9 @@ func reset_defaults() -> void:
 	body_light_energy = 1.6
 	body_light_range = 5.0
 
-	ambient_energy = 1.0
-	light_exposure = 1.6
-	fog_density_mult = 1.0
+	ambient_energy = 2.55
+	light_exposure = 2.55
+	fog_density_mult = 1.35
 	light_contrast = 1.05
 	ambient_color_override = false
 	ambient_color = Color(0.10, 0.125, 0.22, 1.0)
@@ -587,11 +587,11 @@ func reset_defaults() -> void:
 	weight_trap_breaker = 13
 	weight_special_gun = 8
 
-	tank_speed = 5.5; tank_health = 150.0; tank_damage = 17.0; tank_fire_rate = 0.10; tank_max_ammo = 30; tank_reload_time = 2.0; tank_spread_degrees = 3.0; tank_bullet_speed = 32.0; tank_max_distance = 45.0
-	visioner_speed = 8.0; visioner_health = 100.0; visioner_damage = 18.0; visioner_fire_rate = 0.09; visioner_max_ammo = 28; visioner_reload_time = 1.7; visioner_spread_degrees = 2.5; visioner_bullet_speed = 32.0; visioner_max_distance = 35.0
-	runner_speed = 10.0; runner_health = 75.0; runner_damage = 13.0; runner_fire_rate = 0.06; runner_max_ammo = 40; runner_reload_time = 1.2; runner_spread_degrees = 3.5; runner_bullet_speed = 30.0; runner_max_distance = 25.0
-	sniper_speed = 7.0; sniper_health = 80.0; sniper_damage = 120.0; sniper_fire_rate = 1.3; sniper_max_ammo = 5; sniper_reload_time = 2.5; sniper_spread_degrees = 0.0; sniper_bullet_speed = 80.0; sniper_max_distance = 400.0
-	medic_speed = 7.5; medic_health = 110.0; medic_damage = 45.0; medic_fire_rate = 0.32; medic_max_ammo = 10; medic_reload_time = 2.0; medic_spread_degrees = 1.5; medic_bullet_speed = 35.0; medic_max_distance = 55.0
+	tank_speed = 5.5; tank_health = 150.0; tank_damage = 17.0; tank_fire_rate = 0.10; tank_max_ammo = 30; tank_reload_time = 2.0; tank_spread_degrees = 3.0; tank_bullet_speed = 37.0; tank_max_distance = 45.0
+	visioner_speed = 8.0; visioner_health = 100.0; visioner_damage = 18.0; visioner_fire_rate = 0.09; visioner_max_ammo = 28; visioner_reload_time = 1.7; visioner_spread_degrees = 2.5; visioner_bullet_speed = 37.0; visioner_max_distance = 35.0
+	runner_speed = 10.0; runner_health = 75.0; runner_damage = 13.0; runner_fire_rate = 0.06; runner_max_ammo = 40; runner_reload_time = 1.2; runner_spread_degrees = 3.5; runner_bullet_speed = 35.0; runner_max_distance = 25.0
+	sniper_speed = 7.0; sniper_health = 80.0; sniper_damage = 120.0; sniper_fire_rate = 1.3; sniper_max_ammo = 5; sniper_reload_time = 2.5; sniper_spread_degrees = 0.0; sniper_bullet_speed = 90.0; sniper_max_distance = 400.0
+	medic_speed = 7.5; medic_health = 110.0; medic_damage = 45.0; medic_fire_rate = 0.32; medic_max_ammo = 10; medic_reload_time = 2.0; medic_spread_degrees = 1.5; medic_bullet_speed = 40.0; medic_max_distance = 55.0
 
 	_suppress_signals = false
 	if is_inside_tree():

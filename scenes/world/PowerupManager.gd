@@ -982,6 +982,9 @@ func _detonate_later(peer: int, team: int, pos: Vector3) -> void:
 			continue
 		var dmg := BOMB_DAMAGE * lerpf(1.0, float(m["bomb_edge"]), d / radius)
 		pl.take_damage(dmg, peer, 1, center)  # center: savrulma yönü · Player.DAMAGE_EXPLOSION — çömelme bombadan korumaz
+	var breakables := get_parent().get_node_or_null("Breakables")
+	if breakables:
+		breakables.blast(center, radius, peer)   # yakındaki varil / elektrik kutusu da patlar
 
 
 func _player_rids() -> Array[RID]:
@@ -1040,6 +1043,23 @@ func hidden_from_satellite(pos: Vector3) -> bool:
 	return false
 
 
+## Patlama sarsıntısı (bomba + Breakables varili): yerel oyuncunun uzaklığına göre
+func blast_shake(pos: Vector3, radius: float) -> void:
+	var me := _local_player()
+	var cam := get_viewport().get_camera_3d()
+	if me == null or me.is_dead or cam == null or not cam.has_method("add_blast_trauma"):
+		return
+	var away: Vector3 = (me as Node3D).global_position - pos
+	var d := Vector2(away.x, away.z).length()
+	var shake := clampf(1.0 - d / BOMB_SHAKE_RANGE, 0.0, 1.0)
+	if d < radius:
+		shake = maxf(shake, 0.9)
+	if shake > 0.0:
+		cam.add_blast_trauma(shake * 0.85)
+		# Basınç itmesi: patlamadan dışa (CameraController "Ekran sarsıntısı" ayarıyla ölçekler)
+		cam.punch(away, TestTuning.cam_blast_punch * shake)
+
+
 ## Patlamanın yerel oyuncuya etkisi (her peer kendisi için, sadece görsel):
 ##  bomba → yakınlığa göre ekran sarsıntısı (hasar/kırmızılık host'tan _sync_health ile gelir)
 ##  flaş  → görüş hattı varsa mesafe + bakış yönüne göre körlük (flashed sinyali → HUD), hafif sarsıntı.
@@ -1053,13 +1073,7 @@ func _on_bomb_exploded(pos: Vector3, flash: bool, thrower: int, thrower_team: in
 	var d := Vector2(my_pos.x - pos.x, my_pos.z - pos.z).length()
 	var cam := get_viewport().get_camera_3d()
 	if not flash:
-		var shake := clampf(1.0 - d / BOMB_SHAKE_RANGE, 0.0, 1.0)
-		if d < float(m["bomb_radius"]):
-			shake = maxf(shake, 0.9)
-		if shake > 0.0 and cam and cam.has_method("add_blast_trauma"):
-			cam.add_blast_trauma(shake * 0.85)
-			# Basınç itmesi: patlamadan dışa (CameraController "Ekran sarsıntısı" ayarıyla ölçekler)
-			cam.punch(my_pos - pos, TestTuning.cam_blast_punch * shake)
+		blast_shake(pos, float(m["bomb_radius"]))
 		return
 
 	var flash_radius: float = m["flash_radius"]

@@ -29,6 +29,7 @@ var _pw_row: HBoxContainer
 var _pw_remove: Button
 var _settings_hint: Label
 var _settings_summary: Label
+const SUMMARY_GAP := "     "   # başlık özetindeki öğeler arası boşluk
 var _draft_note: Label
 var _save_btn: Button
 var _settings_modal: Control
@@ -195,12 +196,12 @@ func _build_header() -> Control:
 	title_box.add_theme_constant_override("separation", 3)
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title_box)
-	title_box.add_child(UITheme.label("LOBİ  ·  TAKIMINI SEÇ", 18, UITheme.TEXT_DIM, UITheme.font_caps))
+	title_box.add_child(UITheme.label("LOBİ", 18, UITheme.TEXT_DIM, UITheme.font_caps))
 	_room_name_lbl = UITheme.label("", 43, UITheme.TEXT, UITheme.font_bold)
 	_room_name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_room_name_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # oda adı kullanıcı metni
 	title_box.add_child(_room_name_lbl)
-	# Ayar özeti (format · harita · şifre) — ayrıntılar ⚙ penceresinde
+	# Ayar özeti (format, harita, şifre; aralar SUMMARY_GAP, nokta/sembol yok — kullanıcı) — ayrıntılar ⚙ penceresinde
 	_settings_summary = UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps)
 	title_box.add_child(_settings_summary)
 
@@ -804,24 +805,24 @@ func _refresh_settings() -> void:
 		return
 	var has_pw: bool = NetworkManager.room_settings.get("has_password", false)
 	var pow_mode := NetworkManager.get_power_mode()
-	var pow_tag := ("  ·  " + tr("SINIRSIZ GÜÇ")) if pow_mode == "unlimited" \
-		else (("  ·  " + tr("ÖZEL GÜÇ KAPALI")) if pow_mode == "off" else "")
-	_settings_summary.text = "%s  ·  %s%s%s%s" % [NetworkManager.get_format_text(), UITheme.upper_tr(tr(String(NetworkManager.get_map_info()["name"]))),
-		("  ·  " + tr("🔒 ŞİFRELİ")) if has_pw else "",
-		("  ·  " + tr("SADECE BIÇAK")) if NetworkManager.get_weapon_mode() == "knife" else "",
+	var pow_tag := (SUMMARY_GAP + tr("SINIRSIZ GÜÇ")) if pow_mode == "unlimited" \
+		else ((SUMMARY_GAP + tr("ÖZEL GÜÇ KAPALI")) if pow_mode == "off" else "")
+	_settings_summary.text = "%s%s%s%s%s%s" % [NetworkManager.get_format_text(), SUMMARY_GAP, UITheme.upper_tr(tr(String(NetworkManager.get_map_info()["name"]))),
+		(SUMMARY_GAP + tr("🔒 ŞİFRELİ")) if has_pw else "",
+		(SUMMARY_GAP + tr("SADECE BIÇAK")) if NetworkManager.get_weapon_mode() == "knife" else "",
 		pow_tag]
 	var wm_sum := NetworkManager.get_win_mode()
 	if NetworkManager.is_deathmatch():
 		if wm_sum == "timed":
-			_settings_summary.text += "  ·  " + tr("ÖLÜM MAÇI · %d DK") % NetworkManager.get_match_minutes()
+			_settings_summary.text += SUMMARY_GAP + tr("ÖLÜM MAÇI %d DK") % NetworkManager.get_match_minutes()
 		else:
-			_settings_summary.text += "  ·  " + tr("ÖLÜM MAÇI · KARTLI")
+			_settings_summary.text += SUMMARY_GAP + tr("KARTLI ÖLÜM MAÇI")
 	elif wm_sum == "timed":
-		_settings_summary.text += "  ·  " + tr("SÜRELİ · %d DK") % NetworkManager.get_match_minutes()
+		_settings_summary.text += SUMMARY_GAP + tr("SÜRELİ %d DK") % NetworkManager.get_match_minutes()
 	elif NetworkManager.get_card_count() > 1:
-		_settings_summary.text += "  ·  " + tr("%d KART") % NetworkManager.get_card_count()
+		_settings_summary.text += SUMMARY_GAP + tr("%d KART") % NetworkManager.get_card_count()
 	if NetworkManager.get_bot_difficulty() != NetworkManager.BOT_DIFFICULTY_DEFAULT:
-		_settings_summary.text += "  ·  " + tr("BOTLAR %s") % tr(BOT_DIFF_NAMES[NetworkManager.get_bot_difficulty()])
+		_settings_summary.text += SUMMARY_GAP + tr("BOTLAR %s") % tr(BOT_DIFF_NAMES[NetworkManager.get_bot_difficulty()])
 
 
 ## Odanın kayıtlı güç ayarı (alan yoksa açık say)
@@ -1004,7 +1005,7 @@ func _on_invite_pressed() -> void:
 
 func _on_copy_code() -> void:
 	DisplayServer.clipboard_set(RoomManager.room_code)
-	_copy_btn.text = "Kopyalandı ✓"
+	_copy_btn.text = "Kopyalandı"
 	await get_tree().create_timer(1.5).timeout
 	if is_instance_valid(_copy_btn):
 		_copy_btn.text = "Kopyala"
@@ -1153,13 +1154,13 @@ func _refresh_player_list() -> void:
 
 
 func _set_check(lbl: Label, ok: bool, ok_text: String, fail_text: String) -> void:
-	lbl.text = ("✓  " + tr(ok_text)) if ok else ("•  " + tr(fail_text))
+	lbl.text = tr(ok_text) if ok else tr(fail_text)
 	lbl.add_theme_color_override("font_color", UITheme.SUCCESS if ok else UITheme.TEXT_DIM)
 
 
 func _style_ready_button(ready_flag: bool, local_team: int) -> void:
 	if ready_flag:
-		_ready_btn.text = "HAZIRSIN ✓"
+		_ready_btn.text = "HAZIRSIN"
 		_ready_btn.tooltip_text = "Tıkla: hazır durumunu iptal et"
 		_ready_btn.theme_type_variation = ""
 		var g := UITheme.SUCCESS
@@ -1210,7 +1211,7 @@ func _update_team_styles() -> void:
 		var footer_lbl: Label = t["footer_lbl"]
 		if is_mine:
 			fs.bg_color = color
-			footer_lbl.text = "✓  TAKIMIN"
+			footer_lbl.text = "TAKIMIN"
 			footer_lbl.add_theme_color_override("font_color", Color(0.05, 0.05, 0.08))
 		elif is_full:
 			footer_lbl.text = "DOLU"

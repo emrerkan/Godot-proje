@@ -73,26 +73,35 @@ func _ready() -> void:
 ## ── Dikey nişan (kullanıcı: "aynı düzlemde olmadığım için vuramıyorum") ──
 ## Mermiler eskiden TAMAMEN yatay uçuyordu → aşağıdaki rakibin üstünden geçiyor, yukarıdakinde yere çarpıyordu.
 ## Player her atıştan önce aim_point'i yazar (nişangahın altındaki rakibin/zeminin göğüs hizası; duvar/boşluk = INF).
-## Yükseklik farkı PITCH_DEADZONE'dan küçükse yatay kalır (düz zeminde mermi hedefin ardında yere gömülmesin).
-const PITCH_DEADZONE := 0.45
+## Yükseklik farkı PITCH_BLEND_START'tan küçükse yatay kalır (düz zeminde mermi hedefin ardında yere gömülmesin; namlu en
+## fazla PHYSICS_MAX_HEIGHT 1.50, göğüs 1.15 → düzde fark 0.35), PITCH_BLEND_END'de tam eğim. Arası YUMUŞAK geçiş (kullanıcı:
+## eski 0.45 m eşiğinde mermi bir anda düzden eğimliye atlıyordu). Geçişte göğüsten sapma en fazla ~0.4 m → gövdeyi yine vurur.
+const PITCH_BLEND_START := 0.36
+const PITCH_BLEND_END := 0.80
 const MAX_PITCH_DEG := 65.0
 var aim_point := Vector3.INF
+## true: aim_point alçak bir hedefin (varil / elektrik kutusu) kendisi → eğim geçişi yok, mermi tam oraya gider
+var aim_exact := false
 
 
-## Eğim uygulanacak mı? (Yükseklik farkı ölü bölgeden büyük ve hedef namlunun dibinde değilse)
-func _will_pitch(spawn: Vector3, aim: Vector3) -> bool:
+## Eğim ağırlığı 0 (yatay) … 1 (tam aim_point'e). Hedef namlunun dibindeyse 0.
+func _pitch_weight(spawn: Vector3, aim: Vector3) -> float:
 	if aim == Vector3.INF:
-		return false
-	var dy := aim.y - spawn.y
-	var h := Vector2(aim.x - spawn.x, aim.z - spawn.z).length()
-	return absf(dy) >= PITCH_DEADZONE and h >= 1.0
+		return 0.0
+	var flat := Vector2(aim.x - spawn.x, aim.z - spawn.z).length()
+	if aim_exact and flat >= 0.3:
+		return 1.0
+	if flat < 1.0:
+		return 0.0
+	return smoothstep(PITCH_BLEND_START, PITCH_BLEND_END, absf(aim.y - spawn.y))
 
 
 ## Yatay yön + namludan aim_point'e eğim → 3B mermi yönü
 func _pitched(horizontal: Vector3, spawn: Vector3, aim: Vector3) -> Vector3:
-	if not _will_pitch(spawn, aim):
+	var w := _pitch_weight(spawn, aim)
+	if w <= 0.0:
 		return horizontal
-	var dy := aim.y - spawn.y
+	var dy := (aim.y - spawn.y) * w
 	var h := Vector2(aim.x - spawn.x, aim.z - spawn.z).length()
 	var p := clampf(atan2(dy, h), -deg_to_rad(MAX_PITCH_DEG), deg_to_rad(MAX_PITCH_DEG))
 	return Vector3(horizontal.x * cos(p), sin(p), horizontal.z * cos(p)).normalized()
@@ -113,7 +122,10 @@ func try_shoot(shooter_peer_id: int, shooter_team_id: int) -> void:
 	var forward := _aim_forward(spawn)
 	var direction := _pitched((spread_rot * forward).normalized(), spawn, aim_point)
 
-	_spawn_bullet.rpc(spawn, direction, shooter_peer_id, shooter_team_id, max_distance)
+	# Çömelerek atılan mermi çömelmiş rakibi de vurur → duruş ATIŞ ANINDA belirlenir, her peer aynı bilgiyi alır
+	var shooter := get_parent().get_parent()
+	var crouch_shot: bool = shooter != null and shooter.has_method("is_crouching") and shooter.is_crouching()
+	_spawn_bullet.rpc(spawn, direction, shooter_peer_id, shooter_team_id, max_distance, crouch_shot)
 
 	if current_ammo <= 0:
 		reload()
@@ -130,7 +142,8 @@ func _aim_forward(spawn: Vector3) -> Vector3:
 	forward.y = 0
 	forward = forward.normalized()
 	var target: Vector3
-	if _will_pitch(spawn, aim_point):
+	var w := _pitch_weight(spawn, aim_point)   # yatay hedef de eğimle aynı oranda karışır (yana sıçrama olmasın)
+	if w >= 1.0:
 		target = aim_point
 	else:
 		var player := holder.get_parent()
@@ -142,6 +155,8 @@ func _aim_forward(spawn: Vector3) -> Vector3:
 			target = player.get_aim_target_at(spawn.y)
 		else:
 			return forward
+		if w > 0.0:
+			target = target.lerp(aim_point, w)
 	var to_aim := Vector3(target.x - spawn.x, 0.0, target.z - spawn.z)
 	if to_aim.length() < AIM_CONVERGE_MIN or to_aim.normalized().dot(forward) < 0.5:
 		return forward
@@ -189,7 +204,8 @@ func _spawn_bullet(
 	direction: Vector3,
 	shooter_peer_id: int,
 	shooter_team_id: int,
-	p_max_distance: float
+	p_max_distance: float,
+	crouch_shot: bool
 ) -> void:
 	var bullet: Node3D = bullet_scene.instantiate()
 	get_tree().current_scene.add_child(bullet)
@@ -197,6 +213,12 @@ func _spawn_bullet(
 	bullet.initialize(direction, bullet_speed, damage, shooter_peer_id, shooter_team_id, p_max_distance)
 	if bullet.has_method("set_variant"):
 		bullet.set_variant(bullet_variant)
+	bullet.crouch_shot = crouch_shot
+	if crouch_shot:
+		# Host take_damage doğrulaması için (hasar bildirimi mermi uçtuktan sonra gelir)
+		var shooter := get_parent().get_parent()
+		if shooter != null and shooter.has_method("mark_crouch_shot"):
+			shooter.mark_crouch_shot()
 	bullet.pierce_walls = pierce_walls
 	bullet.max_wall_pierces = max_wall_pierces
 	bullet.wall_damage_mult = wall_damage_mult
@@ -217,11 +239,14 @@ func fire_special(shooter_peer_id: int, shooter_team_id: int, aim: Vector3 = Vec
 	var spawn := _safe_spawn_position(true)
 	var holder: Node3D = get_parent()
 	var forward: Vector3 = -holder.global_transform.basis.z
-	var target: Vector3 = aim_point if _will_pitch(spawn, aim_point) else aim
-	if not _will_pitch(spawn, aim_point):
+	var w := _pitch_weight(spawn, aim_point)
+	var target: Vector3 = aim_point if w >= 1.0 else aim
+	if w < 1.0:
 		var player := holder.get_parent()
 		if player != null and player.has_method("get_aim_plane_at"):
 			target = player.get_aim_plane_at(spawn.y)
+		if w > 0.0 and target != Vector3.INF:
+			target = target.lerp(aim_point, w)
 	if target != Vector3.INF:
 		var to_aim := Vector3(target.x - spawn.x, 0.0, target.z - spawn.z)
 		if to_aim.length() > 0.5:   # nişan namlunun dibindeyse gövde yönü

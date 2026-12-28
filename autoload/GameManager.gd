@@ -136,6 +136,7 @@ var player_stats: Dictionary = {}
 ## Migration: restore sırasında kullanılacak geçici pozisyonlar
 var _pending_card_positions := PackedVector3Array()
 var _pending_door_pos: Vector3 = Vector3.ZERO
+var broken_props: Array = []             # patlamış variller (Breakables: mesh adları) — migration'da taşınır
 var _pending_positions: Dictionary = {}  # oyuncu adı → son konum (migration)
 var _migrated_stats: Dictionary = {}     # oyuncu adı → {kills, deaths} (migration)
 
@@ -297,6 +298,7 @@ func _begin_actual_game_rpc() -> void:
 	# Karakter seçim katmanını kaldır ve harita kök adını ("ImportedMap" / "Map") tüm peer'larda senkron geri yükle
 	_cleanup_char_select_overlay()
 	state = State.IN_GAME
+	broken_props.clear()
 	_reset_match_xp(true)
 	_match_stats_recorded = false
 	EVENT_COLLECTOR.abandon()
@@ -1953,6 +1955,7 @@ func get_migration_state() -> Dictionary:
 	gstate["scores"]   = TeamManager.scores.duplicate()
 	gstate["card_positions"] = card_positions
 	gstate["door_pos"] = door_pos
+	gstate["broken_props"] = broken_props.duplicate()
 	# Oyuncu konumları (isimle; ölüler hariç — onlar spawn noktasında doğar)
 	var positions := {}
 	for pid in active_players:
@@ -2028,6 +2031,7 @@ func restore_from_migration(mig: Dictionary) -> void:
 	if _pending_card_positions.is_empty() and mig.has("card_pos"):
 		_pending_card_positions.append(mig["card_pos"])  # eski tek-kart anahtarı
 	_pending_door_pos = mig.get("door_pos", Vector3.ZERO)
+	broken_props = (mig.get("broken_props", []) as Array).duplicate()
 	_pending_positions = mig.get("positions", {}).duplicate()
 	# Kill/ölüm istatistikleri isimle taşınır, yeni peer id'lere geri eşlenir
 	_restore_stats_by_name(mig.get("stats_by_name", {}))

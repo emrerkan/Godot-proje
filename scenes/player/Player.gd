@@ -75,11 +75,11 @@ const CHARACTER_STATS: Dictionary = {
 }
 
 const WEAPON_CONFIGS: Dictionary = {
-	"Tank":     {"damage": 17.0,  "fire_rate": 0.10, "max_ammo": 30, "reload_time": 2.0, "spread_degrees": 3.0, "bullet_speed": 32.0, "is_semi_auto": false, "max_distance": 45.0, "bullet_variant": &"r2"},
-	"Visioner": {"damage": 18.0,  "fire_rate": 0.09, "max_ammo": 28, "reload_time": 1.7, "spread_degrees": 2.5, "bullet_speed": 32.0, "is_semi_auto": false, "max_distance": 35.0, "bullet_variant": &"r2"},
-	"Runner":   {"damage": 13.0,  "fire_rate": 0.06, "max_ammo": 40, "reload_time": 1.2, "spread_degrees": 3.5, "bullet_speed": 30.0, "is_semi_auto": false, "max_distance": 25.0, "bullet_variant": &"r3"},
-	"Sniper":   {"damage": 120.0, "fire_rate": 1.3,  "max_ammo": 5,  "reload_time": 2.5, "spread_degrees": 0.0, "bullet_speed": 80.0, "is_semi_auto": true,  "max_distance": 400.0, "pierce_walls": false, "max_wall_pierces": 1, "wall_damage_mult": 0.50, "one_shot_radius": 18.0, "one_shot_damage": 999.0, "falloff_end": 80.0, "min_damage_ratio": 0.20, "bullet_variant": &"r4"},  # çember içi (18 m) tek atış, dışı 80 m'ye kadar %20 hasara düşer; en fazla 1 duvar deler (duvar arkasında tek atış iptal, %50 hasar: ≤18 m 60, >18 m düşerek)
-	"Medic":    {"damage": 45.0,  "fire_rate": 0.32, "max_ammo": 10, "reload_time": 2.0, "spread_degrees": 1.5, "bullet_speed": 35.0, "is_semi_auto": true,  "max_distance": 55.0, "bullet_variant": &"r2"},
+	"Tank":     {"damage": 17.0,  "fire_rate": 0.10, "max_ammo": 30, "reload_time": 2.0, "spread_degrees": 3.0, "bullet_speed": 37.0, "is_semi_auto": false, "max_distance": 45.0, "bullet_variant": &"r2"},
+	"Visioner": {"damage": 18.0,  "fire_rate": 0.09, "max_ammo": 28, "reload_time": 1.7, "spread_degrees": 2.5, "bullet_speed": 37.0, "is_semi_auto": false, "max_distance": 35.0, "bullet_variant": &"r2"},
+	"Runner":   {"damage": 13.0,  "fire_rate": 0.06, "max_ammo": 40, "reload_time": 1.2, "spread_degrees": 3.5, "bullet_speed": 35.0, "is_semi_auto": false, "max_distance": 25.0, "bullet_variant": &"r3"},
+	"Sniper":   {"damage": 120.0, "fire_rate": 1.3,  "max_ammo": 5,  "reload_time": 2.5, "spread_degrees": 0.0, "bullet_speed": 90.0, "is_semi_auto": true,  "max_distance": 400.0, "pierce_walls": false, "max_wall_pierces": 1, "wall_damage_mult": 0.50, "one_shot_radius": 18.0, "one_shot_damage": 999.0, "falloff_end": 80.0, "min_damage_ratio": 0.20, "bullet_variant": &"r4"},  # çember içi (18 m) tek atış, dışı 80 m'ye kadar %20 hasara düşer; en fazla 1 duvar deler (duvar arkasında tek atış iptal, %50 hasar: ≤18 m 60, >18 m düşerek)
+	"Medic":    {"damage": 45.0,  "fire_rate": 0.32, "max_ammo": 10, "reload_time": 2.0, "spread_degrees": 1.5, "bullet_speed": 40.0, "is_semi_auto": true,  "max_distance": 55.0, "bullet_variant": &"r2"},
 }
 
 var peer_id: int = 0
@@ -314,13 +314,16 @@ const FIRE_HOLD := 0.22           # son atıştan sonra ateş pozu ne kadar sür
 
 ## Bıçaklama (V veya sağ tık, her karakter, her an — şarjör değiştirirken / tuzaktayken / çömelirken de; takla hariç):
 ## ARKADAN tek vuruş, önden STAB_FRONT_DAMAGE (çömelme korumaz). Arka = hedefin nişan yönüne göre saldıran ±BACKSTAB_ARC
-## arkasında (host karar verir). Darbe anında (STAB_HIT_TIME) önündeki koni içindeki en yakın düşman yerel olarak bulunur
+## arkasında (host karar verir). Vuruş penceresinde (STAB_HIT_START-END) önündeki koni içindeki en yakın düşman yerel olarak bulunur
 ## (mermi gibi atan client hesaplar) → host _request_stab ile mesafe/takım/duvarı doğrular. Basınca kısa ileri hamle (lunge).
 ## Görsel: Stab klibi üst gövdede (Mixamo Stabbing 2.17 s → STAB_DURATION), tüfek gizlenir, sağ elde bıçak (HandRifle).
 const ANIM_STAB := &"Stab"
 const STAB_KEY := KEY_V
 const STAB_DURATION := 0.9        # klip bu süreye sıkıştırılır (darbe klipte ~0.5/2.17 → ~0.21 s)
-const STAB_HIT_TIME := 0.22
+## Vuruş penceresi: basıştan sonra bu aralıkta HER fizik karesi hedef aranır, ilk bulunan vurulur
+## (tek an kontrolü koşan hedefte / hamle sürerken boşa gidiyordu — kullanıcı: "vuruyorum sayılmıyor")
+const STAB_HIT_START := 0.12
+const STAB_HIT_END := 0.30
 const STAB_COOLDOWN := 1.0        # basıştan basışa
 const KNIFE_SPEED_MULT := 1.15    # sadece bıçak modu: koşu hızı çarpanı (yükseltmeden sonra)
 const KNIFE_STAB_COOLDOWN := 0.6  # sadece bıçak modu: bekleme (< STAB_DURATION → ardışık bıçak animasyonu yeniden başlar)
@@ -331,7 +334,7 @@ func is_knife_mode() -> bool:
 	return NetworkManager.get_weapon_mode() == "knife"
 const STAB_RANGE := 1.9           # m (gövde merkezleri arası)
 const STAB_CONE_COS := 0.5        # nişan yönünden ±60°
-const STAB_RANGE_TOLERANCE := 1.2 # host doğrulaması: gecikmeli konum farkı payı
+const STAB_RANGE_TOLERANCE := 2.0 # host doğrulaması: gecikmeli konum farkı payı (koşan Runner 10 m/sn × ~0.2 sn)
 const STAB_DAMAGE := 9999.0       # arkadan
 const STAB_FRONT_DAMAGE := 55.0   # önden/yandan
 const BACKSTAB_COS := -0.3        # hedefin bakışı · (hedef→saldıran) bundan küçükse arkadan (~±107° arka yay)
@@ -342,7 +345,7 @@ const DAMAGE_BACKSTAB := 3
 var _stab_lunge := 0.0            # local: kalan hamle süresi
 var _stab_timer := 0.0            # >0: bıçaklama sürüyor (her peer — görsel + ateş kilidi)
 var _stab_cooldown := 0.0
-var _stab_pending := -1.0         # local: darbe anına kalan süre
+var _stab_pending := -1.0         # local: basıştan beri geçen süre (< 0 = vuruş aranmıyor)
 var _stab_was_down := false
 var _spine_twist: Node = null  # SpineTwistModifier (preload — global class cache'e bağımlı olmasın)
 var _idle_anim: StringName = &""
@@ -1463,7 +1466,7 @@ func _get_special_fx() -> GDScript:
 
 ## Sol tık basışı: tek özel mermi → yerelde hemen "hazır değil" → PowerupManager slotu boşaltsın
 func _fire_special() -> void:
-	current_weapon.aim_point = _get_shot_aim_point()
+	_update_weapon_aim()
 	current_weapon.fire_special(peer_id, team_id, _get_aim_target())   # mermi lazerle aynı çizgide: nişangaha
 	set_special_armed(false)
 	var scene := get_tree().current_scene
@@ -1599,7 +1602,7 @@ func _handle_local_input(delta: float) -> void:
 			_fire_special()
 			_shoot_blocked = true   # tuş basılı kalırsa tam otomatik tüfek hemen ateşlemesin
 	elif shoot_pressed and not _shoot_blocked and current_weapon and not typing and _flip == Flip.NONE and _dash_timer <= 0.0 and _stab_timer <= 0.0:
-		current_weapon.aim_point = _get_shot_aim_point()
+		_update_weapon_aim()
 		current_weapon.try_shoot(peer_id, team_id)
 
 	var reload_pressed: bool
@@ -1884,7 +1887,7 @@ func _try_step_up(horizontal_velocity: Vector3) -> void:
 	global_position.y += rise + 0.01
 
 
-## Bıçaklama girişi (sadece local): basış anında animasyonu herkese yayınlar, STAB_HIT_TIME sonra hedefi arar
+## Bıçaklama girişi (sadece local): basış anında animasyonu herkese yayınlar, vuruş penceresinde hedefi arar
 func _handle_stab_input(delta: float) -> void:
 	_stab_cooldown = maxf(_stab_cooldown - delta, 0.0)
 	var pressed := false
@@ -1902,14 +1905,16 @@ func _handle_stab_input(delta: float) -> void:
 			pressed = true   # bıçak modu: sol tık (basılı tutunca bekleme bitince tekrar)
 	if pressed and _stab_cooldown <= 0.0 and _flip == Flip.NONE and _dash_timer <= 0.0:
 		_stab_cooldown = KNIFE_STAB_COOLDOWN if knife_mode else STAB_COOLDOWN
-		_stab_pending = STAB_HIT_TIME
+		_stab_pending = 0.0
 		_stab_lunge = STAB_LUNGE_TIME if not is_trapped else 0.0
 		_break_invisibility()   # bıçaklama görünmezliği ANINDA bozar
 		_broadcast_action(Action.STAB)
 	if _stab_pending >= 0.0:
-		_stab_pending -= delta
-		if _stab_pending < 0.0:
+		_stab_pending += delta
+		if _stab_pending >= STAB_HIT_START:
 			var target := _find_stab_target()
+			if target != null or _stab_pending >= STAB_HIT_END:
+				_stab_pending = -1.0   # basış başına en fazla bir vuruş
 			if target != null:
 				if NetworkManager.is_host():
 					_request_stab(target.peer_id)
@@ -1940,10 +1945,15 @@ func _find_stab_target() -> Node:
 	return best
 
 
+## Oyuncu gövdeleri de katman 1'de → hepsi hariç, yoksa araya giren üçüncü oyuncu "duvar" sayılıp vuruşu iptal ediyordu
 func _wall_between(other: Node3D) -> bool:
 	var from := global_position + Vector3(0, 1.1, 0)
 	var q := PhysicsRayQueryParameters3D.create(from, other.global_position + Vector3(0, 1.1, 0), 1)
-	q.exclude = [get_rid(), (other as CollisionObject3D).get_rid()]
+	var skip: Array[RID] = [get_rid(), (other as CollisionObject3D).get_rid()]
+	for pl: Variant in GameManager.active_players.values():
+		if pl != null and is_instance_valid(pl):
+			skip.append((pl as CollisionObject3D).get_rid())
+	q.exclude = skip
 	return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
@@ -1961,9 +1971,10 @@ func _request_stab(target_peer: int) -> void:
 	# Bot: gönderen sahibi değil HOST olmalı (bot id'sinden RPC gelmez; yerel doğrudan çağrı → sender 1)
 	if (sender != 1 if is_bot else sender != peer_id) or is_dead:
 		return
-	# Sunucu tarafı bıçak bekleme süresi doğrulaması (ağ jitter'ı için 80 ms tolerans)
+	# Sunucu tarafı bıçak bekleme süresi doğrulaması. Pay = ağ jitter'ı 80 ms + pencere boyu (geç isabetin ardından erken isabet)
 	var now_ms := Time.get_ticks_msec()
-	var cd_ms := int(((KNIFE_STAB_COOLDOWN if is_knife_mode() else STAB_COOLDOWN) * 1000.0)) - 80
+	var cd := (KNIFE_STAB_COOLDOWN if is_knife_mode() else STAB_COOLDOWN) - (STAB_HIT_END - STAB_HIT_START)
+	var cd_ms := int(cd * 1000.0) - 80
 	if _host_last_stab_ms > 0 and now_ms - _host_last_stab_ms < cd_ms:
 		return
 	var target: Variant = GameManager.active_players.get(target_peer)
@@ -2215,9 +2226,22 @@ func _reset_stamina() -> void:
 	_stab_lunge = 0.0
 
 
-## Çömelmiş (ve canlı) oyuncunun üstünden mermi geçer — Bullet.gd ve host take_damage kullanır
+## Çömelmiş (ve canlı) oyuncunun üstünden AYAKTAN atılan mermi geçer (atan da çömelmişse vurur) — Bullet.gd ve host take_damage kullanır
 func is_crouching() -> bool:
 	return move_mode == MoveMode.CROUCH and not is_dead
+
+
+## Son çömelerek atış (her peer'da Weapon._spawn_bullet yazar). Host, çömelmiş hedefe gelen mermi hasarını bununla doğrular;
+## pencere = en uzun mermi uçuşu + ağ gecikmesi payı.
+const CROUCH_SHOT_WINDOW_MS := 3000
+var _last_crouch_shot_ms := -CROUCH_SHOT_WINDOW_MS
+
+func mark_crouch_shot() -> void:
+	_last_crouch_shot_ms = Time.get_ticks_msec()
+
+
+func fired_crouched_recently() -> bool:
+	return Time.get_ticks_msec() - _last_crouch_shot_ms < CROUCH_SHOT_WINDOW_MS
 
 
 ## Doğma koruması aktif mi? (Görünmez değil, sadece vurulamaz — mermi/bıçak/bomba/tuzak hasarı işlemez)
@@ -2345,6 +2369,22 @@ func get_aim_target_at(height: float) -> Vector3:
 ## Merminin 3B hedefi (Weapon._aim_forward + Weapon._pitched): nişangahın altındaki RAKİBİN göğüs hizası,
 ## ZEMİNİN üstünde nişangah ışınıyla hizalı göğüs hizası, ya da oyuncudan alçaktaki duvar yüzeyi.
 ## Aynı/yüksek duvar veya boşluk → INF (yatay atış, eski davranış).
+const BREAKABLES := preload("res://scenes/world/Breakables.gd")
+
+## Atıştan hemen önce: merminin hedefi. Nişangah varil/elektrik kutusunun üstündeyse mermi doğrudan ona gider
+## (bel hizasındaki varilin üstünden geçiyordu).
+func _update_weapon_aim() -> void:
+	var prop := Vector3.INF
+	if not _bot_driven:
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var hit := _get_aim_ray_hit(cam, GAME_SETTINGS.aim_screen_position(get_viewport()))
+			if not hit.is_empty():
+				prop = BREAKABLES.aim_point_of(hit["collider"], current_weapon._safe_spawn_position().y)
+	current_weapon.aim_exact = prop != Vector3.INF
+	current_weapon.aim_point = prop if current_weapon.aim_exact else _get_shot_aim_point()
+
+
 const SHOT_AIM_CHEST := 1.15   # vuruş kutusu 1.8 m; ölçeksiz namlu ~1.2 m → düzde fark ölü bölgede kalır
 func _get_shot_aim_point() -> Vector3:
 	if _bot_driven:
@@ -2361,6 +2401,8 @@ func _get_shot_aim_point() -> Vector3:
 		return (col as Node3D).global_position + Vector3(0, SHOT_AIM_CHEST, 0)
 	var hit_pos: Vector3 = hit["position"]
 	if (hit["normal"] as Vector3).y > 0.6:   # zemin / rampa / platform üstü
+		if _is_wall_top(hit_pos):
+			return Vector3.INF   # duvar tepesi zemin değildir → yatay atış (mermi duvara çarpar, üstünden aşmaz)
 		var from := cam.project_ray_origin(mouse)
 		var dir  := cam.project_ray_normal(mouse)
 		var target_y := hit_pos.y + SHOT_AIM_CHEST
@@ -2372,6 +2414,38 @@ func _get_shot_aim_point() -> Vector3:
 	if hit_pos.y < global_position.y - 0.2:   # yüksekteyken aşağıdaki duvar/siper yüzeyi
 		return hit_pos
 	return Vector3.INF
+
+
+## Nişangahın değdiği üst yüzey bir duvarın/konteynerin TEPESİ mi? (Kullanıcı: nişangah duvar tepesine gelince mermi duvarın
+## üstünden uçuyordu.) O noktadan oyuncuya doğru zemin örneklenir: dik düşüş (> WALL_TOP_DROP) varsa duvar tepesi;
+## merdiven / rampa / tepe kademeli indiği için zemin sayılır. Oyuncuyla yaklaşık aynı kottaki yüzeylerde hiç ışın atılmaz.
+const WALL_TOP_DROP := 1.2
+const WALL_TOP_STEP := 0.5
+const WALL_TOP_MAX_SAMPLES := 60
+func _is_wall_top(hit_pos: Vector3) -> bool:
+	var floor_y := global_position.y + WALL_TOP_DROP
+	if hit_pos.y <= floor_y:
+		return false
+	var skip: Array[RID] = [get_rid()]
+	for pl: Variant in GameManager.active_players.values():
+		if pl != null and is_instance_valid(pl):
+			skip.append((pl as CollisionObject3D).get_rid())
+	var space := get_world_3d().direct_space_state
+	var to_me := Vector3(global_position.x - hit_pos.x, 0.0, global_position.z - hit_pos.z)
+	var dist := to_me.length()
+	var step := to_me.normalized() * WALL_TOP_STEP
+	var last := hit_pos
+	for i in mini(int(dist / WALL_TOP_STEP), WALL_TOP_MAX_SAMPLES):
+		var p := last + step
+		var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.8, 0), p - Vector3(0, WALL_TOP_DROP, 0), 1)
+		q.exclude = skip
+		var h := space.intersect_ray(q)
+		if h.is_empty():
+			return true
+		last = Vector3(p.x, (h["position"] as Vector3).y, p.z)
+		if last.y <= floor_y:
+			return false
+	return false
 
 
 func _interpolate_remote(delta: float) -> void:
@@ -2407,7 +2481,7 @@ func _broadcast_state(pos: Vector3, aim_y: float, mode: int = MoveMode.WALK) -> 
 # Hasar — sadece SERVER işler
 # ─────────────────────────────────────────────
 
-## source: DAMAGE_BULLET (mermi — çömelmiş hedefe işlemez) / DAMAGE_EXPLOSION (bomba — çömelme korumaz)
+## source: DAMAGE_BULLET (mermi — çömelmiş hedefe yalnız çömelerek atıldıysa işler) / DAMAGE_EXPLOSION (bomba — çömelme korumaz)
 ## hit_from: darbenin geldiği nokta (patlama merkezi) — yalnız host'un yerel çağrıları verir, yoksa saldıranın konumu kullanılır
 @rpc("any_peer", "reliable")
 func take_damage(amount: float, shooter_peer_id: int, source: int = DAMAGE_BULLET, hit_from: Vector3 = Vector3.INF) -> void:
@@ -2444,9 +2518,11 @@ func take_damage(amount: float, shooter_peer_id: int, source: int = DAMAGE_BULLE
 				if hdist <= float(cfg["one_shot_radius"]) + 3.0:
 					max_dmg = maxf(max_dmg, float(cfg.get("one_shot_damage", 999.0)))
 			amount = minf(amount, max_dmg)
-	# Çömelme: mermiler üstünden geçer (kapı kilit çemberindeyken çömelme korumaz)
+	# Çömelme: ayaktan atılan mermiler üstünden geçer (atan da çömelmişse vurur; kapı kilit çemberindeyken çömelme korumaz)
 	if source == DAMAGE_BULLET and is_crouching() and not GameManager.is_in_door_unlock_zone(peer_id):
-		return
+		var crouch_shooter: Variant = GameManager.active_players.get(shooter_peer_id)
+		if crouch_shooter == null or not is_instance_valid(crouch_shooter) or not crouch_shooter.fired_crouched_recently():
+			return
 	# health'i burada DEĞİŞTİRME: _sync_health (call_local) farkı kendi hesaplar — önceden değişince host'ta fark 0 çıkıyor,
 	# host ekranında isabet görseli (parıltı, kan, sarsılma, itme) hiç oynamıyordu
 	var new_health := clampf(health - amount, 0.0, max_health)

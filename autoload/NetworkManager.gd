@@ -33,27 +33,27 @@ const IMPORTED_MAP_SCENE := "res://scenes/world/ImportedMap.tscn"
 const MAPS: Array[Dictionary] = [
 	{"id": "maze_v3", "name": "Labirent", "scene": IMPORTED_MAP_SCENE, "max_team": 5,
 		"glb": "res://asset model/haritalar/Map0_Labirent_v3/Map0_Klasik_Labirent_5v5v5v5_v3.gltf",
-		"convex_props": true, "outer_world": true,
+		"convex_props": true, "outer_world": true, "breakables": true,
 		"showcase_pos": Vector3(0.0, 0.0, 8.8), "showcase_yaw": 0.0, "showcase_cam_z": 7.65},
 	{"id": "embassy_v3", "name": "Elçilik Kompleksi", "scene": IMPORTED_MAP_SCENE, "max_team": 4,
 		"glb": "res://asset model/haritalar/Map1_Elcilik_v3/Map1_Elcilik_Kompleksi_4v4v4v4_v3.gltf",
-		"convex_props": true, "outer_world": true,
+		"convex_props": true, "outer_world": true, "breakables": true,
 		"showcase_pos": Vector3(0.0, 0.0, -28.6), "showcase_yaw": PI, "showcase_cam_z": 7.65},
 	{"id": "quantum_v3", "name": "Yeraltı Kuantum Labirenti", "scene": IMPORTED_MAP_SCENE, "max_team": 5,
 		"glb": "res://asset model/haritalar/Map2_Kuantum_v3/Map2_Yeralti_Kuantum_Labirenti_5v5v5v5_v3.gltf",
-		"convex_props": true, "outer_world": true,
+		"convex_props": true, "outer_world": true, "breakables": true,
 		"showcase_pos": Vector3(0.0, 0.0, 11.0), "showcase_yaw": 0.0, "showcase_cam_z": 7.25},
 	{"id": "desert_v3", "name": "Çöl Kargo Uçağı Enkazı", "scene": IMPORTED_MAP_SCENE, "max_team": 5,
 		"glb": "res://asset model/haritalar/Map3_Col_v3/Map3_Col_Kargo_Ucagi_Enkazi_5v5v5v5_v3.gltf",
-		"convex_props": true, "outer_world": true,
+		"convex_props": true, "outer_world": true, "breakables": true,
 		"showcase_pos": Vector3(-14.0, 0.0, 7.5), "showcase_yaw": 0.0, "showcase_cam_z": 8.55},
 	{"id": "desert_v3_1", "name": "Çöl İleri Karakolu", "scene": IMPORTED_MAP_SCENE, "max_team": 5,
 		"glb": "res://asset model/haritalar/Map3_Col_v3_1/Map3_Col_Ileri_Karakolu_5v5v5v5_v3_1.gltf",
-		"convex_props": true, "outer_world": true,
+		"convex_props": true, "outer_world": true, "breakables": true,
 		"showcase_pos": Vector3(0.0, 0.0, 0.5), "showcase_yaw": 0.0, "showcase_cam_z": 8.55},
 	{"id": "forest_v3", "name": "Gece Orman Radar Üssü", "scene": IMPORTED_MAP_SCENE, "max_team": 4,
 		"glb": "res://asset model/haritalar/Map4_Orman_v3/Map4_Gece_Orman_Radar_Ussu_4v4v4v4_v3.gltf",
-		"convex_props": true, "outer_world": true,
+		"convex_props": true, "outer_world": true, "breakables": true,
 		"showcase_pos": Vector3(-32.0, 0.0, 0.0), "showcase_yaw": PI * 0.5, "showcase_cam_z": 8.0},
 	{"id": "forest_v3_1", "name": "Orman Kereste Kampı", "scene": IMPORTED_MAP_SCENE, "max_team": 5,
 		"glb": "res://asset model/haritalar/Map4_Orman_v3_1/Map4_Orman_Kereste_Kampi_5v5v5v5_v3_1.gltf",
@@ -61,19 +61,19 @@ const MAPS: Array[Dictionary] = [
 		"showcase_pos": Vector3(22.0, 0.0, -20.8), "showcase_yaw": 0.0, "showcase_cam_z": 7.4},
 	{"id": "hospital_v3", "name": "Karantina Hastanesi", "scene": IMPORTED_MAP_SCENE, "max_team": 3,
 		"glb": "res://asset model/haritalar/Map5_Hastane_v3/Map5_Karantina_Hastanesi_3v3v3v3_v3.gltf",
-		"convex_props": true, "outer_world": true,
+		"convex_props": true, "outer_world": true, "breakables": true,
 		"showcase_pos": Vector3(0.0, 0.0, 12.4), "showcase_yaw": 0.0, "showcase_cam_z": 7.65},
 	{"id": "subway_v3", "name": "Yeraltı Metro İstasyonu", "scene": IMPORTED_MAP_SCENE, "max_team": 4,
 		"glb": "res://asset model/haritalar/Map6_Metro_v3/Map6_Yeralti_Metro_Istasyonu_4v4v4v4_v3.gltf",
-		"convex_props": true, "outer_world": true,
+		"convex_props": true, "outer_world": true, "breakables": true,
 		"showcase_pos": Vector3(0.0, 0.0, 22.8), "showcase_yaw": 0.0, "showcase_cam_z": 8.55},
 	{"id": "warehouse_v3", "name": "Lojistik Depo Labirenti", "scene": IMPORTED_MAP_SCENE, "max_team": 4,
 		"glb": "res://asset model/haritalar/Map7_Depo_v3/Map7_Lojistik_Depo_Labirenti_4v4v4v4_v3.gltf",
-		"convex_props": true, "outer_world": true,
+		"convex_props": true, "outer_world": true, "breakables": true, "crates": true,
 		"showcase_pos": Vector3(0.0, 0.0, 10.2), "showcase_yaw": 0.0, "showcase_cam_z": 8.55},
 	{"id": "port_v3", "name": "Gece Konteyner Limanı", "scene": IMPORTED_MAP_SCENE, "max_team": 5,
 		"glb": "res://asset model/haritalar/Map8_Liman_v3/Map8_Gece_Konteyner_Limani_5v5v5v5_v3.gltf",
-		"convex_props": true, "water_floor": true,
+		"convex_props": true, "water_floor": true, "breakables": true,
 		"showcase_pos": Vector3(0.0, 0.0, -1.8), "showcase_yaw": 0.0, "showcase_cam_z": 8.05},
 ]
 
@@ -316,6 +316,7 @@ func disconnect_all() -> void:
 	room_settings = _default_settings()
 	chat_history.clear()
 	_chat_last_ms.clear()
+	pings.clear()
 	RoomManager.stop_hosting()
 	RoomManager.stop_listening()
 	SteamManager.leave_lobby()  # istemci de lobiden çıksın (host'unkini stop_hosting kapatır)
@@ -348,6 +349,67 @@ func _notification(what: int) -> void:
 		Engine.max_fps = UNFOCUSED_MAX_FPS
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		Engine.max_fps = int(PROFILE_SETTINGS.get_value("max_fps"))  # Ayarlar → FPS sınırı
+
+
+# ─────────────────────────────────────────────
+# Gecikme (ping) — TAB skor tablosu. ENet ve Steam'de aynı çalışsın diye RPC ile ölçülür: host saniyede bir yoklar →
+# client aynı zaman damgasını geri yollar → host gidiş-dönüşü yumuşatıp herkese dağıtır.
+# ─────────────────────────────────────────────
+
+signal pings_updated
+const PING_INTERVAL := 1.0
+const PING_SMOOTH := 0.4
+var pings: Dictionary = {}   # peer_id → ms (host ve botlar yok)
+var _ping_timer := 0.0
+
+
+## Gidiş-dönüş gecikmesi (ms); host / bot / henüz ölçülmediyse -1
+func get_ping(peer_id: int) -> int:
+	return int(pings.get(peer_id, -1))
+
+
+func _process(delta: float) -> void:
+	_ping_timer += delta
+	if _ping_timer < PING_INTERVAL:
+		return
+	_ping_timer = 0.0
+	var mp := multiplayer.multiplayer_peer
+	if mp == null or mp is OfflineMultiplayerPeer \
+			or mp.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED or not multiplayer.is_server():
+		return
+	var peers := multiplayer.get_peers()
+	var live: Dictionary = {}
+	for pid: int in peers:
+		if pings.has(pid):
+			live[pid] = pings[pid]
+	pings = live   # ayrılanlar düşer
+	for pid: int in peers:
+		if players.has(pid):   # yalnız odaya kabul edilmiş oyuncular
+			_sync_pings.rpc_id(pid, pings)
+			_ping_request.rpc_id(pid, Time.get_ticks_msec())
+	pings_updated.emit()
+
+
+@rpc("authority", "unreliable")
+func _ping_request(stamp: int) -> void:
+	_ping_reply.rpc_id(1, stamp)
+
+
+@rpc("any_peer", "unreliable")
+func _ping_reply(stamp: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var pid := multiplayer.get_remote_sender_id()
+	var ms := Time.get_ticks_msec() - stamp
+	if not players.has(pid) or ms < 0 or ms > PEER_TIMEOUT_MAX_MS:
+		return
+	pings[pid] = roundi(lerpf(float(pings[pid]), float(ms), PING_SMOOTH)) if pings.has(pid) else ms
+
+
+@rpc("authority", "unreliable")
+func _sync_pings(p_pings: Dictionary) -> void:
+	pings = p_pings
+	pings_updated.emit()
 
 
 func _on_peer_connected(id: int) -> void:

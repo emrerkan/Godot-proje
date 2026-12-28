@@ -14,7 +14,8 @@ const BAND_HEIGHT := 107.0
 const BAND_GAP := 11
 const TEAM_SLOTS := 5               # şerit başına hücre (oyuncu azsa kalanlar boş, genişlik değişmez)
 const TOP_COUNT := 5
-const SOLO_COLS: Array[float] = [80.0, 0.0, 200.0, 90.0, 90.0]   # sıra, oyuncu (esner), karakter, K, Ö
+const SOLO_COLS: Array[float] = [80.0, 0.0, 200.0, 90.0, 90.0, 120.0]   # sıra, oyuncu (esner), karakter, K, Ö, ping
+const PING_BAD := 150               # ms — bundan yüksek gecikme kırmızı
 
 var _panel: PanelContainer
 var _title: Label
@@ -73,6 +74,7 @@ func _ready() -> void:
 	GameManager.cards_changed.connect(_queue_refresh)
 	TeamManager.score_updated.connect(func(_t: int, _s: int) -> void: _queue_refresh())
 	NetworkManager.player_list_updated.connect(_queue_refresh)
+	NetworkManager.pings_updated.connect(_queue_refresh)
 
 
 func set_open(on: bool) -> void:
@@ -268,6 +270,11 @@ func _make_cell(pid: int, own: bool) -> Control:
 	var d := UITheme.label("/ %d" % st.y, 19, UITheme.TEXT_DIM, UITheme.font_regular)
 	d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	kd.add_child(d)
+	var ping := _text(_ping_text(pid), 15, _ping_color(pid))
+	ping.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ping.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ping.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	kd.add_child(ping)
 	v.add_child(kd)
 	return cell
 
@@ -286,7 +293,7 @@ func _build_solo() -> void:
 			my_i = i
 	_sub.text = _solo_summary(rows, my_i)
 
-	_body.add_child(_solo_row(["SIRA", "OYUNCU", "KARAKTER", "K", "Ö"], 28.0, 15, UITheme.TEXT_DIM, _caps_font))
+	_body.add_child(_solo_row(["SIRA", "OYUNCU", "KARAKTER", "K", "Ö", "PING"], 28.0, 15, UITheme.TEXT_DIM, _caps_font))
 	for i in mini(TOP_COUNT, rows.size()):
 		_body.add_child(_player_row(rows[i], local_id))
 	if my_i >= TOP_COUNT:
@@ -321,7 +328,7 @@ func _solo_summary(rows: Array[Dictionary], my_i: int) -> String:
 
 func _player_row(r: Dictionary, local_id: int) -> Control:
 	var pid := int(r["peer_id"])
-	return _solo_row([str(int(r["rank"])), String(r["name"]), String(r["character"]), str(int(r["kills"])), str(int(r["deaths"]))],
+	return _solo_row([str(int(r["rank"])), String(r["name"]), String(r["character"]), str(int(r["kills"])), str(int(r["deaths"])), _ping_text(pid)],
 		44.0, 23, UITheme.TEXT_DIM if NetworkManager.is_bot(pid) else UITheme.TEXT, UITheme.font_regular, pid, pid == local_id)
 
 
@@ -339,8 +346,9 @@ func _solo_row(texts: Array[String], height: float, font_size: int, col: Color, 
 		if i == 1 and pid >= 0:
 			c = _name_row(pid, texts[i], is_me, is_me, font_size, col)
 		else:
-			var small := pid >= 0 and (i == 0 or i == 2)
-			var lbl := UITheme.label(texts[i], font_size - 3 if small else font_size, UITheme.TEXT_DIM if small else col, font)
+			var small := pid >= 0 and (i == 0 or i == 2 or i == 5)
+			var small_col := _ping_color(pid) if i == 5 else UITheme.TEXT_DIM
+			var lbl := UITheme.label(texts[i], font_size - 3 if small else font_size, small_col if small else col, font)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if i >= 3 else HORIZONTAL_ALIGNMENT_LEFT
 			c = lbl
 		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -360,6 +368,20 @@ func _solo_row(texts: Array[String], height: float, font_size: int, col: Color, 
 func _stats(pid: int) -> Vector2i:
 	var st: Dictionary = GameManager.player_stats.get(pid, {})
 	return Vector2i(int(st.get("kills", 0)), int(st.get("deaths", 0)))
+
+
+## Gecikme metni: "48 ms"; oda sahibi "Host" (sunucu kendi bilgisayarı), bot boş, henüz ölçülmediyse "-"
+func _ping_text(pid: int) -> String:
+	if NetworkManager.is_bot(pid):
+		return ""
+	if pid == 1:
+		return "Host"
+	var ms: int = NetworkManager.get_ping(pid)
+	return "%d ms" % ms if ms >= 0 else "-"
+
+
+func _ping_color(pid: int) -> Color:
+	return UITheme.DANGER if NetworkManager.get_ping(pid) > PING_BAD else UITheme.TEXT_DIM
 
 
 ## [kart ikonu] Ad (Sen) — kart yalnız show_card (kendi takımı / kendisi) ise

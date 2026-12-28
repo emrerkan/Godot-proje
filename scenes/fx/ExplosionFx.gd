@@ -5,9 +5,9 @@
 ##   2) Yerde hızla genişleyen ince, kırık kenarlı toz basınç dalgası (spatial_fx_shockwave.gdshader)
 ##   3) Kıvrılan fBM gürültü shader'lı alev topu (GPUParticles3D, spatial_fx_explosion.gdshader)
 ##   4) Yoğun yükselen koyu patlama dumanı + zemini süpüren toz eteği (derinlik yumuşatmalı, fenerle aydınlanır)
-##   5) Hıza hizalı uzun sıcak kıvılcım çizgileri + savrulan koyu moloz
+##   5) İnce sıcak kıvılcımlar + ağır ağır düşen közler + seken, yerde kalan parçalar (DebrisBurst; varilde kendi sacı)
 ##   6) Zeminde birkaç saniye kalıp solan yanık/is izi
-##   spawn(tree, pos, radius)  — patlama merkezi + yarıçap
+##   spawn(tree, pos, radius, source) — patlama merkezi + yarıçap; source = parçalanan model (varil) ya da null
 ##   prewarm(rig)              — yükleme perdesi arkasında kaynak/shader derlemesi
 
 extends RefCounted
@@ -18,8 +18,10 @@ const MAX_ACTIVE := 6
 const MAX_CAMERA_DIST := 95.0
 const HOLDER_LIFE := 7.6
 const AABB_BOX := AABB(Vector3(-9, -2, -9), Vector3(18, 12, 18))
-const SPARK_COUNT := 26
-const DEBRIS_COUNT := 18
+const DEBRIS := preload("res://scenes/fx/DebrisBurst.gd")
+const SPARK_COUNT := 34
+const EMBER_COUNT := 20
+const SHARD_COUNT := 14
 
 static var _active: Array = []
 static var _noise_tex: ImageTexture = null
@@ -29,8 +31,9 @@ static var _spark_tex: GradientTexture2D = null
 static var _fire_mesh: QuadMesh = null
 static var _smoke_mesh: QuadMesh = null
 static var _dust_mesh: QuadMesh = null
-static var _spark_mesh: BoxMesh = null
-static var _debris_mesh: BoxMesh = null
+static var _spark_mesh: ArrayMesh = null
+static var _ember_mesh: ArrayMesh = null
+static var _debris_mat: StandardMaterial3D = null
 
 static var _proc_fire: ParticleProcessMaterial = null
 static var _proc_smoke: ParticleProcessMaterial = null
@@ -103,20 +106,18 @@ static func _ensure_resources() -> void:
 	spm.disable_fog = true   # toplamalı + sis = sis rengi iki kez eklenir (siluet sızar)
 	spm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	spm.vertex_color_use_as_albedo = true
+	spm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	spm.disable_receive_shadows = true
 	spm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	spm.render_priority = 3
-	_spark_mesh = BoxMesh.new()
-	_spark_mesh.size = Vector3(0.055, 0.55, 0.055)
-	_spark_mesh.material = spm
+	_spark_mesh = DEBRIS.streak_mesh(0.6, 0.05, spm)
+	_ember_mesh = DEBRIS.streak_mesh(0.11, 0.06, spm)
 
-	# Savrulan koyu moloz (ışıklı: patlama ışığında seçilir, karanlıkta parlamaz)
-	var deb := StandardMaterial3D.new()
-	deb.albedo_color = Color(0.075, 0.062, 0.05)
-	deb.roughness = 1.0
-	_debris_mesh = BoxMesh.new()
-	_debris_mesh.size = Vector3(0.16, 0.22, 0.12)
-	_debris_mesh.material = deb
+	# Savrulan kırıntı (ışıklı: patlama ışığında seçilir, karanlıkta parlamaz)
+	_debris_mat = StandardMaterial3D.new()
+	_debris_mat.albedo_color = Color(0.13, 0.115, 0.1)
+	_debris_mat.roughness = 0.85
+	_debris_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	# GPUParticles3D süreç malzemeleri (statik paylaşım)
 	_proc_fire = _build_proc_fire()
@@ -327,7 +328,8 @@ static func _make_sparks(radius: float, count: int) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.mesh = _spark_mesh
 	p.amount = count
-	p.lifetime = 0.5
+	p.lifetime = 0.55
+	p.lifetime_randomness = 0.6      # hepsi aynı anda sönmesin
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.local_coords = false
@@ -339,10 +341,10 @@ static func _make_sparks(radius: float, count: int) -> CPUParticles3D:
 	p.gravity = Vector3(0.0, -18.0, 0.0)
 	p.damping_min = 4.0
 	p.damping_max = 8.0
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.4
+	p.scale_amount_min = 0.3
+	p.scale_amount_max = 1.25
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.92, 0.66, 1.0))
+	ramp.set_color(0, Color(1.0, 0.8, 0.45, 1.0))
 	ramp.set_color(1, Color(0.85, 0.22, 0.02, 0.0))
 	ramp.add_point(0.35, Color(1.0, 0.55, 0.13, 0.95))
 	p.color = Color.WHITE
@@ -351,29 +353,34 @@ static func _make_sparks(radius: float, count: int) -> CPUParticles3D:
 	return p
 
 
-static func _make_debris(radius: float, count: int) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	p.mesh = _debris_mesh
-	p.amount = count
-	p.lifetime = 1.0
-	p.one_shot = true
-	p.explosiveness = 1.0
-	p.local_coords = false
-	p.particle_flag_align_y = true
+## Közler: küçük, yavaş, havada sürüklenip titreyerek söner
+static func _make_embers(radius: float, count: int) -> CPUParticles3D:
+	var p := _make_sparks(radius, count)
+	p.mesh = _ember_mesh
+	p.lifetime = 1.7
+	p.explosiveness = 0.9
 	p.direction = Vector3(0.0, 1.0, 0.0)
-	p.spread = 68.0
-	p.initial_velocity_min = radius * 1.4
-	p.initial_velocity_max = radius * 2.8
-	p.gravity = Vector3(0.0, -22.0, 0.0)
-	p.damping_min = 0.5
-	p.damping_max = 1.5
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.7
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.spread = 60.0
+	p.initial_velocity_min = radius * 0.6
+	p.initial_velocity_max = radius * 1.7
+	p.gravity = Vector3(0.0, -3.2, 0.0)
+	p.damping_min = 1.0
+	p.damping_max = 3.0
+	p.scale_amount_min = 0.4
+	p.scale_amount_max = 1.0
 	return p
 
 
-static func spawn(tree: SceneTree, pos: Vector3, radius: float = 4.0) -> void:
+static var _burnt: Dictionary = {}   # kaynak malzeme → isli kopya
+
+static func _burnt_of(source: MeshInstance3D) -> Material:
+	var mat := source.get_active_material(0)
+	if not _burnt.has(mat):
+		_burnt[mat] = DEBRIS.burnt(mat)
+	return _burnt[mat]
+
+
+static func spawn(tree: SceneTree, pos: Vector3, radius: float = 4.0, source: MeshInstance3D = null) -> void:
 	if _headless() or tree == null:
 		return
 	var scene := tree.current_scene
@@ -468,10 +475,19 @@ static func spawn(tree: SceneTree, pos: Vector3, radius: float = 4.0) -> void:
 	holder.add_child(sparks)
 	sparks.emitting = true
 
-	var debris := _make_debris(radius, DEBRIS_COUNT)
-	debris.position = Vector3(0.0, 0.3, 0.0)
-	holder.add_child(debris)
-	debris.emitting = true
+	var embers := _make_embers(radius, EMBER_COUNT)
+	embers.position = Vector3(0.0, 0.5, 0.0)
+	holder.add_child(embers)
+	embers.emitting = true
+
+	# Seken ve yerde kalan parçalar: küçük kırıntı + (varilde) kendi sac parçaları
+	var shards: Node3D = DEBRIS.new()
+	holder.add_child(shards)
+	shards.launch(DEBRIS.pick_shards(SHARD_COUNT), _debris_mat, Vector2(1.5, 6.5) * rad_scale, Vector2(2.5, 7.5), Vector2(0.6, 1.5))
+	if source != null and source.mesh != null:
+		var plates: Node3D = DEBRIS.new()
+		holder.add_child(plates)
+		plates.launch(DEBRIS.shatter(source.mesh), _burnt_of(source), Vector2(1.2, 4.6), Vector2(3.5, 8.5), Vector2(0.8, 1.0))
 
 	# 7) Zeminde kalıp yavaşça solan yanık/is izi
 	var scorch := MeshInstance3D.new()
@@ -510,11 +526,11 @@ static func prewarm(rig: Node3D) -> void:
 	sp.lifetime = 0.25
 	rig.add_child(sp)
 	sp.emitting = true
-	var deb := _make_debris(4.0, 2)
-	deb.one_shot = false
-	deb.lifetime = 0.25
-	rig.add_child(deb)
-	deb.emitting = true
+	var shard := MeshInstance3D.new()
+	shard.mesh = DEBRIS.shards()[0]
+	shard.material_override = _debris_mat
+	shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(shard)
 	for mat: Material in [_flash_base_mat, _ring_mat, _scorch_base_mat]:
 		var m := MeshInstance3D.new()
 		var q := QuadMesh.new()

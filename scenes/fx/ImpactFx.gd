@@ -17,6 +17,8 @@ enum Surface { CONCRETE, SAND, METAL, WOOD }
 
 const DUST := preload("res://scenes/fx/DustEmitter.gd")   # aynı ışıklı toz quad'ı/shader'ı paylaşılır
 
+const DEBRIS := preload("res://scenes/fx/DebrisBurst.gd")
+static var _streak_mesh: ArrayMesh = null
 const MAX_ACTIVE := 14
 const HOLDER_LIFE := 0.55
 const FLASH_LIFE := 0.065
@@ -115,6 +117,7 @@ static func _ensure_resources() -> void:
 	sm.disable_fog = true   # toplamalı + sis = sis rengi iki kez eklenir (siluet sızar)
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.vertex_color_use_as_albedo = true
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	sm.disable_receive_shadows = true
 	_spark_mesh = BoxMesh.new()
 	_spark_mesh.size = Vector3(0.035, 0.28, 0.035)
@@ -405,10 +408,14 @@ static func spawn(tree: SceneTree, pos: Vector3, normal: Vector3, collider: Obje
 	var nrm := normal.normalized() if normal.length_squared() > 0.0001 else Vector3.UP
 	var holder := _make_holder(tree, pos + nrm * 0.03, nrm)
 	if big:
-		var burst := _make_sparks(24, 16.0, 0.4)
+		var burst := _make_sparks(28, 14.0, 0.45)
+		if _streak_mesh == null:
+			_streak_mesh = DEBRIS.streak_mesh(0.3, 0.03, _spark_mesh.material)
+		burst.mesh = _streak_mesh   # büyütülünce kutu gibi duran kıvılcım yerine sivri çizgi
+		burst.lifetime_randomness = 0.6
 		burst.spread = 80.0
-		burst.scale_amount_min = 1.2
-		burst.scale_amount_max = 2.4
+		burst.scale_amount_min = 0.6
+		burst.scale_amount_max = 1.9
 		_emit(holder, burst)
 		_add_flash(holder, 4.0, 0.12)
 		_hole(tree.current_scene, pos, nrm, collider)
@@ -429,6 +436,16 @@ static func spawn(tree: SceneTree, pos: Vector3, normal: Vector3, collider: Obje
 			_puff(tree.current_scene, xf, surface, 1.4)
 			_add_flash(holder, 0.55, FLASH_LIFE * 0.7)
 	_hole(tree.current_scene, pos, nrm, collider)
+
+
+## Kırılan ahşap kasa (CrateFx): iki ucundan yükselen talaş tozu
+static func wood_dust(tree: SceneTree, center: Vector3, half_width: float) -> void:
+	if not _visible_from_camera(tree, center):
+		return
+	_ensure_resources()
+	for side: float in [-0.7, 0.7]:   # üst üste binince beyaz bulut oluyordu → iki ayrı uçtan
+		var at := center + Vector3(side * half_width, randf_range(-0.3, 0.0), randf_range(-0.3, 0.3))
+		_puff(tree.current_scene, Transform3D(Basis.looking_at(Vector3.UP, Vector3.RIGHT), at), Surface.WOOD, 1.5)
 
 
 ## Ayı kapanı kapanması: metal kıvılcımı + zeminden toz

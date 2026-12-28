@@ -309,8 +309,9 @@ func _physics_process(delta: float) -> void:
 		if _knife:
 			stab = _knife_stab_decision(pos)
 		else:
-			if not crouch:
-				fire = _fire_decision(pos, delta)   # çömelmişken ateş etmez (mermi bağışıklığıyla ateş etmesin)
+			# Çömelmişken ayaktaki hedefe ateş etmez (mermi bağışıklığıyla ateş etmesin); ikisi de çömelmişse mermi işler → eder
+			if not crouch or (_target != null and is_instance_valid(_target) and bool(_target.is_crouching())):
+				fire = _fire_decision(pos, delta)
 			else:
 				_burst_left = 0.0
 			stab = _melee_decision(pos, delta)
@@ -1000,7 +1001,7 @@ func _fire_decision(pos: Vector3, delta: float) -> bool:
 	var align := absf(_aim_dir.signed_angle_to(desired, Vector3.UP))
 	var tol := maxf(deg_to_rad(FIRE_ALIGN_MIN_DEG), atan2(0.5, maxf(d, 0.5)))
 	var can := _target_fire_clear and _reaction_left <= 0.0 \
-			and not bool(_target.is_crouching()) \
+			and (not bool(_target.is_crouching()) or bool(_pl.is_crouching())) \
 			and not bool(w.is_reloading) and int(w.current_ammo) > 0 \
 			and d <= float(w.max_distance) * 0.95 and align <= tol
 	if bool(w.is_semi_auto):

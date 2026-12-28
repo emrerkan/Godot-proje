@@ -306,8 +306,8 @@ func _build_graphics(col: VBoxContainer) -> void:
 			_draft["menu_background"] = b
 			_mark_custom())
 	_slider(col, "Arayüz ölçeği", "Menü ve HUD boyutu", 80, 120, 10,
-		func() -> float: return roundf(float(_draft["ui_scale"]) * 100.0),
-		func(v: float) -> void: _draft["ui_scale"] = roundf(v) / 100.0,
+		func() -> float: return roundf((float(_draft["ui_scale"]) + SETTINGS.UI_SCALE_LABEL_OFFSET) * 100.0),
+		func(v: float) -> void: _draft["ui_scale"] = roundf(v - SETTINGS.UI_SCALE_LABEL_OFFSET * 100.0) / 100.0,
 		func(v: float) -> String: return "%d%%" % int(roundf(v)))
 
 	# Sistem testi yalnızca ana menü ayarlarında görünür (oyun içi ESC menüsünde kapalı)

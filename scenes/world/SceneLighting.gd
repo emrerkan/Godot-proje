@@ -11,8 +11,8 @@
 extends RefCounted
 
 const AMBIENT_COLOR := Color(0.10, 0.125, 0.22)    # varsayılan soğuk gece mavisi
-const AMBIENT_ENERGY := 1.0
-const EXPOSURE := 1.6                              # ACES orta tonları koyulaştırır → telafi
+const AMBIENT_ENERGY := 2.55
+const EXPOSURE := 2.55                             # ACES orta tonları koyulaştırır → telafi
 const WHITE := 6.0
 const FOG_COLOR := Color(0.035, 0.05, 0.10)
 const FOG_DENSITY := 0.0019                        # kamera ~39 m (FOV 40) → oyuncuda yine ~%7 pus

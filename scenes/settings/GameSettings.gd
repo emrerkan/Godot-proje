@@ -28,6 +28,11 @@ const RESOLUTIONS: Array[Vector2i] = [
 const FPS_LIMITS: Array[int] = [30, 60, 120, 144, 165, 240, 0]   # 0 = sınırsız
 const AUDIO_BUSES: Array[String] = ["Master", "Music", "SFX", "UI"]
 
+## Oyuncuya gösterilen arayüz ölçeği = gerçek ölçek + bu fark: %80 → 0.60, %100 → 0.80 (varsayılan), %120 → 1.00 (1080p'de birebir)
+const UI_SCALE_LABEL_OFFSET := 0.2
+const UI_SCALE_MIN := 0.6
+const UI_SCALE_MAX := 1.0
+
 const DEFAULTS := {
 	# Grafik
 	"window_mode": WindowMode.WINDOWED,
@@ -38,7 +43,7 @@ const DEFAULTS := {
 	"aa": AA.MSAA_2X,
 	"shadows": Shadows.MEDIUM,
 	"menu_background": true,    # ana menü/lobi 3D devriye arka planı (kapalı = hafif)
-	"ui_scale": 1.0,            # arayüz ölçeği (0.8–1.2, adım 0.1; %100 = 1.00 gerçek 1080p ölçeği)
+	"ui_scale": 0.8,            # GERÇEK arayüz ölçeği (0.6–1.0, adım 0.1); oyuncu +UI_SCALE_LABEL_OFFSET görür (%80–%120)
 	# Kontrol
 	"mouse_sensitivity": 1.0,   # sanal nişangah hızı (0.2–3.0)
 	"camera_shake": 1.0,        # patlama sarsıntısı (0 = kapalı)
@@ -178,8 +183,8 @@ static func apply_all(tree: SceneTree) -> void:
 	# Oyun içindeysek haritanın post-process'i (SSAO kaliteye bağlı) yeniden uygulanır
 	SCENE_LIGHTING.apply_tree(tree)
 
-	# Arayüz ölçeği: kullanıcı %80–%120 (10'ar adım) seçer → gerçek ölçek birebir 0.80–1.20 (%100 = 1.00 keskin 1080p)
-	var ui_s := clampf(float(get_value("ui_scale")), 0.8, 1.2)
+	# Arayüz ölçeği: kullanıcı %80–%120 (10'ar adım) seçer → gerçek ölçek 0.60–1.00 (UI_SCALE_LABEL_OFFSET)
+	var ui_s := clampf(float(get_value("ui_scale")), UI_SCALE_MIN, UI_SCALE_MAX)
 	root.content_scale_factor = ui_s
 
 	_apply_audio()

@@ -274,6 +274,11 @@ func _evaluate() -> void:
 		moves.append("%d:%.1fm" % [bid - int(NM.BOT_ID_BASE), float(max_move[bid])])
 	_check(best > MOVE_MIN, "hiçbir bot %.1f m'den fazla yer değiştirmedi (en fazla %.2f)" % [MOVE_MIN, best])
 	notes.append("yer_degistirme=%s" % [moves])
+	# Ping: client'ın gecikmesi iki tarafta da ölçülmüş olmalı (host/bot ölçülmez)
+	var cid := _client_id()
+	_check(int(NM.get_ping(cid)) >= 0, "client pingi yok: %s" % [NM.pings])
+	_check(int(NM.get_ping(1)) == -1 and NM.pings.size() == 1, "ping listesinde fazladan kayıt: %s" % [NM.pings])
+	notes.append("ping=%d ms" % int(NM.get_ping(cid)))
 	_report()
 
 
