@@ -461,7 +461,7 @@ func _setup_objective() -> void:
 	_objective_lbl = UITheme.label("", 22, UITheme.ACCENT, UITheme.font_caps)
 	_objective_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	obj_box.add_child(_objective_lbl)
-	# Çoklu kart: "KARTLAR" altında kart başına bir çizgi (alınmış = beyaz, yerde = soluk gri), ortalı
+	# Kart göstergesi: "KART" / "KARTLAR" altında kart başına dikey ikon (alınmış = alan takımın rengi, yerde = soluk gri), ortalı
 	_card_slots = HBoxContainer.new()
 	_card_slots.alignment = BoxContainer.ALIGNMENT_CENTER
 	_card_slots.add_theme_constant_override("separation", 12)
@@ -1447,41 +1447,40 @@ func _update_objective() -> void:
 	elif _is_timed():
 		text = tr("EN ÇOK ÖLDÜREN TAKIM KAZANIR")
 		_objective_is_rule = true
-	elif GameManager.get_card_total() > 1:
+	elif GameManager.get_card_total() >= 1:
 		var total: int = GameManager.get_card_total()
-		var mine: int = GameManager.get_team_cards(local_team)
-		var enemy_all := -1
-		for t_id: int in range(4):
-			if t_id != local_team and GameManager.get_team_cards(t_id) >= total:
-				enemy_all = t_id
-		# Çoklu kartın TÜM durumları aynı görünüm: çerçevesiz, beyaz, kalın değil + altta kart çizgileri (kullanıcı)
+		# Tüm kartlı modlar (1, 2, 3 kart) aynı görünüm: çerçevesiz, beyaz başlık + altta kart ikonları (alınanlar takım renginde)
 		col = UITheme.TEXT
 		show_slots = true
 		_update_card_slots(total)
-		if mine >= total:
-			text = tr("TÜM KARTLAR SİZDE")
-			tip = "Kartları çıkışa götürün"
-		elif enemy_all >= 0:
-			text = tr("%s TAKIMI TÜM KARTLARI TOPLADI") % UITheme.upper_tr(TeamManager.get_team_name(enemy_all))
-			tip = "Taşıyıcıları durdur"
+		if total > 1:
+			var mine: int = GameManager.get_team_cards(local_team)
+			var enemy_all := -1
+			for t_id: int in range(4):
+				if t_id != local_team and GameManager.get_team_cards(t_id) >= total:
+					enemy_all = t_id
+			if mine >= total:
+				text = tr("TÜM KARTLAR SİZDE")
+				tip = "Kartları çıkışa götürün"
+			elif enemy_all >= 0:
+				text = tr("%s TAKIMI TÜM KARTLARI TOPLADI") % UITheme.upper_tr(TeamManager.get_team_name(enemy_all))
+				tip = "Taşıyıcıları durdur"
+			else:
+				text = tr("KARTLAR")
+		elif GameManager.get_card_carriers().is_empty():
+			text = tr("KART")
+		elif GameManager.is_card_carrier(local_id):
+			text = tr("KART SENDE")
 		else:
-			text = tr("KARTLAR")
-	elif GameManager.get_card_carriers().is_empty():
-		text = tr("KART YERDE")
-	elif GameManager.is_card_carrier(local_id):
-		text = tr("KART SENDE")
-		col = UITheme.SUCCESS
-	else:
-		var carrier_peer: int = GameManager.get_card_carriers()[0]
-		var cdata: Dictionary = NetworkManager.players.get(carrier_peer, {})
-		var tid: int = cdata.get("team_id", -1)
-		col = TeamManager.get_color(tid)
-		if GameManager.is_deathmatch():
-			text = tr("KART %s OYUNCUSUNDA") % UITheme.upper_tr(String(cdata.get("name", "?")))
-		elif tid == local_team:
-			text = tr("KART TAKIMINDA")
-		else:
-			text = tr("KART %s TAKIMINDA") % UITheme.upper_tr(TeamManager.get_team_name(tid))
+			var carrier_peer: int = GameManager.get_card_carriers()[0]
+			var cdata: Dictionary = NetworkManager.players.get(carrier_peer, {})
+			var tid: int = cdata.get("team_id", -1)
+			if GameManager.is_deathmatch():
+				text = tr("KART %s OYUNCUSUNDA") % UITheme.upper_tr(String(cdata.get("name", "?")))
+			elif tid == local_team:
+				text = tr("KART TAKIMINDA")
+			else:
+				text = tr("KART %s TAKIMINDA") % UITheme.upper_tr(TeamManager.get_team_name(tid))
 	# Tavsiye çipte yazmaz → sağ ortada, sadece durum değişince
 	if tip != _last_obj_tip:
 		_last_obj_tip = tip
@@ -1531,7 +1530,7 @@ func _toggle_alert_test() -> void:
 
 
 ## Test: hedef çipini verilen görünümle çiz (bir sonraki gerçek olay eski haline döndürür)
-func debug_objective(text: String, col: Color, cards_mode := false, taken := 0, total := 0) -> void:
+func debug_objective(text: String, col: Color, cards_mode := false, taken := 0, total := 0, slot_colors: Array = []) -> void:
 	_objective_is_rule = false   # test önizlemesi sönmesin
 	_objective_hidden = false
 	_objective_lbl.text = tr(text)
@@ -1543,9 +1542,13 @@ func debug_objective(text: String, col: Color, cards_mode := false, taken := 0, 
 		_objective_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 		_objective_lbl.add_theme_font_override("font", _plain_caps_font())
 		_objective_lbl.add_theme_font_size_override("font_size", 19)
-		_update_card_slots(total)
+		_ensure_card_slot_count(total)
 		for i in range(total):
-			_set_card_icon(_card_slots.get_child(i) as Panel, i < taken)
+			if not slot_colors.is_empty():
+				var has_col := i < slot_colors.size()
+				_set_card_icon(_card_slots.get_child(i) as Panel, has_col, Color(slot_colors[i]) if has_col else Color.WHITE)
+			else:
+				_set_card_icon(_card_slots.get_child(i) as Panel, i < taken)
 	else:
 		_objective_chip.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.62), 30, Color(col, 0.5), 1, 30, 12))
 		_objective_lbl.remove_theme_constant_override("outline_size")
@@ -1615,12 +1618,7 @@ func _plain_caps_font() -> FontVariation:
 	return _plain_caps
 
 
-## Kart başına bir çizgi: alınmış kartlar (kimde olursa olsun) beyaz, yerdekiler soluk gri; alınanlar solda
-func _update_card_slots(total: int) -> void:
-	var taken := 0
-	for cn: Variant in GameManager.cards.values():
-		if cn != null and is_instance_valid(cn) and int(cn.carrier_peer) != -1:
-			taken += 1
+func _ensure_card_slot_count(total: int) -> void:
 	while _card_slots.get_child_count() < total:
 		# Küçük dikey kart: dolu dikdörtgen, ince kenar, hafif yuvarlatılmış
 		var card := Panel.new()
@@ -1632,15 +1630,39 @@ func _update_card_slots(total: int) -> void:
 		var extra := _card_slots.get_child(_card_slots.get_child_count() - 1)
 		_card_slots.remove_child(extra)
 		extra.queue_free()
+
+
+## Kart başına bir ikon: alınmış kartlar alan takımın renginde, yerdekiler soluk gri; alınanlar solda (kendi takımımız önce)
+func _update_card_slots(total: int) -> void:
+	var local_team := _get_local_team()
+	var taken_entries: Array[Dictionary] = []
+	for cn: Variant in GameManager.cards.values():
+		if cn != null and is_instance_valid(cn) and int(cn.carrier_peer) != -1:
+			var holder := int(cn.carrier_peer)
+			var tid: int = int(NetworkManager.players.get(holder, {}).get("team_id", -1))
+			taken_entries.append({
+				"team_id": tid,
+				"color": TeamManager.get_color(tid),
+			})
+	taken_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_mine := int(a["team_id"]) == local_team
+		var b_mine := int(b["team_id"]) == local_team
+		if a_mine != b_mine:
+			return a_mine
+		return int(a["team_id"]) < int(b["team_id"])
+	)
+	_ensure_card_slot_count(total)
 	for i in range(total):
-		_set_card_icon(_card_slots.get_child(i) as Panel, i < taken)
+		var is_taken := i < taken_entries.size()
+		var col: Color = taken_entries[i]["color"] if is_taken else Color.WHITE
+		_set_card_icon(_card_slots.get_child(i) as Panel, is_taken, col)
 
 
-## Kart ikonu: alınmış = beyaz dolu, yerde = soluk gri
-func _set_card_icon(card: Panel, taken: bool) -> void:
+## Kart ikonu: alınmış = alan takımın rengi, yerde = soluk gri
+func _set_card_icon(card: Panel, taken: bool, team_col := Color.WHITE) -> void:
 	var sb := card.get_theme_stylebox("panel") as StyleBoxFlat
-	sb.bg_color = Color(1, 1, 1, 0.95) if taken else Color(0.7, 0.7, 0.7, 0.22)
-	sb.border_color = Color(1, 1, 1, 1.0) if taken else Color(0.8, 0.8, 0.8, 0.4)
+	sb.bg_color = Color(team_col, 0.92) if taken else Color(0.7, 0.7, 0.7, 0.22)
+	sb.border_color = team_col.lightened(0.35) if taken else Color(0.8, 0.8, 0.8, 0.4)
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(maxi(2, roundi(card.custom_minimum_size.y * 0.2)))   # köşeler yüksekliğin ~%20'si kadar yuvarlak
 

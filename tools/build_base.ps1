@@ -8,7 +8,7 @@
 # Plan: docs/STEAM_MULTIPLAYER_VE_PATCHER_PLANI.md
 param(
 	[Parameter(Mandatory = $true)][string]$Version,
-	[string]$Godot = $(if ($env:GODOT) { $env:GODOT } else { "C:\Users\Emre Erkan\Downloads\Godot\Godot.exe" }),
+	[string]$Godot = $(if ($env:GODOT) { $env:GODOT } else { "C:\Users\mustafa\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe" }),
 	[string]$Preset = "Windows Desktop",
 	[switch]$DebugBuild,
 	[switch]$NoZip

@@ -8,7 +8,8 @@ extends Node3D
 
 const PROXIMITY_SCRIPT := preload("res://scenes/world/ProximityReveal.gd")
 const MODEL_PATH := "res://asset model/PowerUp_Trap.glb"
-const MODEL_TARGET_SIZE := 0.62
+const MODEL_TARGET_SIZE := 0.93   # 0.62 * 1.5
+const FALLBACK_SCALE := 1.5
 
 var id := 0
 var team_id := -1          # tuzağı koyan takım (bu takım tetikleyemez)
@@ -62,7 +63,7 @@ func _ready() -> void:
 	_light.light_energy = 0.12
 	_light.omni_range = 1.1
 	_light.shadow_enabled = false
-	_light.position.y = 0.15
+	_light.position.y = 0.22
 	add_child(_light)
 
 	var reveal := PROXIMITY_SCRIPT.new()
@@ -116,6 +117,9 @@ static func _relative_transform(node: Node3D, ancestor: Node3D) -> Transform3D:
 
 func _build_fallback_trap(warn: Color) -> void:
 	var color: Color = _manager.INFO[_manager.Type.TRAP]["color"] if _manager else Color(0.55, 0.5, 0.42)
+	var fallback_root := Node3D.new()
+	fallback_root.scale = Vector3.ONE * FALLBACK_SCALE
+	add_child(fallback_root)
 
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = color.darkened(0.1)
@@ -136,7 +140,7 @@ func _build_fallback_trap(warn: Color) -> void:
 	base.mesh = base_mesh
 	base.position.y = 0.025
 	base.material_override = metal
-	add_child(base)
+	fallback_root.add_child(base)
 
 	var plate := MeshInstance3D.new()
 	var plate_mesh := CylinderMesh.new()
@@ -146,7 +150,7 @@ func _build_fallback_trap(warn: Color) -> void:
 	plate.mesh = plate_mesh
 	plate.position.y = 0.06
 	plate.material_override = metal
-	add_child(plate)
+	fallback_root.add_child(plate)
 
 	var stripe := MeshInstance3D.new()
 	var stripe_mesh := TorusMesh.new()
@@ -155,12 +159,12 @@ func _build_fallback_trap(warn: Color) -> void:
 	stripe.mesh = stripe_mesh
 	stripe.position.y = 0.03
 	stripe.material_override = warn_mat
-	add_child(stripe)
+	fallback_root.add_child(stripe)
 
 	_jaw_left = _build_jaw(metal, warn_mat, -1.0)
 	_jaw_right = _build_jaw(metal, warn_mat, 1.0)
-	add_child(_jaw_left)
-	add_child(_jaw_right)
+	fallback_root.add_child(_jaw_left)
+	fallback_root.add_child(_jaw_right)
 
 
 func _build_jaw(mat: StandardMaterial3D, warn_mat: StandardMaterial3D, side: float) -> MeshInstance3D:

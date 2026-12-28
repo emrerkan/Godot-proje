@@ -49,14 +49,14 @@ func _ready() -> void:
 	_section(list, "HEDEF ÇİPİ (üst orta, sürekli)")
 	_btn(list, "Isınma", func() -> void: hud.debug_objective("ISINMA  ·  3/8 OYUNCU HAZIR  ·  EN FAZLA 1:45", UITheme.TEXT))
 	_btn(list, "Süreli mod", func() -> void: hud.debug_objective("EN ÇOK ÖLDÜREN TAKIM KAZANIR", UITheme.ACCENT))
-	_btn(list, "Tek kart · yerde", func() -> void: _obj("KART YERDE", UITheme.ACCENT, ""))
-	_btn(list, "Tek kart · sende", func() -> void: _obj("KART SENDE", UITheme.SUCCESS, ""))
-	_btn(list, "Tek kart · takımında", func() -> void: _obj("KART TAKIMINDA", blue, ""))
-	_btn(list, "Tek kart · rakipte", func() -> void: _obj(tr("KART %s TAKIMINDA") % "KIRMIZI", red, ""))
+	_btn(list, "Tek kart · yerde", func() -> void: _obj("KART", UITheme.TEXT, "", true, 0, 1))
+	_btn(list, "Tek kart · sende (mavi)", func() -> void: _obj("KART SENDE", UITheme.TEXT, "", true, 1, 1, [blue]))
+	_btn(list, "Tek kart · takımında (mavi)", func() -> void: _obj("KART TAKIMINDA", UITheme.TEXT, "", true, 1, 1, [blue]))
+	_btn(list, "Tek kart · rakipte (kırmızı)", func() -> void: _obj(tr("KART %s TAKIMINDA") % "KIRMIZI", UITheme.TEXT, "", true, 1, 1, [red]))
 	_btn(list, "Çoklu kart · 0/3", func() -> void: _obj("KARTLAR", UITheme.TEXT, "", true, 0, 3))
-	_btn(list, "Çoklu kart · 2/3", func() -> void: _obj("KARTLAR", UITheme.TEXT, "", true, 2, 3))
-	_btn(list, "Çoklu kart · hepsi sizde", func() -> void: _obj("TÜM KARTLAR SİZDE", UITheme.TEXT, "Kartları çıkışa götürün", true, 3, 3))
-	_btn(list, "Çoklu kart · rakip topladı", func() -> void: _obj(tr("%s TAKIMI TÜM KARTLARI TOPLADI") % "KIRMIZI", UITheme.TEXT, "Taşıyıcıları durdur", true, 3, 3))
+	_btn(list, "Çoklu kart · 2/3 (mavi+kırmızı)", func() -> void: _obj("KARTLAR", UITheme.TEXT, "", true, 2, 3, [blue, red]))
+	_btn(list, "Çoklu kart · hepsi sizde", func() -> void: _obj("TÜM KARTLAR SİZDE", UITheme.TEXT, "Kartları çıkışa götürün", true, 3, 3, [blue, blue, blue]))
+	_btn(list, "Çoklu kart · rakip topladı", func() -> void: _obj(tr("%s TAKIMI TÜM KARTLARI TOPLADI") % "KIRMIZI", UITheme.TEXT, "Taşıyıcıları durdur", true, 3, 3, [red, red, red]))
 
 	_section(list, "KAPI KİLİDİ (çember dolar)")
 	_btn(list, "Takımın kapıyı açıyor", func() -> void: _unlock(tr("%s TAKIM KAPIYI AÇIYOR") % "MAVİ", blue, ""))
@@ -154,8 +154,8 @@ func _unlock(text: String, col: Color, tip: String) -> void:
 	hud._show_tip(tip)
 
 
-func _obj(text: String, col: Color, tip: String, cards := false, taken := 0, total := 0) -> void:
-	hud.debug_objective(text, col, cards, taken, total)
+func _obj(text: String, col: Color, tip: String, cards := false, taken := 0, total := 0, slot_colors: Array = []) -> void:
+	hud.debug_objective(text, col, cards, taken, total, slot_colors)
 	hud._show_tip(tip)
 
 

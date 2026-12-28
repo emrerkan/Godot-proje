@@ -18,7 +18,7 @@ $root = Split-Path -Parent $tools
 . (Join-Path $tools "patch_common.ps1")
 $Repo = "dizzgame/test"
 $patchOut = Join-Path $root "_patch_out"
-$godot = if ($env:GODOT) { $env:GODOT } else { "C:\Users\Emre Erkan\Downloads\Godot\Godot.exe" }
+$godot = if ($env:GODOT) { $env:GODOT } else { "C:\Users\mustafa\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe" }
 $p = if ($Girdi) { Get-Content -Raw -Encoding UTF8 $Girdi | ConvertFrom-Json } else { $null }
 
 # ───────────── yardımcılar ─────────────
@@ -28,7 +28,10 @@ function Invoke-Quiet([string]$Exe, [string[]]$A) {
 	$o = & $Exe @A 2>$null
 	return [pscustomobject]@{ kod = $LASTEXITCODE; satirlar = @($o | ForEach-Object { "$_" }) }
 }
-function Invoke-Git([string[]]$A) { return Invoke-Quiet "git" (@("-C", $root, "-c", "core.quotepath=off") + $A) }
+function Invoke-Git([string[]]$A) {
+	if (-not (Test-Tool "git")) { return [pscustomobject]@{ kod = 127; satirlar = @() } }
+	return Invoke-Quiet "git" (@("-C", $root, "-c", "core.quotepath=off") + $A)
+}
 # Commit'lenmemiş dosyalar (.godot önbelleği her export'ta değişir, sayılmaz)
 function Get-Dirty { return @((Invoke-Git @("status", "--porcelain")).satirlar | ForEach-Object { $_.Substring(3).Trim('"') } | Where-Object { $_ -notlike ".godot/*" }) }
 function Test-Tool([string]$Name) { return [bool](Get-Command $Name -ErrorAction SilentlyContinue) }
@@ -219,15 +222,21 @@ function Get-Status {
 	$s.taban = Get-BaseInfo $local.base
 
 	Write-Host "Git durumu okunuyor..."
-	$fetch = Invoke-Git @("fetch", "--quiet")
-	$g = [ordered]@{ dal = ""; ileri = 0; geri = 0; degisen = @(); commitler = @(); surum_commitsiz = $false; fetch_ok = ($fetch.kod -eq 0) }
-	$g.dal = (Invoke-Git @("branch", "--show-current")).satirlar -join ""
-	$ab = Invoke-Git @("rev-list", "--left-right", "--count", "HEAD...@{upstream}")
-	if ($ab.kod -eq 0) { $x = ($ab.satirlar -join "") -split "\s+"; $g.ileri = [int]$x[0]; $g.geri = [int]$x[1] }
-	$g.degisen = @(Get-Dirty)
-	$g.surum_commitsiz = ($g.degisen -contains "data/version.json")
-	$g.commitler = @((Invoke-Git @("log", "-8", "--format=%h|%ad|%s", "--date=format:%d.%m %H:%M")).satirlar | ForEach-Object {
-		$x = $_.Split("|", 3); [ordered]@{ kimlik = $x[0]; tarih = $x[1]; baslik = $x[2] } })
+	$hasGit = Test-Tool "git"
+	$g = [ordered]@{ dal = ""; ileri = 0; geri = 0; degisen = @(); commitler = @(); surum_commitsiz = $false; fetch_ok = $false; var = $hasGit }
+	if ($hasGit) {
+		$fetch = Invoke-Git @("fetch", "--quiet")
+		$g.fetch_ok = ($fetch.kod -eq 0)
+		$g.dal = (Invoke-Git @("branch", "--show-current")).satirlar -join ""
+		$ab = Invoke-Git @("rev-list", "--left-right", "--count", "HEAD...@{upstream}")
+		if ($ab.kod -eq 0) { $x = ($ab.satirlar -join "") -split "\s+"; $g.ileri = [int]$x[0]; $g.geri = [int]$x[1] }
+		$g.degisen = @(Get-Dirty)
+		$g.surum_commitsiz = ($g.degisen -contains "data/version.json")
+		$g.commitler = @((Invoke-Git @("log", "-8", "--format=%h|%ad|%s", "--date=format:%d.%m %H:%M")).satirlar | ForEach-Object {
+			$x = $_.Split("|", 3); [ordered]@{ kimlik = $x[0]; tarih = $x[1]; baslik = $x[2] } })
+	} else {
+		$g.dal = "(git kurulu değil)"
+	}
 	$s.git = $g
 	Write-Host "GitHub hesabı denetleniyor..."
 	$s.github = Get-Writer
@@ -246,7 +255,8 @@ function Get-Status {
 	}
 	if ($live) { foreach ($t in @(Get-CodeWarnings $live $s.taban)) { $w += [ordered]@{ metin = $t; eylem = "" } } }
 	if ($g.geri -gt 0) { $w += [ordered]@{ metin = "GitHub'da bu bilgisayarda olmayan $($g.geri) commit var."; eylem = "kod_al" } }
-	if (-not $g.fetch_ok) { $w += [ordered]@{ metin = "Kod deposu denetlenemedi (git fetch başarısız); commit bilgisi eski olabilir."; eylem = "" } }
+	if (-not $g.var) { $w += [ordered]@{ metin = "Git kurulu değil — kod/commit durumu ve 'Kodu al' çalışmaz."; eylem = "" } }
+	elseif (-not $g.fetch_ok) { $w += [ordered]@{ metin = "Kod deposu denetlenemedi (git fetch başarısız); commit bilgisi eski olabilir."; eylem = "" } }
 	if ($g.surum_commitsiz) { $w += [ordered]@{ metin = "Sürüm numarası değişti ama commit'lenmedi; diğer bilgisayar yeni sürümü bilmez."; eylem = "surum_gonder" } }
 	if (-not $s.taban.var) { $w += [ordered]@{ metin = "base_$($local.base).pck bu bilgisayarda yok, yama hazırlanamaz. Diğer bilgisayarın _release klasöründen kopyala."; eylem = "" } }
 	if (-not $s.godot) { $w += [ordered]@{ metin = "Godot bulunamadı: $godot (GODOT ortam değişkeniyle yolunu ver)."; eylem = "" } }
@@ -345,6 +355,7 @@ function Remove-Queued {
 }
 
 function Invoke-GitShown([string[]]$A) {
+	if (-not (Test-Tool "git")) { throw "Git kurulu değil." }
 	$ErrorActionPreference = "Continue"
 	& git -C $root @A | Out-Host
 	if ($LASTEXITCODE -ne 0) { throw "git $($A[0]) başarısız, ayrıntı günlükte." }

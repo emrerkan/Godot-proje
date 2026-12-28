@@ -11,6 +11,7 @@ const PICK_RADIUS := 1.3
 const PROXIMITY_SCRIPT := preload("res://scenes/world/ProximityReveal.gd")
 const SHIMMER_SHADER := preload("res://scenes/player/InvisibilityShimmer.gdshader")
 const MODEL_TARGET_SIZE := 0.65      # 3D modellerin en büyük eksen uzunluğu (m)
+const TRAP_MODEL_SCALE := 1.5        # Tuzak özel gücü 1.5x büyük görünür
 const MODEL_PATHS := {
 	0: "res://asset model/PowerUp_Grenade.glb",     # BOMBA
 	1: "res://asset model/PowerUp_Health.glb",      # SAĞLIK
@@ -24,7 +25,8 @@ const MODEL_PATHS := {
 	9: "res://asset model/PowerUp_TrapBreaker.glb", # TUZAK ÇÖZÜCÜ
 }
 
-## Yeni güç tipleri (PowerupManager.Type ile aynı index)
+## Güç tipleri (PowerupManager.Type ile aynı index)
+const TYPE_TRAP := 6
 const TYPE_INVIS := 7
 const TYPE_SPECIAL_GUN := 8
 const TYPE_TRAP_BREAKER := 9
@@ -158,7 +160,8 @@ func _add_3d_model(scene: PackedScene) -> bool:
 		model.position -= bounds.get_center()
 		var max_extent := maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
 		if max_extent > 0.0001:
-			wrapper.scale = Vector3.ONE * (MODEL_TARGET_SIZE / max_extent)
+			var target_size := MODEL_TARGET_SIZE * (TRAP_MODEL_SCALE if item_type == TYPE_TRAP else 1.0)
+			wrapper.scale = Vector3.ONE * (target_size / max_extent)
 	if item_type == TYPE_SPECIAL_GUN:
 		wrapper.rotation.z = deg_to_rad(8.0)  # özel silah hafif yukarı eğik sunulur
 	return true
@@ -197,7 +200,8 @@ func _build_fallback_visual(glow: StandardMaterial3D, color: Color) -> void:
 			cap.radius = 0.15
 			cap.height = 0.55
 			core.mesh = cap
-		6:  # tuzak — disk + çarpı (yedek)
+		TYPE_TRAP:  # tuzak — disk + çarpı (yedek)
+			_visual.scale = Vector3.ONE * TRAP_MODEL_SCALE
 			var disk := CylinderMesh.new()
 			disk.top_radius = 0.3
 			disk.bottom_radius = 0.3
