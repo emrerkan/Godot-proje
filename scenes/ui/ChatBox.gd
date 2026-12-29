@@ -24,6 +24,8 @@ static var is_typing := false
 var mode: Mode = Mode.LOBBY
 ## HUD menü/oyun sonu ekranı açıkken false yapar
 var enabled := true
+## LOBBY: ölçü çarpanı (Lobby 1920×1080 tasarımını ekrana oranlar); GAME modunda 1
+var ui_k := 1.0
 
 var _log: RichTextLabel
 var _input_row: HBoxContainer
@@ -39,8 +41,8 @@ var _style_closed: StyleBoxFlat
 
 func _ready() -> void:
 	var is_lobby := mode == Mode.LOBBY
-	_style_open = UITheme.style(UITheme.SURFACE if is_lobby else Color(UITheme.BG, 0.82), 20, UITheme.BORDER, 1,
-		18 if is_lobby else 20, 14 if is_lobby else 17)
+	_style_open = UITheme.style(Color(0.043, 0.055, 0.075, 0.8) if is_lobby else Color(UITheme.BG, 0.82), UITheme.RADIUS if is_lobby else 20,
+		Color(1, 1, 1, 0.18) if is_lobby else UITheme.BORDER, 1, 20 * ui_k if is_lobby else 20.0, 16 * ui_k if is_lobby else 17.0)
 	_style_closed = UITheme.style(Color.TRANSPARENT, 20, Color.TRANSPARENT, 0, 20, 17)
 
 	var box := VBoxContainer.new()
@@ -50,10 +52,10 @@ func _ready() -> void:
 	if is_lobby:
 		var head := HBoxContainer.new()
 		box.add_child(head)
-		var cap := UITheme.label("SOHBET", 16, UITheme.TEXT_DIM, UITheme.font_caps)
+		var cap := UITheme.label("SOHBET", roundi(18 * ui_k), UITheme.TEXT_DIM, UITheme.font_caps)
 		cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(cap)
-		head.add_child(UITheme.label("TAB: KANAL", 14, Color(UITheme.TEXT_DIM, 0.6), UITheme.font_caps))
+		head.add_child(UITheme.label("TAB: KANAL", roundi(17 * ui_k), Color(UITheme.TEXT_DIM, 0.75), UITheme.font_caps))
 
 	_log = RichTextLabel.new()
 	_log.bbcode_enabled = true
@@ -72,7 +74,7 @@ func _ready() -> void:
 		_log.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	else:
 		_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var font_sz := 19 if is_lobby else 22
+	var font_sz := roundi(20 * ui_k) if is_lobby else 22
 	_log.add_theme_font_size_override("normal_font_size", font_sz)
 	_log.add_theme_font_override("bold_font", UITheme.font_bold)
 	_log.add_theme_font_size_override("bold_font_size", font_sz)
@@ -86,10 +88,10 @@ func _ready() -> void:
 	box.add_child(_input_row)
 
 	_channel_btn = Button.new()
-	_channel_btn.custom_minimum_size = Vector2(112 if is_lobby else 130, 0)
+	_channel_btn.custom_minimum_size = Vector2(112 * ui_k if is_lobby else 130.0, 0)
 	_channel_btn.focus_mode = Control.FOCUS_NONE
 	_channel_btn.add_theme_font_override("font", UITheme.font_caps)
-	_channel_btn.add_theme_font_size_override("font_size", 15 if is_lobby else 17)
+	_channel_btn.add_theme_font_size_override("font_size", roundi(17 * ui_k) if is_lobby else 17)
 	_channel_btn.tooltip_text = "Kanal değiştir (Tab)"
 	_channel_btn.pressed.connect(_toggle_channel)
 	_input_row.add_child(_channel_btn)
@@ -100,8 +102,8 @@ func _ready() -> void:
 	_line.placeholder_text = "Mesaj yaz…  (Enter)"
 	_line.add_theme_font_size_override("font_size", font_sz)
 	if is_lobby:
-		_line.add_theme_stylebox_override("normal", UITheme.style(Color(0, 0, 0, 0.3), UITheme.RADIUS, UITheme.BORDER, 1, 16, 10))
-		_line.add_theme_stylebox_override("focus", UITheme.style(Color(0, 0, 0, 0.4), UITheme.RADIUS, Color(1, 1, 1, 0.75), 1, 16, 10))
+		_line.add_theme_stylebox_override("normal", UITheme.style(Color(0, 0, 0, 0.3), UITheme.RADIUS, UITheme.BORDER, 1, 16 * ui_k, 10 * ui_k))
+		_line.add_theme_stylebox_override("focus", UITheme.style(Color(0, 0, 0, 0.4), UITheme.RADIUS, Color(1, 1, 1, 0.75), 1, 16 * ui_k, 10 * ui_k))
 	_line.context_menu_enabled = false
 	_line.text_submitted.connect(_on_submit)
 	_line.focus_entered.connect(func() -> void: is_typing = true)
@@ -238,8 +240,8 @@ func _update_channel_btn() -> void:
 	var col := TeamManager.get_color(team_id) if _channel == "team" else UITheme.TEXT
 	_channel_btn.text = "TAKIM" if _channel == "team" else "HERKES"
 	var is_lobby := mode == Mode.LOBBY
-	var st := UITheme.style(Color(col, 0.14), 10 if is_lobby else 13, Color(col, 0.5), 1,
-		11 if is_lobby else 13, 8 if is_lobby else 10)
+	var st := UITheme.style(Color(col, 0.14), UITheme.RADIUS if is_lobby else 13, Color(col, 0.5), 1,
+		11 * ui_k if is_lobby else 13.0, 8 * ui_k if is_lobby else 10.0)
 	for key: String in ["normal", "hover", "pressed"]:
 		_channel_btn.add_theme_stylebox_override(key, st)
 	for key: String in ["font_color", "font_hover_color", "font_pressed_color"]:

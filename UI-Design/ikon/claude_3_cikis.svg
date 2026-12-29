@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1024" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0a0d10"/><stop offset="1" stop-color="#171c21"/></linearGradient>
+<radialGradient id="door" cx="512" cy="380" r="480" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff6e0"/><stop offset=".4" stop-color="#ffc163"/><stop offset="1" stop-color="#f38a14"/></radialGradient>
+<linearGradient id="floor" x1="0" y1="740" x2="0" y2="1024" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffa733"/><stop offset="1" stop-color="#8a4504"/></linearGradient>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="60"/></filter>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<rect x="240" y="70" width="544" height="690" fill="#ff9d25" opacity=".55" filter="url(#glow)"/>
+<path d="M262 740 H762 L1010 1024 H14 Z" fill="url(#floor)"/>
+<rect x="262" y="90" width="500" height="652" fill="url(#door)"/>
+<path d="M396 800 L250 1024 H440 L512 850 L584 1024 H774 L628 800 Z" fill="#07090b"/>
+<g fill="#07090b" stroke="#07090b" stroke-linejoin="round" stroke-linecap="round">
+<path d="M446 236 Q446 158 512 158 Q578 158 578 236 L586 262 H572 Q570 316 512 322 Q454 316 452 262 H438 Z"/>
+<path d="M476 300 H548 L556 330 L618 352 L606 560 H418 L406 352 L468 330 Z" stroke-width="16"/>
+<path d="M412 376 L366 478 L430 548 M612 376 L662 470 L590 500" fill="none" stroke-width="66"/>
+<path d="M418 540 H606 L616 610 L640 810 H560 L512 640 L464 810 H384 L408 610 Z" stroke-width="12"/>
+<path d="M352 440 L388 408 L470 470 L700 604 L752 640 L742 658 L684 630 L560 566 L534 610 L506 596 L520 544 L430 500 Z" stroke-width="6"/>
+</g>
+</svg>

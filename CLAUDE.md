@@ -187,7 +187,7 @@ MenuBackground3D: PERFORMANS ayarlı (`RENDER_SCALE` 0.6 bilinear, MSAA yok, hac
 menü iGPU'da pahalıydı. NetworkManager `_notification`: odakta olmayan pencere `UNFOCUSED_MAX_FPS` 30. Font değişikliği bekliyor (kullanıcı: sonra).
 
 ## Botlar — `scenes/bots/BotBrain.gd` + `BotNav.gd` (class_name YOK, GameManager `load` eder)
-Host Lobby'de boş slota "+ BOT" (`Lobby._build_empty_slot` → `NetworkManager.add_bot(team)`, ✕ → `remove_bot`). Bot = ağda sahte oyuncu, SADECE host simüle eder.
+Host Lobby'de takımın ilk boş yuvasında "+ BOT" (`LobbyTeamCard` → `NetworkManager.add_bot(team)`, ✕ → `remove_bot`). Bot = ağda sahte oyuncu, SADECE host simüle eder.
 Bot id = `NetworkManager.BOT_ID_BASE` (2e9) + n — negatif değil (`<0` kodda "yok" sentineli); ENet peer id'si de 2e9'u aşabilir → kontrol HER ZAMAN `is_bot(id)`
 (players kaydındaki `is_bot` bayrağı), ham id karşılaştırması YOK. **Bot id'sine `rpc_id` ATILMAZ** (players döngülerinde atla: `_chat_deliver_to`), bot düğümünün yetkisi 1.
 `players[bot] = {name "BOT n", is_ready true, is_bot true, upgrades/powers {}}`; `assign_bot_characters` insanlar seçince takımda boş karakterden rastgele.
@@ -629,19 +629,14 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   CharacterSelect `duck` (sürer, -10 dB ≈ yarı ses), HUD `stop` (oyun başlayınca 1.5 sn söner) — kullanıcı isteği. Dosya `audio/music/background-music.mp3` (kullanıcının AI ile ürettiği),
   döngü, "Music" kanalı, -10 dB'ye 2.5 sn'de açılır; dosya yoksa sessiz. `NetworkManager.create_server/join_server`
   çağırır, `server_created`/`joined_server`/`connection_failed`/`kicked` sinyallerini dinler.
-- **Lobby.gd**: UI tamamen kodla (tscn sadece kök), UITheme paleti + MenuBackground3D (fare feneri `light_color` kendi takımına döner).
-  Üst: oda adı, oyuncu sayısı, oda kodu + Kopyala (`DisplayServer.clipboard_set`). 4 takım kartı × `get_team_size()` slot,
-  kartlar içerik kadar yüksek (SHRINK_BEGIN) (tıklanabilir → `request_change_team`; sınır host'ta da uygulanır).
-  Başlıkta ayar özeti (`_settings_summary`: format · harita · şifre) + sağ üstte **⚙ butonu** → `_open_settings()`:
-  tam ekran modal (`_settings_modal`, `BlurBackdrop.gdshader` ile bulanık+karartılmış arka plan, dışına tıkla/✕/ESC kapatır)
-  içinde **ODA AYARLARI** kartı (`_build_settings_panel`; 2026-12-23: ODA KUR ile aynı 1620×840 yatay düzen, solda `MapPreviewBanner`, sağda `SegmentPicker.gd` =
-  yan yana düğmeli tek seçim, OptionButton ile aynı adlar; açıklamalar `_setting_notes`, alt şerit sabit). **TASLAK mantığı:** kontroller (harita, seçiciler,
-  yeni şifre LineEdit, "Şifreyi kaldır" toggle) sadece taslağı değiştirir → `_update_draft_ui` farkı hesaplar (KAYDET aktif/pasif; özet metni gizli),
-  **KAYDET** (`_on_save_settings`) hepsini birlikte `NetworkManager.set_*` ile uygular; **Kapat**/✕/ESC/dışına tıklama taslağı atar.
-  Açılışta `_load_draft` mevcut ayarlardan doldurur. Host dışı salt-okunur (KAYDET gizli). `_refresh_settings` sadece başlık özeti.
-  Alt: sohbet | takımsızlar + hazır/başlat.
-  `_refresh_player_list()` → `player_list_updated`'e bağlı, takım seçmeyenler (team_id<0) alt şeritte.
-  Hazır durumu local değişken değil `players[local]["is_ready"]`'den okunur. Start: `_are_teams_balanced()` + herkes ready.
+- **Lobby.gd** = "Kart Okuyucu Rafı" (2026-12-29, kullanıcı seçimi: `UI-Design/lobi_kart_okuyucu_rafi.html`): UI kodla, MenuBackground3D (fare feneri kendi takımının rengine döner).
+  Yerleşim 1920×1080 MUTLAK tasarım pikseli × `_k` (`_fit_layout`, UI ölçeği etkisiz); düğüm ÖLÇEKLENMEZ (yazı keskin), `_k` değişince `_rebuild_stage`. Üstte YALNIZ oda adı + oda kodu/KOPYALA/ARKADAŞ DAVET ET (Steam)/ODA AYARLARI (yalnız host)/AYRIL.
+  4 kart = `LobbyTeamCard.gd` (kartın her yerine tıkla → `request_change_team`; üzerine gelince ilk boş yuvada kendi adın; `refresh(members, size, can_add_bot, my_name, fresh)` yalnız değişen yuvayı yeniden kurar; eğik kartta dolu çubuk `_bar` ile çizilir, draw_rect basamak yapar).
+  Altında takım seçmeyenler şeridi, sağda harita resmi + ODA AYARLARI özeti (`_refresh_settings`: Oyuncu, Format, Oyun modu, Güçler, Silah, bot varsa Botlar), altta sohbet (`ChatBox.ui_k`) | üç şart (`_set_check`) + HAZIRIM/OYUNU BAŞLAT.
+  **Kurallar (kullanıcı):** yuva yüksekliği her formatta aynı; KATIL düğmesi, takım sembolü, toplu bot düğmesi, "eksik oyuncu" yazısı YOK; hazır yuva = takım rengi, hazır değil = beyaz; HAZIRSIN düğmesi BEYAZ;
+  mod yazısı "TAKIMLI / 2 KARTLI", "TAKIMLI / 30 DK", "HERKES TEK / 1 KARTLI", "HERKES TEK / 30 DK" (`_mode_text`; ekranda "ÖLÜM MAÇI"/"DEATHMATCH" yazılmaz, kodda `deathmatch` kalır).
+  **ODA AYARLARI penceresi** `_open_settings()`: bulanık arka planlı modal (dışına tıkla/✕/ESC kapatır), 1620×840, solda `MapPreviewBanner`, sağda `SegmentPicker.gd`. **TASLAK mantığı:** kontroller sadece taslağı değiştirir → `_update_draft_ui` farkı hesaplar,
+  **KAYDET** (`_on_save_settings`) hepsini birlikte `NetworkManager.set_*` ile uygular; kapatmak taslağı atar. Açılışta `_load_draft`.
 - **MenuBackground3D.gd** (SubViewportContainer, `preload(...).new()` — MainMenu + Lobby en alta ekler, üstüne `MenuOverlay.gdshader`
   vinyeti): kendi World3D'li SubViewport; `MenuFloor.gdshader` ızgara zemin (lit, çizgiler ışıkta belirgin), `SOLDIER_COUNT=5`
   Survivalist asker (`apply_outfit` farklı karakterler, Player ile aynı modifier zinciri UpperBodyLayer(AimIdle) → SpineTwist →

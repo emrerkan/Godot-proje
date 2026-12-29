@@ -912,7 +912,7 @@ func _build_match_info(team_id: int) -> Control:
 	row1.add_theme_constant_override("separation", 8)
 	row1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row1.add_child(UITheme.label("MOD:" if is_dm else "TAKIM:", 15, UITheme.TEXT_DIM, UITheme.font_caps))
-	var team_val := "DEATHMATCH  ·  HERKES TEK" if is_dm else UITheme.team_tag(team_id)
+	var team_val := "HERKES TEK" if is_dm else UITheme.team_tag(team_id)
 	row1.add_child(UITheme.label(team_val, 16, UITheme.ACCENT if is_dm else _team_color, UITheme.font_bold))
 	box.add_child(row1)
 

@@ -1531,11 +1531,11 @@ func _build_create_page() -> Control:
 	duo.add_theme_constant_override("separation", 20)
 	page.add_child(duo)
 
-	# Oyun modu: TAKIMLI / ÖLÜM MAÇI
+	# Oyun modu: TAKIMLI / HERKES TEK
 	var pm_row := HBoxContainer.new()
 	pm_row.add_theme_constant_override("separation", 10)
 	var pm_group := ButtonGroup.new()
-	var pm_defs: Array[Array] = [["team", "TAKIMLI"], ["deathmatch", "ÖLÜM MAÇI"]]
+	var pm_defs: Array[Array] = [["team", "TAKIMLI"], ["deathmatch", "HERKES TEK"]]
 	for pi in pm_defs.size():
 		var pb := Button.new()
 		pb.text = pm_defs[pi][1]
@@ -1551,7 +1551,7 @@ func _build_create_page() -> Control:
 		pm_row.add_child(pb)
 		_play_mode_buttons.append(pb)
 	duo.add_child(_caption_field("OYUN MODU", _make_note("play"), pm_row,
-		"TAKIMLI: 4 takım halinde mücadele edilir.\nÖLÜM MAÇI: Herkes tek başına savaşır, takım arkadaşı yoktur."))
+		"TAKIMLI: 4 takım halinde mücadele edilir.\nHERKES TEK: Herkes tek başına savaşır, takım arkadaşı yoktur."))
 
 	# Silah modu: NORMAL / SADECE BIÇAK
 	var weapon_seg := HBoxContainer.new()
@@ -1681,7 +1681,7 @@ func _update_create_summary() -> void:
 	var parts: PackedStringArray = [
 		tr(String(NetworkManager.MAPS[_map_banner.selected]["name"])),
 		NetworkManager.get_format_text(_team_size),
-		tr("ölüm maçı") if dm else tr("takımlı"),
+		tr("herkes tek") if dm else tr("takımlı"),
 		(tr("%d dk") % _match_minutes) if timed else (tr("%d kart") % (1 if dm else _card_count)),
 	]
 	if _weapon_mode == "knife":
@@ -1887,7 +1887,7 @@ func _room_detail_text(room: Dictionary, team_size: int, code: String) -> String
 	var wm := str(room.get("win_mode", "cards"))
 	var parts: PackedStringArray = [NetworkManager.get_format_text(team_size)]
 	if wm == "deathmatch" or str(room.get("play_mode", "team")) == "deathmatch":
-		parts.append(tr("ölüm maçı"))
+		parts.append(tr("herkes tek"))
 	if wm in ["timed", "deathmatch"]:
 		parts.append(tr("%d dk") % int(room.get("match_minutes", 10)))
 	else:

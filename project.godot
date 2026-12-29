@@ -18,7 +18,9 @@ config/name="TacticalDark"
 config/description="4-team top-down 3D tactical shooter with dynamic lighting"
 run/main_scene="res://scenes/main/Main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
-config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.045, 0.052, 0.06, 1)
+boot_splash/show_image=false
+config/icon="res://icon.png"
 
 [autoload]
 

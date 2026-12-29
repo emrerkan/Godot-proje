@@ -1,8 +1,9 @@
 ## Lobby.gd
-## Oda içi bekleme ekranı: 4 tıklanabilir takım kartı (slot sayısı = takım boyutu, kompakt), alt bölümde
-## sohbet | ODA AYARLARI (harita, takım boyutu 2v2v2v2-5v5v5v5, şifre — sadece host değiştirir) | takımsızlar +
-## hazır/başlat. UI tamamen kodla kurulur; görünüm UITheme'den gelir,
-## arka plan MainMenu ile aynı MenuBackground3D (fenerli askerler; fare feneri kendi takımının rengine döner).
+## Oda içi bekleme ekranı — "Kart Okuyucu Rafı" (kullanıcı seçimi: UI-Design/lobi_kart_okuyucu_rafi.html): dört takım kartı
+## (LobbyTeamCard.gd; karta tıkla = takıma geç), altında takım seçmeyenler şeridi, sağda harita + oda ayarları özeti,
+## altta sohbet | başlatma şartları + HAZIRIM/BAŞLAT. Yerleşim 1920×1080 tasarım pikseli × `_k` (UI ölçeği etkisiz, profil gibi);
+## düğüm ölçeklenmez, boyut değişince `_rebuild_stage` yeniden kurar. ODA AYARLARI penceresi (taslak) sadece host'ta açılır.
+## Arka plan MainMenu ile aynı MenuBackground3D (fenerli askerler; fare feneri kendi takımının rengine döner).
 
 extends Control
 
@@ -28,8 +29,6 @@ var _pw_input: LineEdit
 var _pw_row: HBoxContainer
 var _pw_remove: Button
 var _settings_hint: Label
-var _settings_summary: Label
-const SUMMARY_GAP := "     "   # başlık özetindeki öğeler arası boşluk
 var _draft_note: Label
 var _save_btn: Button
 var _settings_modal: Control
@@ -38,10 +37,15 @@ var _settings_body: HBoxContainer
 var _setting_notes: Dictionary = {}   # "size"/"play"/"weapon"/"win"/"power" → Label (başlığın sağındaki açıklama)
 var _blur_mat: ShaderMaterial
 
-var _margin: MarginContainer
-var _root_box: VBoxContainer
-var _team_row: HBoxContainer
-var _right_col: VBoxContainer
+const TEAM_CARD := preload("res://scenes/ui/LobbyTeamCard.gd")
+const MAP_THUMB := preload("res://scenes/ui/MapThumb.gd")
+const FRAME_SIZE := Vector2(1920, 1080)
+const CARD_STEP := 366.0                          # kart genişliği 312 + ara 54
+const PANEL_BG := Color(0.043, 0.055, 0.075, 0.8)
+const PANEL_LINE := Color(1, 1, 1, 0.18)
+var _k := 1.0                                     # 1920×1080 → mantıksal piksel çarpanı
+var _stage: Control
+var _semi: FontVariation                          # yarı kalın, dar aralıklı (küçük etiketler)
 
 const MENU_BACKGROUND := preload("res://scenes/ui/MenuBackground3D.gd")
 const MENU_OVERLAY := preload("res://scenes/ui/MenuOverlay.gdshader")
@@ -52,17 +56,21 @@ var _room_name_lbl: Label
 var _room_code_lbl: Label
 var _invite_btn: Button
 var _copy_btn: Button
-var _player_count_lbl: Label
+var _settings_btn: Button
 
-var _teams: Array[Dictionary] = []   # her eleman: {panel, count_lbl, slots, footer, footer_lbl}
-var _hovered_team := -1
-
+var _cards: Array[TEAM_CARD] = []
+var _team_of: Dictionary = {}          # peer → son görülen takım (yeni oturan için takılma animasyonu)
+var _dock: Control
 var _unassigned_row: HBoxContainer
-var _check_balance: Label
-var _check_ready: Label
+var _join_hint: Label
+var _map_photo: TextureRect
+var _map_name: Label
+var _lock_lbl: Label
+var _rules: VBoxContainer
+var _checks: Array[Label] = []         # takım seçildi / takımlar eşit / herkes hazır
 var _ready_btn: Button
 var _start_btn: Button
-var _host_hint: Label
+var _wait_lbl: Label
 
 
 func _ready() -> void:
@@ -73,10 +81,9 @@ func _ready() -> void:
 	NetworkManager.room_settings_changed.connect(_on_settings_changed)
 	GameManager.game_started.connect(_on_game_started)
 
+	_semi = UITheme.font_caps.duplicate() as FontVariation
+	_semi.spacing_glyph = 1
 	_build_ui()
-	_update_room_info()
-	_refresh_settings()
-	_refresh_player_list()
 
 
 func _process(delta: float) -> void:
@@ -106,78 +113,312 @@ func _build_ui() -> void:
 	overlay.material = om
 	add_child(overlay)
 
-	_margin = MarginContainer.new()
-	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_margin)
-
-	_root_box = VBoxContainer.new()
-	_margin.add_child(_root_box)
-
-	_root_box.add_child(_build_header())
-
-	# Takım kartları: içerik kadar yükseklik (slot sayısı = takım boyutu) — boş alan alt bölüme kalır
-	_team_row = HBoxContainer.new()
-	_root_box.add_child(_team_row)
-	for i in range(NetworkManager.TEAM_COUNT):
-		_team_row.add_child(_build_team_card(i))
-
-	# Alt bölüm: sol altta kompakt sohbet, sağ altta takımsızlar + hazır/başlat (ortası 3D arka plana açık)
-	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 23)
-	bottom.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root_box.add_child(bottom)
-
-	_chat = ChatBox.new()
-	_chat.mode = ChatBox.Mode.LOBBY
-	# Kalan dikey alanı doldurur; sabit yüksekliğe zorlamaz (%120 UI ölçeğinde ve 5v5v5v5'te taşmayı önler)
-	_chat.custom_minimum_size = Vector2(560, 180)
-	_chat.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_chat.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	bottom.add_child(_chat)
-
-	var mid_spacer := Control.new()
-	mid_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom.add_child(mid_spacer)
-
-	_right_col = VBoxContainer.new()
-	_right_col.add_theme_constant_override("separation", 14)
-	_right_col.custom_minimum_size = Vector2(520, 0)
-	_right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_right_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom.add_child(_right_col)
-	var fill := Control.new()
-	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_right_col.add_child(fill)
-	_right_col.add_child(_build_unassigned_strip())
-	_right_col.add_child(_build_bottom_bar())
-
-	# Ayarlar penceresi en üstte (⚙ ile açılır, arka plan bulanıklaşır)
+	_stage = Control.new()
+	add_child(_stage)
+	# Ayarlar penceresi en üstte (ODA AYARLARI ile açılır, arka plan bulanıklaşır)
 	_build_settings_modal()
 	_fit_layout()
 	get_viewport().size_changed.connect(_fit_layout)
 
 
-## Tüm UI ölçeklerinde (%80–%120) ve ekran boyutlarında lobi + ayar modalının taşmamasını sağlar
+## Tasarım ekrana orantılı sığar (UI ölçeğinden bağımsız); boyut değişince yeniden kurulur
 func _fit_layout() -> void:
-	if _margin == null:
+	if _stage == null:
 		return
 	var vp := get_viewport_rect().size
-	var compact := vp.y < 980.0
-	var side := 44 if compact else 60
-	_margin.add_theme_constant_override("margin_left", side)
-	_margin.add_theme_constant_override("margin_right", side)
-	_margin.add_theme_constant_override("margin_top", 26 if compact else 43)
-	_margin.add_theme_constant_override("margin_bottom", 22 if compact else 37)
-	_root_box.add_theme_constant_override("separation", 16 if compact else 27)
-	_team_row.add_theme_constant_override("separation", 16 if compact else 23)
-	if _chat != null:
-		_chat.custom_minimum_size = Vector2(clampf(vp.x * 0.44, 480.0, 850.0), 180.0)
-	if _right_col != null:
-		_right_col.custom_minimum_size = Vector2(clampf(vp.x * 0.34, 480.0, 550.0), 0.0)
+	var k := minf(vp.x / FRAME_SIZE.x, vp.y / FRAME_SIZE.y)
+	if k <= 0.0:
+		return
+	if _chat == null or not is_equal_approx(k, _k):
+		_k = k
+		_rebuild_stage()
+	_stage.size = FRAME_SIZE * _k
+	_stage.position = ((vp - _stage.size) * 0.5).round()
 	_fit_settings_card()
+
+
+func _rebuild_stage() -> void:
+	for c in _stage.get_children():
+		_stage.remove_child(c)
+		c.queue_free()
+	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cards.clear()
+	_checks.clear()
+	_team_of.clear()
+	_build_top()
+	_build_dock()
+	for i in NetworkManager.TEAM_COUNT:
+		var card := TEAM_CARD.new()
+		_stage.add_child(card)
+		card.setup(i, _k, _semi)
+		card.position = (Vector2(48.0 + CARD_STEP * i, 138.0) * _k).round()
+		card.join_requested.connect(func() -> void: NetworkManager.request_change_team(i))
+		card.bot_add_requested.connect(_on_add_bot.bind(i))
+		card.bot_remove_requested.connect(_on_remove_bot)
+		_cards.append(card)
+	_build_side()
+	_chat = ChatBox.new()
+	_chat.mode = ChatBox.Mode.LOBBY
+	_chat.ui_k = _k
+	_chat.enabled = not _settings_modal.visible
+	_stage.add_child(_chat)
+	_place(_chat, Rect2(48, 718, 1020, 318))
+	_build_launch()
+	_update_room_info()
+	_refresh_settings()
+	_refresh_player_list()
+
+
+# ── Yerleşim yardımcıları (tasarım pikseli alır) ──
+
+func _place(c: Control, r: Rect2) -> void:
+	c.position = (r.position * _k).round()
+	c.size = (r.size * _k).round()
+
+
+func _fs(px: float) -> int:
+	return roundi(px * _k)
+
+
+func _text(text: String, px: float, col: Color = UITheme.TEXT, font: Font = null) -> Label:
+	var l := UITheme.label(text, _fs(px), col, font)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
+
+
+func _panel(r: Rect2, mh: float, mv: float) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UITheme.style(PANEL_BG, UITheme.RADIUS, PANEL_LINE, 1, mh * _k, mv * _k))
+	_stage.add_child(p)
+	_place(p, r)
+	return p
+
+
+## Sol üst + sağ alt köşe braketi
+func _corner_brackets(target: Control, color: Color, length: float) -> void:
+	var l := length * _k
+	var w := maxf(2.0, 2.0 * _k)
+	target.draw.connect(func() -> void:
+		var e := target.size
+		target.draw_rect(Rect2(-1, -1, l, w), color)
+		target.draw_rect(Rect2(-1, -1, w, l), color)
+		target.draw_rect(Rect2(e.x - l + 1, e.y - w + 1, l, w), color)
+		target.draw_rect(Rect2(e.x - w + 1, e.y - l + 1, w, l), color))
+
+
+func _flat_button(text: String, px: float, pad: float, bg: Color = PANEL_BG) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_override("font", _semi)
+	b.add_theme_font_size_override("font_size", _fs(px))
+	b.add_theme_stylebox_override("normal", UITheme.style(bg, 4, Color(1, 1, 1, 0.22), 1, pad * _k, 0))
+	b.add_theme_stylebox_override("hover", UITheme.style(Color(0.15, 0.165, 0.185, 0.9), 4, Color.WHITE, 1, pad * _k, 0))
+	b.add_theme_stylebox_override("pressed", UITheme.style(Color(0.1, 0.115, 0.135, 0.9), 4, Color.WHITE, 1, pad * _k, 0))
+	return b
+
+
+## Üst sıra: solda yalnız oda adı (kullanıcı), sağda oda kodu + düğmeler
+func _build_top() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", _fs(10))
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(row)
+	_place(row, Rect2(48, 37, 1824, 54))
+
+	_room_name_lbl = _text("", 36, UITheme.TEXT, UITheme.font_bold)
+	_room_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_room_name_lbl.size_flags_vertical = Control.SIZE_FILL
+	_room_name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_room_name_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # oda adı kullanıcı metni
+	row.add_child(_room_name_lbl)
+
+	var code := PanelContainer.new()
+	var cs := UITheme.style(PANEL_BG, 0, Color(1, 1, 1, 0.22), 1, 0, 0)
+	cs.content_margin_left = 18.0 * _k
+	cs.content_margin_right = 8.0 * _k
+	code.add_theme_stylebox_override("panel", cs)
+	_corner_brackets(code, UITheme.ACCENT, 10)
+	row.add_child(code)
+	var cr := HBoxContainer.new()
+	cr.add_theme_constant_override("separation", _fs(14))
+	code.add_child(cr)
+	cr.add_child(_text("ODA KODU", 18, UITheme.TEXT_DIM, _semi))
+	_room_code_lbl = _text("", 28, UITheme.ACCENT, UITheme.font_mono)
+	_room_code_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	cr.add_child(_room_code_lbl)
+	_copy_btn = _flat_button("KOPYALA", 18, 14, Color(1, 1, 1, 0.05))
+	_copy_btn.custom_minimum_size = Vector2(148, 38) * _k
+	_copy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_copy_btn.pressed.connect(_on_copy_code)
+	cr.add_child(_copy_btn)
+
+	# Steam odasında: Steam arayüzünden arkadaş davet et (LAN'da yok)
+	_invite_btn = null
+	if RoomManager.is_steam() and SteamManager.is_available:
+		_invite_btn = _flat_button("ARKADAŞ DAVET ET", 18, 18)
+		_invite_btn.pressed.connect(_on_invite_pressed)
+		row.add_child(_invite_btn)
+	_settings_btn = _flat_button("ODA AYARLARI", 18, 18)
+	_settings_btn.pressed.connect(_open_settings)
+	row.add_child(_settings_btn)
+	var leave := _flat_button("AYRIL", 18, 18)
+	leave.tooltip_text = "Lobiden ayrıl (ESC)"
+	leave.pressed.connect(_on_back_pressed)
+	row.add_child(leave)
+
+
+## Kartların altındaki okuyucu şeridi: takım ışıkları + takım seçmeyenler
+func _build_dock() -> void:
+	_dock = _panel(Rect2(48, 646, 1410, 52), 20, 0)
+	_dock.draw.connect(_draw_leds)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", _fs(16))
+	_dock.add_child(row)
+	row.add_child(_text("TAKIM SEÇMEYENLER", 18, UITheme.TEXT_DIM, _semi))
+	var clip := ScrollContainer.new()   # çok kişi varsa taşmasın
+	clip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	clip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(clip)
+	_unassigned_row = HBoxContainer.new()
+	_unassigned_row.add_theme_constant_override("separation", _fs(10))
+	_unassigned_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	clip.add_child(_unassigned_row)
+	_join_hint = _text("Katılmak için bir karta tıkla", 18, UITheme.TEXT_DIM)
+	row.add_child(_join_hint)
+
+
+func _draw_leds() -> void:
+	var mine := _get_local_team()
+	for i in NetworkManager.TEAM_COUNT:
+		var inset := 18.0 if i == mine else 36.0
+		var r := Rect2(Vector2(CARD_STEP * i + inset, -2.0) * _k, Vector2(312.0 - inset * 2.0, 3.0) * _k)
+		var col := Color(1, 1, 1, 0.14)
+		if i == mine or NetworkManager.get_team_count(i) > 0:
+			col = Color(TeamManager.get_color(i), 1.0 if i == mine else 0.7)
+			_dock.draw_rect(r.grow(3.0 * _k), Color(col, 0.16))
+		_dock.draw_rect(r, col)
+
+
+## Sağ panel: harita resmi + ODA AYARLARI özeti
+func _build_side() -> void:
+	var panel := _panel(Rect2(1484, 130, 388, 568), 16, 16)
+	_corner_brackets(panel, Color(1, 1, 1, 0.55), 12)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", _fs(14))
+	panel.add_child(box)
+
+	var photo := Control.new()
+	photo.clip_contents = true
+	photo.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(photo)
+	_map_photo = TextureRect.new()
+	_map_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_map_photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_map_photo.self_modulate = Color(1.3, 1.3, 1.3)   # gece sahneleri panelde koyu kalıyor (MapPreviewBanner ile aynı)
+	photo.add_child(_map_photo)
+	_map_photo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0.03, 0.04, 0.055, 0.92)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.width = 4
+	gt.height = 128
+	gt.fill_to = Vector2(0, 1)
+	var shade := TextureRect.new()
+	shade.texture = gt
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	shade.offset_top = -120.0 * _k
+	var cap := VBoxContainer.new()
+	cap.add_theme_constant_override("separation", 0)
+	cap.alignment = BoxContainer.ALIGNMENT_END
+	photo.add_child(cap)
+	cap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cap.offset_left = 14.0 * _k
+	cap.offset_right = -14.0 * _k
+	cap.offset_bottom = -12.0 * _k
+	cap.add_child(_text("HARİTA", 18, UITheme.TEXT_DIM, _semi))
+	_map_name = _text("", 20, UITheme.TEXT, UITheme.font_bold)
+	_map_name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # kodda çevrilip büyütülüyor
+	_map_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	cap.add_child(_map_name)
+
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	head.custom_minimum_size.y = 30.0 * _k
+	head.draw.connect(func() -> void: head.draw_rect(Rect2(0, head.size.y - 1.0, head.size.x, 1), Color(1, 1, 1, 0.14)))
+	var title := _text("ODA AYARLARI", 18, UITheme.TEXT_DIM, _semi)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	_lock_lbl = _text("ŞİFRELİ", 17, UITheme.TEXT, _semi)
+	head.add_child(_lock_lbl)
+	_rules = VBoxContainer.new()
+	_rules.add_theme_constant_override("separation", _fs(8))
+	box.add_child(_rules)
+
+
+## Sağ alt: üç başlatma şartı + HAZIRIM / OYUNU BAŞLAT
+func _build_launch() -> void:
+	var panel := _panel(Rect2(1094, 718, 778, 318), 22, 18)
+	_corner_brackets(panel, Color(1, 1, 1, 0.55), 12)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", _fs(8))
+	panel.add_child(col)
+	for i in 3:
+		var row := HBoxContainer.new()
+		row.custom_minimum_size.y = 32.0 * _k
+		row.add_theme_constant_override("separation", _fs(12))
+		col.add_child(row)
+		var box := Control.new()
+		box.custom_minimum_size = Vector2(12, 12) * _k
+		box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(box)
+		var lbl := _text("", 19, UITheme.TEXT_DIM)
+		lbl.set_meta("ok", false)
+		row.add_child(lbl)
+		box.draw.connect(func() -> void:
+			var r := Rect2(Vector2.ZERO, box.size)
+			if lbl.get_meta("ok"):
+				box.draw_rect(r.grow(3.0 * _k), Color(1, 1, 1, 0.14))
+				box.draw_rect(r, Color.WHITE)
+			else:
+				box.draw_rect(r.grow(-0.5), Color(1, 1, 1, 0.45), false, 1.0))
+		lbl.set_meta("box", box)
+		_checks.append(lbl)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(fill)
+
+	var acts := HBoxContainer.new()
+	acts.add_theme_constant_override("separation", _fs(14))
+	acts.custom_minimum_size.y = 74.0 * _k
+	col.add_child(acts)
+	_ready_btn = Button.new()
+	_ready_btn.pressed.connect(_on_ready_btn_pressed)
+	_start_btn = Button.new()
+	_start_btn.text = "OYUNU BAŞLAT"
+	_start_btn.theme_type_variation = "PrimaryButton"
+	_start_btn.pressed.connect(_on_start_btn_pressed)
+	for b: Button in [_ready_btn, _start_btn]:
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.add_theme_font_size_override("font_size", _fs(23))
+		b.custom_minimum_size.x = 100.0 * _k   # iki düğme eşit genişlikte paylaşsın
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
+		acts.add_child(b)
+	_wait_lbl = _text("", 19, UITheme.TEXT_DIM, _semi)
+	_wait_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wait_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_wait_lbl.size_flags_vertical = Control.SIZE_FILL
+	_wait_lbl.custom_minimum_size.x = 100.0 * _k
+	_wait_lbl.clip_text = true
+	_wait_lbl.add_theme_stylebox_override("normal", UITheme.style(Color(0.04, 0.05, 0.07, 0.55), UITheme.RADIUS, Color(1, 1, 1, 0.14), 1, 0, 0))
+	acts.add_child(_wait_lbl)
 
 
 func _fit_settings_card() -> void:
@@ -186,207 +427,6 @@ func _fit_settings_card() -> void:
 	var vp := get_viewport_rect().size
 	_settings_card.custom_minimum_size = SETTINGS_CARD_SIZE.min(vp - Vector2(64, 64))
 	_settings_card.reset_size()
-
-
-func _build_header() -> Control:
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 20)
-
-	var title_box := VBoxContainer.new()
-	title_box.add_theme_constant_override("separation", 3)
-	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title_box)
-	title_box.add_child(UITheme.label("LOBİ", 18, UITheme.TEXT_DIM, UITheme.font_caps))
-	_room_name_lbl = UITheme.label("", 43, UITheme.TEXT, UITheme.font_bold)
-	_room_name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_room_name_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # oda adı kullanıcı metni
-	title_box.add_child(_room_name_lbl)
-	# Ayar özeti (format, harita, şifre; aralar SUMMARY_GAP, nokta/sembol yok — kullanıcı) — ayrıntılar ⚙ penceresinde
-	_settings_summary = UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps)
-	title_box.add_child(_settings_summary)
-
-	# Oyuncu sayısı
-	var count_chip := PanelContainer.new()
-	count_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	count_chip.add_theme_stylebox_override("panel", UITheme.style(UITheme.SURFACE, 20, UITheme.BORDER, 1, 23, 17))
-	var count_box := VBoxContainer.new()
-	count_box.add_theme_constant_override("separation", 0)
-	count_chip.add_child(count_box)
-	count_box.add_child(UITheme.label("OYUNCU", 17, UITheme.TEXT_DIM, UITheme.font_caps))
-	_player_count_lbl = UITheme.label("", 30, UITheme.TEXT, UITheme.font_mono)
-	count_box.add_child(_player_count_lbl)
-	header.add_child(count_chip)
-
-	# Oda kodu + kopyala
-	var code_chip := PanelContainer.new()
-	code_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	code_chip.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.ACCENT, 0.08), 17, Color(UITheme.ACCENT, 0.35), 1, 23, 17))
-	UITheme.add_brackets(code_chip, UITheme.ACCENT, 13)
-	var code_row := HBoxContainer.new()
-	code_row.add_theme_constant_override("separation", 23)
-	code_chip.add_child(code_row)
-	var code_box := VBoxContainer.new()
-	code_box.add_theme_constant_override("separation", 0)
-	code_row.add_child(code_box)
-	code_box.add_child(UITheme.label("ODA KODU", 17, UITheme.TEXT_DIM, UITheme.font_caps))
-	_room_code_lbl = UITheme.label("", 33, UITheme.ACCENT, UITheme.font_mono)
-	code_box.add_child(_room_code_lbl)
-	_copy_btn = Button.new()
-	_copy_btn.text = "Kopyala"
-	_copy_btn.theme_type_variation = "GhostButton"
-	_copy_btn.focus_mode = Control.FOCUS_NONE
-	_copy_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_copy_btn.pressed.connect(_on_copy_code)
-	code_row.add_child(_copy_btn)
-	# Steam odasında: Steam arayüzünden arkadaş davet et (LAN'da gizli)
-	if RoomManager.is_steam() and SteamManager.is_available:
-		_invite_btn = Button.new()
-		_invite_btn.text = "ARKADAŞ DAVET ET"
-		_invite_btn.theme_type_variation = "GhostButton"
-		_invite_btn.focus_mode = Control.FOCUS_NONE
-		_invite_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_invite_btn.pressed.connect(_on_invite_pressed)
-		code_row.add_child(_invite_btn)
-	header.add_child(code_chip)
-
-	var leave := Button.new()
-	leave.text = "←  Ayrıl"
-	leave.theme_type_variation = "GhostButton"
-	leave.tooltip_text = "Lobiden ayrıl (ESC)"
-	leave.focus_mode = Control.FOCUS_NONE
-	leave.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	leave.pressed.connect(_on_back_pressed)
-
-	# ⚙ Oda ayarları (sağ üst, oda bilgilerinin yanında)
-	var gear := Button.new()
-	gear.text = "⚙"
-	gear.tooltip_text = "Oda ayarları"
-	gear.focus_mode = Control.FOCUS_NONE
-	gear.custom_minimum_size = Vector2(77, 77)
-	gear.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	gear.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	gear.add_theme_font_size_override("font_size", 37)
-	gear.pressed.connect(_open_settings)
-	header.add_child(gear)
-	header.add_child(leave)
-	return header
-
-
-func _build_team_card(team_id: int) -> Control:
-	var color := TeamManager.get_color(team_id)
-
-	var panel := PanelContainer.new()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.gui_input.connect(_on_panel_input.bind(team_id))
-	panel.mouse_entered.connect(_on_team_hover.bind(team_id, true))
-	panel.mouse_exited.connect(_on_team_hover.bind(team_id, false))
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 0)
-	panel.add_child(box)
-
-	# Başlık: renk şeridi + isim + doluluk
-	var header := PanelContainer.new()
-	var hs := UITheme.style(Color(color, 0.12), 0, Color.TRANSPARENT, 0, 23, 15)
-	hs.corner_radius_top_left = 20
-	hs.border_width_top = 5
-	hs.border_color = color
-	header.add_theme_stylebox_override("panel", hs)
-	box.add_child(header)
-	var hrow := HBoxContainer.new()
-	header.add_child(hrow)
-	var name_box := VBoxContainer.new()
-	name_box.add_theme_constant_override("separation", 0)
-	name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hrow.add_child(name_box)
-	name_box.add_child(UITheme.label(UITheme.team_tag(team_id), 28, color, UITheme.font_title))
-	var count_lbl := UITheme.label("0/%d" % NetworkManager.get_team_size(), 23, UITheme.TEXT, UITheme.font_mono)
-	count_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hrow.add_child(count_lbl)
-
-	# Slotlar (kompakt — kart yüksekliği slot sayısı kadar)
-	var slots_margin := MarginContainer.new()
-	for side: String in ["left", "right"]:
-		slots_margin.add_theme_constant_override("margin_" + side, 10)
-	slots_margin.add_theme_constant_override("margin_top", 10)
-	slots_margin.add_theme_constant_override("margin_bottom", 10)
-	box.add_child(slots_margin)
-	var slots := VBoxContainer.new()
-	slots.add_theme_constant_override("separation", 7)
-	slots_margin.add_child(slots)
-
-	# Alt şerit
-	var footer := PanelContainer.new()
-	footer.custom_minimum_size = Vector2(0, 47)
-	box.add_child(footer)
-	var footer_lbl := UITheme.label("", 18, UITheme.TEXT_DIM, UITheme.font_caps)
-	footer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	footer_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	footer.add_child(footer_lbl)
-
-	_ignore_mouse_recursive(box)
-	_teams.append({"panel": panel, "count_lbl": count_lbl, "slots": slots, "footer": footer, "footer_lbl": footer_lbl})
-	return panel
-
-
-func _build_unassigned_strip() -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
-	var cap := UITheme.label("TAKIM SEÇMEYENLER", 17, UITheme.TEXT_DIM, UITheme.font_caps)
-	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(cap)
-	_unassigned_row = HBoxContainer.new()
-	_unassigned_row.add_theme_constant_override("separation", 13)
-	row.add_child(_unassigned_row)
-	return row
-
-
-func _build_bottom_bar() -> Control:
-	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", UITheme.style(UITheme.SURFACE, 23, UITheme.BORDER, 1, 27, 20))
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 17)
-	bar.add_child(col)
-
-	var checks := VBoxContainer.new()
-	checks.add_theme_constant_override("separation", 5)
-	col.add_child(checks)
-	_check_balance = UITheme.label("", 22, UITheme.TEXT_DIM)
-	checks.add_child(_check_balance)
-	_check_ready = UITheme.label("", 22, UITheme.TEXT_DIM)
-	checks.add_child(_check_ready)
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 17)
-	col.add_child(row)
-
-	_host_hint = UITheme.label("Oyunu oda sahibi başlatacak", 20, UITheme.TEXT_DIM)
-	_host_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_host_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(_host_hint)
-
-	_ready_btn = Button.new()
-	_ready_btn.custom_minimum_size = Vector2(233, 73)
-	_ready_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_ready_btn.focus_mode = Control.FOCUS_NONE
-	_ready_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_ready_btn.add_theme_font_size_override("font_size", 25)
-	_ready_btn.pressed.connect(_on_ready_btn_pressed)
-	row.add_child(_ready_btn)
-
-	_start_btn = Button.new()
-	_start_btn.text = "OYUNU BAŞLAT  ▶"
-	_start_btn.theme_type_variation = "PrimaryButton"
-	_start_btn.custom_minimum_size = Vector2(250, 73)
-	_start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_start_btn.focus_mode = Control.FOCUS_NONE
-	_start_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_start_btn.add_theme_font_size_override("font_size", 25)
-	_start_btn.pressed.connect(_on_start_btn_pressed)
-	row.add_child(_start_btn)
-	return bar
 
 
 ## ⚙ Ayarlar penceresi: tam ekran katman (bulanık + karartılmış arka plan, dışına tıklayınca/ESC kapanır)
@@ -513,7 +553,7 @@ func _build_settings_panel() -> Control:
 	var duo := HBoxContainer.new()
 	duo.add_theme_constant_override("separation", 20)
 	col.add_child(duo)
-	_play_mode_option = _make_picker(["TAKIMLI", "ÖLÜM MAÇI"])
+	_play_mode_option = _make_picker(["TAKIMLI", "HERKES TEK"])
 	duo.add_child(_setting_field("OYUN MODU", _play_mode_option, "play"))
 	_weapon_option = _make_picker(["NORMAL", "SADECE BIÇAK"])
 	duo.add_child(_setting_field("SİLAH", _weapon_option, "weapon"))
@@ -701,7 +741,7 @@ func _update_draft_ui() -> void:
 	var cur_pm: String = NetworkManager.get_play_mode()
 	var new_pm := "deathmatch" if _play_mode_option.selected == 1 else "team"
 	if new_pm != cur_pm:
-		changes.append(tr("mod → ölüm maçı") if new_pm == "deathmatch" else tr("mod → takımlı"))
+		changes.append(tr("mod → herkes tek") if new_pm == "deathmatch" else tr("mod → takımlı"))
 	var cur_mode: String = NetworkManager.get_win_mode()
 	var new_mode := "timed" if _mode_option.selected == 1 else "cards"
 	var new_minutes: int = _minutes_spin.get_value()
@@ -799,30 +839,47 @@ func _on_settings_changed() -> void:
 		_update_draft_ui()
 
 
-## Başlıktaki özet (pencere taslağına dokunmaz)
+## Sağ paneldeki harita + oda ayarları özeti (pencere taslağına dokunmaz)
 func _refresh_settings() -> void:
-	if _settings_summary == null:
+	if _rules == null:
 		return
-	var has_pw: bool = NetworkManager.room_settings.get("has_password", false)
-	var pow_mode := NetworkManager.get_power_mode()
-	var pow_tag := (SUMMARY_GAP + tr("SINIRSIZ GÜÇ")) if pow_mode == "unlimited" \
-		else ((SUMMARY_GAP + tr("ÖZEL GÜÇ KAPALI")) if pow_mode == "off" else "")
-	_settings_summary.text = "%s%s%s%s%s%s" % [NetworkManager.get_format_text(), SUMMARY_GAP, UITheme.upper_tr(tr(String(NetworkManager.get_map_info()["name"]))),
-		(SUMMARY_GAP + tr("🔒 ŞİFRELİ")) if has_pw else "",
-		(SUMMARY_GAP + tr("SADECE BIÇAK")) if NetworkManager.get_weapon_mode() == "knife" else "",
-		pow_tag]
-	var wm_sum := NetworkManager.get_win_mode()
+	var m := NetworkManager.get_map_info()
+	_map_photo.texture = MAP_THUMB.full_texture(String(m["id"]))
+	_map_name.text = UITheme.upper_tr(tr(String(m["name"])))
+	_lock_lbl.visible = NetworkManager.room_settings.get("has_password", false)
+	for c in _rules.get_children():
+		_rules.remove_child(c)
+		c.queue_free()
+	var has_bots := false
+	for pid: int in NetworkManager.players:
+		if NetworkManager.is_bot(pid):
+			has_bots = true
+	_add_rule("Oyuncu", "%d / %d" % [NetworkManager.players.size(), NetworkManager.get_max_players()])
+	_add_rule("Format", NetworkManager.get_format_text())
+	_add_rule("Oyun modu", _mode_text())
+	_add_rule("Güçler", POWER_MODE_NAMES[NetworkManager.get_power_mode()])
+	_add_rule("Silah", "SADECE BIÇAK" if NetworkManager.get_weapon_mode() == "knife" else "NORMAL")
+	if has_bots:
+		_add_rule("Botlar", BOT_DIFF_NAMES[NetworkManager.get_bot_difficulty()])
+
+
+func _add_rule(cap: String, value: String) -> void:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = 30.0 * _k
+	var c := _text(cap, 19, UITheme.TEXT_DIM)
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(c)
+	row.add_child(_text(value, 19, UITheme.TEXT, _semi))
+	_rules.add_child(row)
+
+
+## "TAKIMLI / 2 KARTLI", "HERKES TEK / 30 DK" (kullanıcının yazım biçimi)
+func _mode_text() -> String:
+	var timed := NetworkManager.get_win_mode() == "timed"
 	if NetworkManager.is_deathmatch():
-		if wm_sum == "timed":
-			_settings_summary.text += SUMMARY_GAP + tr("ÖLÜM MAÇI %d DK") % NetworkManager.get_match_minutes()
-		else:
-			_settings_summary.text += SUMMARY_GAP + tr("KARTLI ÖLÜM MAÇI")
-	elif wm_sum == "timed":
-		_settings_summary.text += SUMMARY_GAP + tr("SÜRELİ %d DK") % NetworkManager.get_match_minutes()
-	elif NetworkManager.get_card_count() > 1:
-		_settings_summary.text += SUMMARY_GAP + tr("%d KART") % NetworkManager.get_card_count()
-	if NetworkManager.get_bot_difficulty() != NetworkManager.BOT_DIFFICULTY_DEFAULT:
-		_settings_summary.text += SUMMARY_GAP + tr("BOTLAR %s") % tr(BOT_DIFF_NAMES[NetworkManager.get_bot_difficulty()])
+		return tr("HERKES TEK / %d DK") % NetworkManager.get_match_minutes() if timed else tr("HERKES TEK / 1 KARTLI")
+	return tr("TAKIMLI / %d DK") % NetworkManager.get_match_minutes() if timed \
+		else tr("TAKIMLI / %d KARTLI") % NetworkManager.get_card_count()
 
 
 ## Odanın kayıtlı güç ayarı (alan yoksa açık say)
@@ -831,97 +888,8 @@ func _current_powers() -> bool:
 
 
 # ─────────────────────────────────────────────
-#  Satır / slot oluşturucular
+#  Botlar
 # ─────────────────────────────────────────────
-
-func _build_player_slot(peer_id: int, data: Dictionary, team_color: Color, is_me: bool) -> Control:
-	var player_name: String = data.get("name", "???")
-	var ready_flag: bool = data.get("is_ready", false)
-
-	var slot := PanelContainer.new()
-	slot.custom_minimum_size = Vector2(0, 50)
-	var st := UITheme.style(Color(1, 1, 1, 0.04), 13, Color.TRANSPARENT, 0, 10, 5)
-	if is_me:
-		st.bg_color = Color(team_color, 0.14)
-		st.border_color = Color(team_color, 0.55)
-		st.set_border_width_all(1)
-	slot.add_theme_stylebox_override("panel", st)
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	slot.add_child(row)
-
-	row.add_child(_avatar(player_name, team_color))
-
-	var name_lbl := UITheme.label(player_name, 22, UITheme.TEXT, UITheme.font_bold if is_me else null)
-	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_lbl.clip_text = true
-	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	name_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # oyuncu adı çevrilmesin
-	row.add_child(name_lbl)
-
-	if peer_id == 1:
-		var host := UITheme.label("★", 20, UITheme.ACCENT)
-		host.tooltip_text = "Oda sahibi"
-		host.mouse_filter = Control.MOUSE_FILTER_PASS
-		host.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(host)
-
-	var bot: bool = NetworkManager.is_bot(peer_id)
-	if bot:
-		# Bot etiketi (soluk, kehribar değil) — botlar hep hazır
-		var tag := UITheme.label("BOT", 15, UITheme.TEXT_DIM, UITheme.font_caps)
-		tag.theme_type_variation = "DimLabel"
-		tag.add_theme_font_size_override("font_size", 15)
-		tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(tag)
-
-	row.add_child(_ready_pill(ready_flag or bot))
-
-	if bot and _can_edit_bots():
-		var remove := _small_ghost_button("✕")
-		remove.tooltip_text = "Botu çıkar"
-		remove.pressed.connect(_on_remove_bot.bind(peer_id))
-		row.add_child(remove)
-	return slot
-
-
-## team_id >= 0 → boş slotta "+ BOT" düğmesi (host); -1 → düz boş slot
-func _build_empty_slot(team_id: int = -1) -> Control:
-	var slot := PanelContainer.new()
-	slot.custom_minimum_size = Vector2(0, 50)
-	slot.add_theme_stylebox_override("panel", UITheme.style(Color.TRANSPARENT, 13, Color(1, 1, 1, 0.06), 1, 20, 5))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 13)
-	slot.add_child(row)
-	var lbl := UITheme.label("+   Boş slot", 20, Color(UITheme.TEXT_DIM, 0.55))
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(lbl)
-	if team_id >= 0:
-		var add := _small_ghost_button("+ BOT")
-		add.tooltip_text = "Bu takıma bot ekle"
-		add.pressed.connect(_on_add_bot.bind(team_id))
-		row.add_child(add)
-	return slot
-
-
-## Slot içine sığan küçük GhostButton (dikey boşluk dar, 50 px slot yüksekliği korunur)
-func _small_ghost_button(text: String) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.theme_type_variation = "GhostButton"
-	b.focus_mode = Control.FOCUS_NONE
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.add_theme_font_size_override("font_size", 17)
-	b.add_theme_font_override("font", UITheme.font_caps)
-	b.add_theme_stylebox_override("normal", UITheme.style(Color.TRANSPARENT, UITheme.RADIUS, Color(1, 1, 1, 0.14), 1, 13, 3))
-	b.add_theme_stylebox_override("hover", UITheme.style(Color(1, 1, 1, 0.08), UITheme.RADIUS, UITheme.BORDER, 1, 13, 3))
-	b.add_theme_stylebox_override("pressed", UITheme.style(Color(1, 1, 1, 0.12), UITheme.RADIUS, UITheme.BORDER, 1, 13, 3))
-	return b
-
 
 ## Bot ekle/çıkar: sadece host ve maç dışında
 func _can_edit_bots() -> bool:
@@ -940,57 +908,9 @@ func _on_remove_bot(peer_id: int) -> void:
 	NetworkManager.remove_bot(peer_id)
 
 
-## _ignore_mouse_recursive sonrası slotlardaki düğmeleri yeniden tıklanabilir yapar
-func _enable_slot_buttons(node: Node) -> void:
-	if node is BaseButton:
-		(node as Control).mouse_filter = Control.MOUSE_FILTER_STOP
-	for child in node.get_children():
-		_enable_slot_buttons(child)
-
-
-func _avatar(player_name: String, color: Color) -> Control:
-	var av := PanelContainer.new()
-	av.custom_minimum_size = Vector2(36, 36)
-	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	av.add_theme_stylebox_override("panel", UITheme.style(Color(color, 0.85), 18))
-	var initial := UITheme.upper_tr(player_name.substr(0, 1)) if not player_name.is_empty() else "?"
-	var lbl := UITheme.label(initial, 20, Color(0.05, 0.05, 0.08), UITheme.font_bold)
-	lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	av.add_child(lbl)
-	return av
-
-
-func _ready_pill(ready_flag: bool) -> Control:
-	var pill := PanelContainer.new()
-	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var col := UITheme.SUCCESS if ready_flag else UITheme.TEXT_DIM
-	pill.add_theme_stylebox_override("panel", UITheme.style(Color(col, 0.14), 13, Color.TRANSPARENT, 0, 8, 3))
-	pill.add_child(UITheme.label("HAZIR" if ready_flag else "BEKLİYOR", 15, col, UITheme.font_caps))
-	return pill
-
-
 # ─────────────────────────────────────────────
 #  Girdi
 # ─────────────────────────────────────────────
-
-func _on_panel_input(event: InputEvent, team_id: int) -> void:
-	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
-		return
-	if team_id == _get_local_team() or _get_team_count(team_id) >= NetworkManager.get_team_size():
-		return
-	NetworkManager.request_change_team(team_id)
-
-
-func _on_team_hover(team_id: int, entered: bool) -> void:
-	if entered:
-		_hovered_team = team_id
-	elif _hovered_team == team_id:
-		_hovered_team = -1
-	_update_team_styles()
-
 
 ## Steam overlay davet penceresi. Overlay kapalıysa (oyun Steam dışından açılınca olabilir) kodu paylaşmayı söyler.
 func _on_invite_pressed() -> void:
@@ -1005,10 +925,10 @@ func _on_invite_pressed() -> void:
 
 func _on_copy_code() -> void:
 	DisplayServer.clipboard_set(RoomManager.room_code)
-	_copy_btn.text = "Kopyalandı"
+	_copy_btn.text = "KOPYALANDI"
 	await get_tree().create_timer(1.5).timeout
 	if is_instance_valid(_copy_btn):
-		_copy_btn.text = "Kopyala"
+		_copy_btn.text = "KOPYALA"
 
 
 func _on_ready_btn_pressed() -> void:
@@ -1057,118 +977,109 @@ func _is_local_ready() -> bool:
 	return NetworkManager.players.get(NetworkManager.get_local_id(), {}).get("is_ready", false)
 
 
-func _get_team_count(team_id: int) -> int:
-	var n := 0
-	for p: Dictionary in NetworkManager.players.values():
-		if p.get("team_id", -1) == team_id:
-			n += 1
-	return n
-
-
 func _update_room_info() -> void:
 	_room_name_lbl.text = NetworkManager.room_name if not NetworkManager.room_name.is_empty() else tr("Oda")
 	_room_code_lbl.text = RoomManager.room_code if not RoomManager.room_code.is_empty() else "-------"
 
 
 func _refresh_player_list() -> void:
-	if _teams.is_empty():
+	if _cards.is_empty():
 		return
-
 	var local_id := NetworkManager.get_local_id()
 	var local_team := _get_local_team()
+	var is_host := NetworkManager.is_host()
+	var my_name := String(NetworkManager.players.get(local_id, {}).get("name", ""))
 
 	# Takımlara dağıt
-	var per_team: Array = [[], [], [], []]
-	var unassigned: Array = []
+	var per_team: Array = []
+	for i in NetworkManager.TEAM_COUNT:
+		per_team.append([] as Array[Dictionary])
+	var unassigned: Array[int] = []
+	var fresh: Array[int] = []
+	var seen: Dictionary = {}
 	var ready_count := 0
 	for pid: int in NetworkManager.players:
 		var data: Dictionary = NetworkManager.players[pid]
 		var tid: int = data.get("team_id", -1)
-		if data.get("is_ready", false):
+		var bot := NetworkManager.is_bot(pid)
+		var is_ready: bool = data.get("is_ready", false)
+		if is_ready:
 			ready_count += 1
-		if tid < 0 or tid >= 4:
+		seen[pid] = tid
+		if tid < 0 or tid >= NetworkManager.TEAM_COUNT:
 			unassigned.append(pid)
-		else:
-			(per_team[tid] as Array).append(pid)
+			continue
+		if not _team_of.is_empty() and int(_team_of.get(pid, -1)) != tid:
+			fresh.append(pid)
+		(per_team[tid] as Array[Dictionary]).append({"id": pid, "name": String(data.get("name", "???")), "ready": is_ready or bot,
+			"host": pid == 1, "bot": bot, "me": pid == local_id, "removable": bot and _can_edit_bots()})
+	_team_of = seen
 
-	# Takım kartları
-	for i in range(4):
-		var t: Dictionary = _teams[i]
-		var slots: VBoxContainer = t["slots"]
-		for child in slots.get_children():
-			child.queue_free()
-		var members: Array = per_team[i]
-		var color := TeamManager.get_color(i)
-		for pid: int in members:
-			slots.add_child(_build_player_slot(pid, NetworkManager.players[pid], color, pid == local_id))
-		# Bot ekleme düğmesi: sadece host, maç dışında, oda dolu değilken
-		var can_add_bot := _can_edit_bots() and NetworkManager.players.size() < NetworkManager.get_max_players()
-		for _k in range(maxi(NetworkManager.get_team_size() - members.size(), 0)):
-			slots.add_child(_build_empty_slot(i if can_add_bot else -1))
-		(t["count_lbl"] as Label).text = "%d/%d" % [members.size(), NetworkManager.get_team_size()]
-		_ignore_mouse_recursive(slots)
-		_enable_slot_buttons(slots)   # bot ekle/çıkar düğmeleri tıklanabilir kalsın
+	# Bot ekleme: sadece host, maç dışında, oda dolu değilken
+	var can_add_bot := _can_edit_bots() and NetworkManager.players.size() < NetworkManager.get_max_players()
+	for i in _cards.size():
+		_cards[i].refresh(per_team[i], NetworkManager.get_team_size(), can_add_bot, my_name, fresh)
+	_dock.queue_redraw()
 
 	# Takım seçmeyenler
 	for child in _unassigned_row.get_children():
 		child.queue_free()
 	if unassigned.is_empty():
-		_unassigned_row.add_child(UITheme.label("Herkes bir takımda", 20, Color(UITheme.TEXT_DIM, 0.7)))
-	for pid: int in unassigned:
-		var data: Dictionary = NetworkManager.players[pid]
+		_unassigned_row.add_child(_text("Herkes bir karta yerleşti", 18, Color(UITheme.TEXT_DIM, 0.75)))
+	for pid in unassigned:
+		var is_me := pid == local_id
 		var chip := PanelContainer.new()
-		var is_me: bool = pid == local_id
-		chip.add_theme_stylebox_override("panel", UITheme.style(Color(1, 1, 1, 0.05), 20,
-			Color(UITheme.ACCENT, 0.5) if is_me else Color.TRANSPARENT, 1 if is_me else 0, 17, 5))
-		var label_text: String = data.get("name", "???")
-		if is_me:
-			label_text = tr("%s  (Sen)") % label_text
-		var chip_lbl := UITheme.label(label_text, 20, UITheme.TEXT if is_me else UITheme.TEXT_DIM)
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		chip.add_theme_stylebox_override("panel", UITheme.style(Color(1, 1, 1, 0.06), 4,
+			Color(1, 1, 1, 0.9 if is_me else 0.36), 1, 14 * _k, 3 * _k))
+		var chip_lbl := _text(String(NetworkManager.players[pid].get("name", "???")), 19, UITheme.TEXT, _semi)
 		chip_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # oyuncu adı çevrilmesin
 		chip.add_child(chip_lbl)
 		_unassigned_row.add_child(chip)
+	_join_hint.visible = local_team < 0
 
-	# Kontrol listesi
+	# Başlatma şartları
 	var total := NetworkManager.players.size()
 	var balanced := NetworkManager._are_teams_balanced()
-	if not unassigned.is_empty():
-		_set_check(_check_balance, false, "", "Herkes bir takım seçmeli")
-	elif NetworkManager.is_deathmatch():
-		_set_check(_check_balance, balanced, "Oyuncu sayısı yeterli", "En az 2 oyuncu gerekli")
-	else:
-		_set_check(_check_balance, balanced, "Takımlar dengeli", "En az 2 takımda eşit oyuncu gerekli")
-	_set_check(_check_ready, ready_count == total and total > 0,
-		tr("Herkes hazır  (%d/%d)") % [ready_count, total], tr("Hazır olanlar  %d/%d") % [ready_count, total])
-	_player_count_lbl.text = "%d / %d" % [total, NetworkManager.get_max_players()]
+	var all_ready := ready_count == total and total > 0
+	_set_check(0, unassigned.is_empty(), tr("Herkes takım seçmeli"))
+	_set_check(1, balanced, tr("En az 2 oyuncu olmalı") if NetworkManager.is_deathmatch() else tr("Takımlar eşit olmalı"))
+	_set_check(2, all_ready, tr("Herkes hazır olmalı (%d / %d)") % [ready_count, total])
 
-	# Butonlar
-	var is_host := NetworkManager.is_host()
+	# Düğmeler
+	var can_start := balanced and unassigned.is_empty() and all_ready
+	_settings_btn.visible = is_host
 	_start_btn.visible = is_host
-	_host_hint.visible = not is_host
-	_start_btn.disabled = not (balanced and unassigned.is_empty() and ready_count == total)
+	_start_btn.disabled = not can_start
+	_wait_lbl.visible = not is_host
+	_wait_lbl.text = "ODA SAHİBİ BAŞLATACAK" if can_start else "ŞARTLAR BEKLENİYOR"
+	_wait_lbl.add_theme_color_override("font_color", UITheme.TEXT if can_start else UITheme.TEXT_DIM)
 	_style_ready_button(_is_local_ready(), local_team)
+	_refresh_settings()   # oyuncu sayısı + bot satırı
 
 	# El feneri ışığı kendi takımının rengine döner
 	_light_color = TeamManager.get_color(local_team).lerp(UITheme.ACCENT, 0.35) if local_team >= 0 else UITheme.ACCENT
-	_update_team_styles()
 
 
-func _set_check(lbl: Label, ok: bool, ok_text: String, fail_text: String) -> void:
-	lbl.text = tr(ok_text) if ok else tr(fail_text)
-	lbl.add_theme_color_override("font_color", UITheme.SUCCESS if ok else UITheme.TEXT_DIM)
+func _set_check(index: int, ok: bool, text: String) -> void:
+	var lbl := _checks[index]
+	lbl.text = text
+	lbl.add_theme_color_override("font_color", UITheme.TEXT if ok else UITheme.TEXT_DIM)
+	lbl.set_meta("ok", ok)
+	(lbl.get_meta("box") as Control).queue_redraw()
 
 
 func _style_ready_button(ready_flag: bool, local_team: int) -> void:
 	if ready_flag:
+		# Hazırken BEYAZ (kullanıcı: takım rengi değil)
 		_ready_btn.text = "HAZIRSIN"
 		_ready_btn.tooltip_text = "Tıkla: hazır durumunu iptal et"
 		_ready_btn.theme_type_variation = ""
-		var g := UITheme.SUCCESS
-		_ready_btn.add_theme_stylebox_override("normal", UITheme.style(Color(g, 0.16), UITheme.RADIUS, Color(g, 0.7), 1))
-		_ready_btn.add_theme_stylebox_override("hover", UITheme.style(Color(g, 0.24), UITheme.RADIUS, g, 1))
-		_ready_btn.add_theme_stylebox_override("pressed", UITheme.style(Color(g, 0.1), UITheme.RADIUS, g, 1))
+		_ready_btn.add_theme_stylebox_override("normal", UITheme.style(Color(1, 1, 1, 0.13), UITheme.RADIUS, Color.WHITE, 2))
+		_ready_btn.add_theme_stylebox_override("hover", UITheme.style(Color(1, 1, 1, 0.2), UITheme.RADIUS, Color.WHITE, 2))
+		_ready_btn.add_theme_stylebox_override("pressed", UITheme.style(Color(1, 1, 1, 0.08), UITheme.RADIUS, Color.WHITE, 2))
 		for key: String in ["font_color", "font_hover_color", "font_pressed_color"]:
-			_ready_btn.add_theme_color_override(key, g)
+			_ready_btn.add_theme_color_override(key, Color.WHITE)
 	else:
 		_ready_btn.text = "HAZIRIM"
 		_ready_btn.tooltip_text = "" if local_team >= 0 else "Maç başlamadan önce bir takım seçmelisin"
@@ -1179,53 +1090,3 @@ func _style_ready_button(ready_flag: bool, local_team: int) -> void:
 		# Host'ta da client'ta da aynı birincil görünüm (kehribar çerçeve + fener/toz — kullanıcı isteği)
 		_ready_btn.theme_type_variation = "PrimaryButton"
 		preload("res://scenes/ui/ButtonGlow.gd").attach(_ready_btn)   # "HAZIRSIN" düz varyasyondan dönüşte; düz iken kendini gizler
-
-
-func _update_team_styles() -> void:
-	var local_team := _get_local_team()
-	for i in range(_teams.size()):
-		var t: Dictionary = _teams[i]
-		var color := TeamManager.get_color(i)
-		var is_mine := i == local_team
-		var is_full := _get_team_count(i) >= NetworkManager.get_team_size()
-		var is_hover := i == _hovered_team and not is_mine and not is_full
-
-		var ps := UITheme.style(UITheme.SURFACE_2 if is_hover else UITheme.SURFACE, 0, UITheme.BORDER, 1)
-		# Asimetrik pah: sol üst + sağ alt kesik (künye/etiket formu)
-		ps.corner_radius_top_left = 23
-		ps.corner_radius_bottom_right = 23
-		if is_mine:
-			ps.border_color = color
-			ps.set_border_width_all(3)
-			ps.shadow_color = Color(color, 0.3)
-			ps.shadow_size = 27
-		elif is_hover:
-			ps.border_color = Color(color, 0.5)
-		ps.set_content_margin_all(3)
-		var panel: PanelContainer = t["panel"]
-		panel.add_theme_stylebox_override("panel", ps)
-		panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not (is_mine or is_full) else Control.CURSOR_ARROW
-
-		var fs := UITheme.style(Color(1, 1, 1, 0.025), 0)
-		fs.corner_radius_bottom_right = 20
-		var footer_lbl: Label = t["footer_lbl"]
-		if is_mine:
-			fs.bg_color = color
-			footer_lbl.text = "TAKIMIN"
-			footer_lbl.add_theme_color_override("font_color", Color(0.05, 0.05, 0.08))
-		elif is_full:
-			footer_lbl.text = "DOLU"
-			footer_lbl.add_theme_color_override("font_color", Color(UITheme.TEXT_DIM, 0.6))
-		else:
-			if is_hover:
-				fs.bg_color = Color(color, 0.18)
-			footer_lbl.text = "KATIL"
-			footer_lbl.add_theme_color_override("font_color", color if is_hover else UITheme.TEXT_DIM)
-		(t["footer"] as PanelContainer).add_theme_stylebox_override("panel", fs)
-
-
-func _ignore_mouse_recursive(node: Node) -> void:
-	if node is Control:
-		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in node.get_children():
-		_ignore_mouse_recursive(child)

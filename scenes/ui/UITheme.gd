@@ -74,11 +74,12 @@ static func apply(tree: SceneTree) -> void:
 ## Düğme ağaca girince (varyasyon add_child'dan SONRA atanmış olabilir → ertelenmiş kontrol) PrimaryButton ise ButtonGlow ekler
 static func _hook_primary(node: Node) -> void:
 	if node is Button:
-		_check_primary.call_deferred(node)
+		_check_primary.call_deferred(node.get_instance_id())   # kimlik: düğme aynı karede silinebilir (sahne değişimi)
 
 
-static func _check_primary(btn: Button) -> void:
-	if is_instance_valid(btn) and btn.theme_type_variation == &"PrimaryButton":
+static func _check_primary(id: int) -> void:
+	var btn := instance_from_id(id) as Button
+	if btn != null and btn.theme_type_variation == &"PrimaryButton":
 		preload("res://scenes/ui/ButtonGlow.gd").attach(btn)
 
 

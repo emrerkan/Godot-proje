@@ -327,7 +327,7 @@ func present(winning_team: int, won: bool, team_color: Color, end_reason: String
 	# Başlık ve alt başlık
 	var accent_col := team_color if won else UITheme.DANGER
 	var is_dm := not dm_mvps.is_empty() or GameManager.is_deathmatch()
-	_cap_lbl.text = "ÖLÜM MAÇI BİTTİ" if is_dm else "OYUN BİTTİ"
+	_cap_lbl.text = "OYUN BİTTİ"
 	_sub_lbl.visible = true
 	_mvp_wrap.visible = is_dm and not dm_mvps.is_empty()
 	for ch in _mvp_row.get_children():
@@ -346,7 +346,7 @@ func present(winning_team: int, won: bool, team_color: Color, end_reason: String
 				_sub_lbl.text = (tr("%s KAPIYI AÇTI") % wname) if end_reason == "card" else (tr("%s KAZANDI") % wname)
 				_sub_lbl.add_theme_color_override("font_color", TeamManager.get_color(int(dm_mvps[0].get("team_id", 0))))
 			else:
-				_sub_lbl.text = "ÖLÜM MAÇI · KARTLI"
+				_sub_lbl.text = "HERKES TEK / 1 KARTLI"
 				_sub_lbl.add_theme_color_override("font_color", UITheme.TEXT)
 		else:
 			_title_lbl.text = (tr("%d. SIRA") % dm_my_rank) if dm_my_rank > 0 else "OYUN BİTTİ"
