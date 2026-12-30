@@ -1,7 +1,9 @@
 ## Scoreboard.gd — TAB skor tablosu (HUD kurar; sınıf adı YOK, HUD preload eder).
 ## Kullanıcının seçtiği "C" tasarımları (UI-Design/arayuz_once_sonra_ve_skor_tablosu.html):
 ##   Takım modu    = yatay takım şeritleri (büyük skor + lidere göre çubuk + oyuncu hücreleri)
-##   Bireysel mod  = yalnız ilk 5 + ilk 5'te değilse yerel oyuncunun satırı
+##   Bireysel mod  = bütün oyuncular tek listede (20 kişi sığar)
+## TAB açıkken fare serbest → oyuncunun yanındaki balon yazısını susturur (MuteButton; tasarım: UI-Design/susturma_lobi_ve_tab_tablosu.html).
+## Açıkken satırlar YERİNDE güncellenir (`_live`): sıra ve düğmeler yer değiştirmez, tablo yalnız oyuncu listesi değişince yeniden kurulur.
 ## Kurallar (kullanıcı): takım sırası SABİT (lobi sırası), KALIN yazı yok, rakip takımın karakteri gizli,
 ## kart taşıyıcısı yalnız kendi takımında görünür, emoji yok.
 
@@ -9,12 +11,19 @@ extends Control
 
 const TEAM_SIZE := Vector2(1320, 610)
 const TEAM_CENTER_Y := 483.0        # 1080'de kutu merkezi: üstte süre çipine, altta minimap'e değmez
-const SOLO_SIZE := Vector2(1076, 432)
+const SOLO_WIDTH := 1076.0
+const SOLO_ROW := 32.0
+const SOLO_HEAD := 128.0             # başlık + sütun adları + kenar boşlukları
+const SOLO_CENTER_Y := 500.0
+const MUTES := preload("res://scenes/settings/MuteList.gd")
+const MUTE_BUTTON := preload("res://scenes/ui/MuteButton.gd")
+const ICONS := preload("res://scenes/ui/IconSet.gd")
+const VOICE_WAVE := preload("res://scenes/ui/VoiceWave.gd")
+const MUTE_BOX := Vector2(36, 26)
 const BAND_HEIGHT := 107.0
 const BAND_GAP := 11
 const TEAM_SLOTS := 5               # şerit başına hücre (oyuncu azsa kalanlar boş, genişlik değişmez)
-const TOP_COUNT := 5
-const SOLO_COLS: Array[float] = [80.0, 0.0, 200.0, 90.0, 90.0, 120.0]   # sıra, oyuncu (esner), karakter, K, Ö, ping
+const SOLO_COLS: Array[float] = [80.0, 0.0, 200.0, 90.0, 90.0, 120.0]   # sıra, oyuncu (esner; sağında susturma), karakter, K, Ö, ping
 const PING_BAD := 150               # ms — bundan yüksek gecikme kırmızı
 
 var _panel: PanelContainer
@@ -25,6 +34,11 @@ var _body: VBoxContainer
 var _title_font: FontVariation
 var _caps_font: FontVariation
 var _dirty := false
+var _sub_gap: Control
+var _live: Array[Callable] = []    # açıkken değişen yazılar (skor, ping, kart…)
+var _sig := ""                     # kurulu tablonun oyuncu/takım imzası
+var _order: Array[int] = []        # açılıştaki sıra — TAB basılıyken sabit
+var _ranks: Dictionary = {}        # bireysel mod: açılıştaki sıra numaraları
 
 
 func _init() -> void:
@@ -60,7 +74,8 @@ func _ready() -> void:
 	_line.color = Color(1, 1, 1, 0.6)
 	_line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(_line)
-	box.add_child(_gap(8))
+	_sub_gap = _gap(8)
+	box.add_child(_sub_gap)
 	_sub = UITheme.label("", 17, UITheme.TEXT_DIM, UITheme.font_regular)
 	_sub.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # metin refresh'te tr() ile kurulur
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -79,6 +94,9 @@ func _ready() -> void:
 
 func set_open(on: bool) -> void:
 	visible = on
+	_order.clear()
+	_ranks.clear()
+	_sig = ""
 	if on:
 		refresh()
 
@@ -97,16 +115,62 @@ func _flush() -> void:
 
 
 func refresh() -> void:
+	_extend_order()
+	var sig := _signature()
+	if sig != _sig:
+		_sig = sig
+		_rebuild()
+	for f in _live:
+		f.call()
+
+
+func _rebuild() -> void:
+	_live.clear()
 	for child in _body.get_children():
 		_body.remove_child(child)
 		child.queue_free()
 	_line.custom_minimum_size = Vector2(_title.get_minimum_size().x + 48.0, 1)
-	if GameManager.is_deathmatch():
-		_place(SOLO_SIZE, 0.0)
+	var solo := GameManager.is_deathmatch()
+	_sub.visible = not solo       # kullanıcı: bireysel modda sıra bilgisi yazılmaz
+	_sub_gap.visible = not solo
+	if solo:
+		_place(Vector2(SOLO_WIDTH, SOLO_HEAD + SOLO_ROW * _order.size()), SOLO_CENTER_Y - 540.0)
 		_build_solo()
 	else:
 		_build_team()
 	_ignore_mouse(self)
+
+
+## Açılışta öldürmeye göre (eşitse az ölen önde) sıralar; tablo açıkken yalnız ayrılan düşer, gelen sona eklenir
+func _extend_order() -> void:
+	var ids: Array[int] = []
+	if GameManager.is_deathmatch():
+		for r in GameManager.get_deathmatch_ranking():
+			ids.append(int(r["peer_id"]))
+			if not _ranks.has(int(r["peer_id"])):
+				_ranks[int(r["peer_id"])] = int(r["rank"])
+	else:
+		for pid: int in NetworkManager.players:
+			if int(NetworkManager.players[pid].get("team_id", -1)) >= 0:
+				ids.append(pid)
+		ids.sort_custom(func(a: int, b: int) -> bool:
+			var sa := _stats(a)
+			var sb := _stats(b)
+			if sa.x != sb.x:
+				return sa.x > sb.x
+			return sa.y < sb.y if sa.y != sb.y else a < b)
+	_order = _order.filter(func(pid: int) -> bool: return ids.has(pid))
+	for pid in ids:
+		if not _order.has(pid):
+			_order.append(pid)
+
+
+func _signature() -> String:
+	var parts: PackedStringArray = [str(GameManager.is_deathmatch()), str(GameManager.is_timed_match())]
+	for pid in _order:
+		var d: Dictionary = NetworkManager.players.get(pid, {})
+		parts.append("%d/%s/%s/%s" % [pid, d.get("team_id", -1), d.get("name", ""), d.get("character", "")])
+	return "|".join(parts)
 
 
 ## Kutuyu ekran ortasına göre yerleştir (y_off: merkezden kayma)
@@ -125,36 +189,43 @@ func _place(box_size: Vector2, y_off: float) -> void:
 func _build_team() -> void:
 	var local_team: int = int(NetworkManager.players.get(NetworkManager.get_local_id(), {}).get("team_id", -1))
 	var teams: Dictionary = {}   # takım → Array[int] oyuncular
-	for pid: int in NetworkManager.players:
+	for pid in _order:
 		var tid: int = int(NetworkManager.players[pid].get("team_id", -1))
-		if tid < 0:
-			continue
 		if not teams.has(tid):
 			teams[tid] = []
 		teams[tid].append(pid)
 	var ids: Array = teams.keys()
 	ids.sort()   # SABİT lobi sırası — skora göre yer değişmez
 
-	var best := 0
-	for tid: int in ids:
-		best = maxi(best, _score(tid))
-	var leaders: Array[int] = []
-	for tid: int in ids:
-		if _score(tid) == best:
-			leaders.append(tid)
-
-	var timed := GameManager.is_timed_match()
-	_sub.text = _team_summary(local_team, best, leaders, timed)
+	_live.append(func() -> void:
+		var lead := _leaders(ids)
+		_sub.text = _team_summary(local_team, _best(ids), lead, GameManager.is_timed_match()))
 	# 4 takımda tasarımdaki boy; daha az takımda altta boşluk kalmasın
 	var missing := maxi(4 - ids.size(), 0)
 	_place(TEAM_SIZE - Vector2(0, missing * (BAND_HEIGHT + BAND_GAP)), TEAM_CENTER_Y - 540.0)
 
 	_body.add_theme_constant_override("separation", BAND_GAP)
 	for tid: int in ids:
-		_body.add_child(_make_band(tid, teams[tid], tid == local_team, best, leaders, timed))
+		_body.add_child(_make_band(tid, teams[tid], tid == local_team, ids))
 	var foot := UITheme.label("Sayılar: öldürme / ölüm", 15, UITheme.TEXT_DIM, UITheme.font_regular)
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_body.add_child(foot)
+
+
+func _best(ids: Array) -> int:
+	var best := 0
+	for tid: int in ids:
+		best = maxi(best, _score(tid))
+	return best
+
+
+func _leaders(ids: Array) -> Array[int]:
+	var best := _best(ids)
+	var out: Array[int] = []
+	for tid: int in ids:
+		if _score(tid) == best:
+			out.append(tid)
+	return out
 
 
 func _score(tid: int) -> int:
@@ -172,7 +243,8 @@ func _team_summary(local_team: int, best: int, leaders: Array[int], timed: bool)
 	return tr("Takımın %d öldürme geride") % diff
 
 
-func _make_band(tid: int, peers: Array, own: bool, best: int, leaders: Array[int], timed: bool) -> Control:
+func _make_band(tid: int, peers: Array, own: bool, ids: Array) -> Control:
+	var timed := GameManager.is_timed_match()
 	var col: Color = TeamManager.get_color(tid)
 	var band := PanelContainer.new()
 	band.custom_minimum_size = Vector2(0, BAND_HEIGHT)
@@ -201,43 +273,44 @@ func _make_band(tid: int, peers: Array, own: bool, best: int, leaders: Array[int
 	names.add_theme_constant_override("separation", 2)
 	top.add_child(names)
 	names.add_child(_text(UITheme.team_tag(tid), 21, col, _caps_font))
-	var state := tr("öldürme")
-	if timed:
-		if leaders.has(tid):
-			state = tr("Lider") if leaders.size() == 1 else tr("Berabere")
-		else:
-			state = tr("%d geride") % (best - _score(tid))
-	names.add_child(_text(state, 16, UITheme.TEXT_DIM))
-	var score := UITheme.label(str(_score(tid)), 48, UITheme.TEXT, UITheme.font_regular)
+	var state_lbl := _text("", 16, UITheme.TEXT_DIM)
+	names.add_child(state_lbl)
+	var score := UITheme.label("", 48, UITheme.TEXT, UITheme.font_regular)
 	score.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(score)
+	var fill: ColorRect = null
 	if timed:
 		var bar := ColorRect.new()
 		bar.color = Color(1, 1, 1, 0.14)
 		bar.custom_minimum_size = Vector2(0, 6)
-		var fill := ColorRect.new()
+		fill = ColorRect.new()
 		fill.color = col
 		fill.anchor_bottom = 1.0
-		fill.anchor_right = float(_score(tid)) / best if best > 0 else 0.0
 		bar.add_child(fill)
 		lv.add_child(bar)
+	_live.append(func() -> void:
+		var best := _best(ids)
+		var leaders := _leaders(ids)
+		score.text = str(_score(tid))
+		var state := tr("öldürme")
+		if timed:
+			if leaders.has(tid):
+				state = tr("Lider") if leaders.size() == 1 else tr("Berabere")
+			else:
+				state = tr("%d geride") % (best - _score(tid))
+			fill.anchor_right = float(_score(tid)) / best if best > 0 else 0.0
+		state_lbl.text = state)
 
-	# Sağ: oyuncu hücreleri (öldürmeye göre, eşitse az ölen önde)
+	# Sağ: oyuncu hücreleri (`_order` sırasıyla)
 	var cells := HBoxContainer.new()
 	cells.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cells.add_theme_constant_override("separation", 8)
 	var cm := MarginContainer.new()
 	cm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for m: Array in [["margin_left", 4], ["margin_right", 12], ["margin_top", 9], ["margin_bottom", 9]]:
+	for m: Array in [["margin_left", 4], ["margin_right", 12], ["margin_top", 7], ["margin_bottom", 7]]:
 		cm.add_theme_constant_override(m[0], m[1])
 	cm.add_child(cells)
 	row.add_child(cm)
-	peers.sort_custom(func(a: int, b: int) -> bool:
-		var sa := _stats(a)
-		var sb := _stats(b)
-		if sa.x != sb.x:
-			return sa.x > sb.x
-		return sa.y < sb.y if sa.y != sb.y else a < b)
 	for i in maxi(TEAM_SLOTS, peers.size()):
 		if i < peers.size():
 			cells.add_child(_make_cell(peers[i], own))
@@ -251,7 +324,6 @@ func _make_band(tid: int, peers: Array, own: bool, best: int, leaders: Array[int
 func _make_cell(pid: int, own: bool) -> Control:
 	var data: Dictionary = NetworkManager.players[pid]
 	var is_me := pid == NetworkManager.get_local_id()
-	var st := _stats(pid)
 	var col := UITheme.TEXT_DIM if NetworkManager.is_bot(pid) else UITheme.TEXT
 	var cell := PanelContainer.new()
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -263,19 +335,30 @@ func _make_cell(pid: int, own: bool) -> Control:
 	cell.add_child(v)
 	v.add_child(_name_row(pid, String(data.get("name", "???")), is_me, own, 19, col))
 	# Rakip takımın karakteri gizli — satır yine yer kaplar, sayılar aynı hizada kalır
-	v.add_child(_text(String(data.get("character", "")) if own else " ", 16, UITheme.TEXT_DIM))
+	var mid := HBoxContainer.new()
+	mid.custom_minimum_size.y = MUTE_BOX.y
+	var char_lbl := _text(String(data.get("character", "")) if own else " ", 16, UITheme.TEXT_DIM)
+	char_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_child(char_lbl)
+	if MUTES.can_mute_voice(pid):
+		mid.add_child(MUTE_BUTTON.make(pid, MUTE_BOX, 21.0, "voice"))
+	if MUTES.can_mute(pid):
+		mid.add_child(MUTE_BUTTON.make(pid, MUTE_BOX, 21.0))
+	v.add_child(mid)
 	var kd := HBoxContainer.new()
 	kd.add_theme_constant_override("separation", 6)
-	kd.add_child(UITheme.label(str(st.x), 22, col, UITheme.font_regular))
-	var d := UITheme.label("/ %d" % st.y, 19, UITheme.TEXT_DIM, UITheme.font_regular)
+	var kills := UITheme.label("", 22, col, UITheme.font_regular)
+	kd.add_child(kills)
+	var d := UITheme.label("", 19, UITheme.TEXT_DIM, UITheme.font_regular)
 	d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	kd.add_child(d)
-	var ping := _text(_ping_text(pid), 15, _ping_color(pid))
+	var ping := _text("", 15, UITheme.TEXT_DIM)
 	ping.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ping.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ping.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	kd.add_child(ping)
 	v.add_child(kd)
+	_live_stats(pid, kills, d, "/ %d", ping)
 	return cell
 
 
@@ -285,51 +368,22 @@ func _make_cell(pid: int, own: bool) -> Control:
 
 func _build_solo() -> void:
 	_body.add_theme_constant_override("separation", 0)
-	var rows := GameManager.get_deathmatch_ranking()
 	var local_id := NetworkManager.get_local_id()
-	var my_i := -1
-	for i in rows.size():
-		if int(rows[i]["peer_id"]) == local_id:
-			my_i = i
-	_sub.text = _solo_summary(rows, my_i)
-
 	_body.add_child(_solo_row(["SIRA", "OYUNCU", "KARAKTER", "K", "Ö", "PING"], 28.0, 15, UITheme.TEXT_DIM, _caps_font))
-	for i in mini(TOP_COUNT, rows.size()):
-		_body.add_child(_player_row(rows[i], local_id))
-	if my_i >= TOP_COUNT:
-		_body.add_child(_gap(9))
-		var sep := ColorRect.new()
-		sep.color = Color(1, 1, 1, 0.35)
-		sep.custom_minimum_size = Vector2(0, 1)
-		_body.add_child(sep)
-		_body.add_child(_gap(9))
-		_body.add_child(_player_row(rows[my_i], local_id))
-	elif rows.size() > TOP_COUNT:
-		_body.add_child(_gap(20))
-		var more := _text(tr("Diğer %d oyuncu gösterilmez") % (rows.size() - TOP_COUNT), 15, UITheme.TEXT_DIM)
-		more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_body.add_child(more)
+	for pid in _order:
+		var d: Dictionary = NetworkManager.players[pid]
+		_body.add_child(_solo_row([str(int(_ranks.get(pid, 0))), String(d.get("name", "?")), String(d.get("character", "")), "", "", ""],
+			SOLO_ROW, 20, UITheme.TEXT_DIM if NetworkManager.is_bot(pid) else UITheme.TEXT, UITheme.font_regular, pid, pid == local_id))
 
 
-func _solo_summary(rows: Array[Dictionary], my_i: int) -> String:
-	if my_i < 0:
-		return ""
-	var rank := int(rows[my_i]["rank"])
-	# Kartlı ölüm maçını öldürme değil kart kazandırır → lider/fark yazılmaz
-	if not GameManager.is_timed_match():
-		return tr("%d oyuncu içinde %d. sıradasın") % [rows.size(), rank]
-	if rank == 1:
-		return tr("%d oyuncu içinde lidersin") % rows.size()
-	var diff := int(rows[0]["kills"]) - int(rows[my_i]["kills"])
-	if diff == 0:
-		return tr("%d oyuncu içinde %d. sıradasın, liderle öldürmen eşit") % [rows.size(), rank]
-	return tr("%d oyuncu içinde %d. sıradasın, lidere %d öldürme var") % [rows.size(), rank, diff]
-
-
-func _player_row(r: Dictionary, local_id: int) -> Control:
-	var pid := int(r["peer_id"])
-	return _solo_row([str(int(r["rank"])), String(r["name"]), String(r["character"]), str(int(r["kills"])), str(int(r["deaths"])), _ping_text(pid)],
-		44.0, 23, UITheme.TEXT_DIM if NetworkManager.is_bot(pid) else UITheme.TEXT, UITheme.font_regular, pid, pid == local_id)
+## Öldürme / ölüm / ping yazılarını canlı tut
+func _live_stats(pid: int, kills: Label, deaths: Label, deaths_fmt: String, ping: Label) -> void:
+	_live.append(func() -> void:
+		var st := _stats(pid)
+		kills.text = str(st.x)
+		deaths.text = deaths_fmt % st.y
+		ping.text = _ping_text(pid)
+		ping.add_theme_color_override("font_color", _ping_color(pid)))
 
 
 ## pid < 0 → sütun başlığı
@@ -341,14 +395,15 @@ func _solo_row(texts: Array[String], height: float, font_size: int, col: Color, 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 0)
 	panel.add_child(row)
+	var labels: Array[Label] = []
 	for i in texts.size():
 		var c: Control
 		if i == 1 and pid >= 0:
 			c = _name_row(pid, texts[i], is_me, is_me, font_size, col)
 		else:
 			var small := pid >= 0 and (i == 0 or i == 2 or i == 5)
-			var small_col := _ping_color(pid) if i == 5 else UITheme.TEXT_DIM
-			var lbl := UITheme.label(texts[i], font_size - 3 if small else font_size, small_col if small else col, font)
+			var lbl := UITheme.label(texts[i], font_size - 2 if small else font_size, UITheme.TEXT_DIM if small else col, font)
+			labels.append(lbl)
 			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if i >= 3 else HORIZONTAL_ALIGNMENT_LEFT
 			c = lbl
 		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -357,6 +412,19 @@ func _solo_row(texts: Array[String], height: float, font_size: int, col: Color, 
 		else:
 			c.custom_minimum_size.x = SOLO_COLS[i]
 		row.add_child(c)
+		if i == 1 and pid >= 0:
+			var used := 0
+			if MUTES.can_mute_voice(pid):
+				row.add_child(MUTE_BUTTON.make(pid, MUTE_BOX, 21.0, "voice"))
+				used += 1
+			if MUTES.can_mute(pid):
+				row.add_child(MUTE_BUTTON.make(pid, MUTE_BOX, 21.0))
+				used += 1
+			row.add_child(_gap_w(48.0 + MUTE_BOX.x * (2 - used)))
+		elif i == 1:
+			row.add_child(_gap_w(48.0 + MUTE_BOX.x * 2.0))
+	if pid >= 0:
+		_live_stats(pid, labels[2], labels[3], "%d", labels[4])
 	return panel
 
 
@@ -384,20 +452,25 @@ func _ping_color(pid: int) -> Color:
 	return UITheme.DANGER if NetworkManager.get_ping(pid) > PING_BAD else UITheme.TEXT_DIM
 
 
-## [kart ikonu] Ad (Sen) — kart yalnız show_card (kendi takımı / kendisi) ise
+## [oda sahibi tacı] [kart ikonu] Ad (Sen) — kart yalnız show_card (kendi takımı / kendisi) ise
 func _name_row(pid: int, pname: String, is_me: bool, show_card: bool, font_size: int, col: Color) -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
-	if show_card and GameManager.is_card_carrier(pid):
+	if pid == 1:
+		h.add_child(ICONS.make("crown", 18.0, UITheme.ACCENT))
+	if show_card:
 		var card := Panel.new()
 		card.custom_minimum_size = Vector2(9, 14)
 		card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		card.add_theme_stylebox_override("panel", UITheme.style(Color(1, 1, 1, 0.95), 2))
 		h.add_child(card)
+		_live.append(func() -> void: card.visible = GameManager.is_card_carrier(pid))
 	var lbl := _text((tr("%s (Sen)") % pname) if is_me else pname, font_size, col)
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	h.add_child(lbl)
+	if not NetworkManager.is_bot(pid):
+		h.add_child(VOICE_WAVE.make(pid, 16.0))
 	return h
 
 
@@ -422,7 +495,15 @@ func _gap(h: float) -> Control:
 	return c
 
 
+func _gap_w(w: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(w, 0)
+	return c
+
+
 func _ignore_mouse(node: Node) -> void:
+	if node is BaseButton:
+		return   # susturma düğmeleri tıklanabilir kalır
 	if node is Control:
 		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child in node.get_children():

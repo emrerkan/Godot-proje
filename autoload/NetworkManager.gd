@@ -128,6 +128,15 @@ const BOT_NAME_FORMAT := "BOT %d"
 
 var _pw_fail_counts: Dictionary = {}  # peer_id -> yanlış şifre deneme sayısı (brute-force koruması)
 
+## Sesli sohbet (VoiceChat.gd) — ad SABİT, RPC yolu
+var voice: Node
+
+func _ready() -> void:
+	voice = load("res://scenes/audio/VoiceChat.gd").new()
+	voice.name = "VoiceChat"
+	add_child(voice)
+
+
 ## p_settings: MainMenu ODA KUR'da seçilen {map, team_size} (yayına ilk andan itibaren doğru girsin diye kurulumda)
 func create_server(player_name: String, p_room_name: String = "", p_password: String = "", p_settings: Dictionary = {}) -> bool:
 	local_player_name = player_name
@@ -154,7 +163,7 @@ func create_server(player_name: String, p_room_name: String = "", p_password: St
 	# Eski (migration öncesi) oyuncu listesini temizle — kalıntı kayıt kalmasın
 	players.clear()
 	# Host kendini ekle
-	players[1] = { "name": local_player_name, "team_id": -1, "is_ready": false, "powers": PROFILE.get_powers() }
+	players[1] = { "name": local_player_name, "team_id": -1, "is_ready": false, "powers": PROFILE.get_powers(), "steam_id": _steam_id_of(1) }
 	room_settings = _default_settings()
 	room_settings["has_password"] = not p_password.is_empty()
 	if p_settings.has("map"):
@@ -316,6 +325,8 @@ func disconnect_all() -> void:
 	room_settings = _default_settings()
 	chat_history.clear()
 	_chat_last_ms.clear()
+	load("res://scenes/settings/MuteList.gd").reset_session()   # LAN susturmaları oda boyunca
+	voice.reset()
 	pings.clear()
 	RoomManager.stop_hosting()
 	RoomManager.stop_listening()
@@ -533,6 +544,7 @@ func _on_server_disconnected() -> void:
 		GameManager.return_to_menu()
 		return
 	_is_migrating = true
+	voice.reset()
 
 	# Peer kapandıktan sonra get_unique_id() hata verir — cache kullan
 	var my_id := _local_id_cache
@@ -704,7 +716,7 @@ func register_player(peer_id: int, player_name: String, password: String, saved_
 		return
 	# Migration sırasında eski takım + karakter bilgisini koru
 	# Güç ağaçları hesap geneli → her katılımda oyuncunun kendi profilinden gelir (host ön koşulları doğrular)
-	players[peer_id] = { "name": player_name, "team_id": saved_team_id, "is_ready": false, "powers": POWER_TREES.sanitize(powers) }
+	players[peer_id] = { "name": player_name, "team_id": saved_team_id, "is_ready": false, "powers": POWER_TREES.sanitize(powers), "steam_id": _steam_id_of(peer_id) }
 	if not saved_character.is_empty():
 		players[peer_id]["character"] = saved_character
 		players[peer_id]["upgrades"] = PROFILE.sanitize(saved_upgrades)
@@ -728,6 +740,16 @@ func register_player(peer_id: int, player_name: String, password: String, saved_
 	_broadcast_player_list()
 	emit_signal("player_list_updated")
 	_chat_system("%s odaya katıldı", [player_name])
+
+
+## Host: oyuncunun SteamID'si bağlantının kendisinden okunur (istemcinin beyanı değil); LAN'da 0. Kalıcı susturma bununla tutulur (MuteList).
+func _steam_id_of(peer_id: int) -> int:
+	if not RoomManager.is_steam():
+		return 0
+	if peer_id == 1:
+		return SteamManager.steam_id
+	var mp := multiplayer.multiplayer_peer
+	return int(mp.call("get_steam_id_for_peer_id", peer_id)) if mp != null and mp.has_method("get_steam_id_for_peer_id") else 0
 
 
 func _broadcast_player_list() -> void:
@@ -1055,6 +1077,7 @@ func _chat_request(text: String, channel: String) -> void:
 	var msg := {
 		"sender": sender, "name": players[sender].get("name", "???"),
 		"team": team, "channel": channel, "text": clean,
+		"steam_id": int(players[sender].get("steam_id", 0)),   # gönderen ayrılsa da susturma sürsün (MuteList)
 	}
 	for pid: int in players:
 		if channel == "team" and players[pid].get("team_id", -1) != team:

@@ -18,6 +18,7 @@ const SCOREBOARD := preload("res://scenes/ui/Scoreboard.gd")
 const TIMED_SCORE_BAR := preload("res://scenes/ui/TimedScoreBar.gd")
 const HUD_WIDGETS := preload("res://scenes/ui/TacticalHudWidgets.gd")
 const POWER_WHEEL := preload("res://scenes/ui/PowerWheel.gd")
+const GAME_SETTINGS := preload("res://scenes/settings/GameSettings.gd")
 ## Güç slotu sol-alt HUD panelinin sağında (27 kenar + 472 panel + 19 boşluk)
 const SIDE_COL_X := 518
 ## Oyuncu kartı ve güç slotunun ORTAK yüksekliği — iki kutu hep aynı boyda (kullanıcı)
@@ -220,15 +221,14 @@ func _process(delta: float) -> void:
 	_update_score_bar(delta)
 	# Menü/oyun sonu açıkken sohbet Enter ile açılmasın
 	_chat.enabled = not _pause_panel.visible and not _end_overlay.visible
-	_crosshair.allowed = _chat.enabled and _alert_test == null and not POWER_WHEEL.is_open   # test paneli / güç çemberi açıkken fare serbest
+	NetworkManager.voice.blocked = _pause_panel.visible   # ESC menüsündeyken yayın kesilir
+	_crosshair.allowed = _chat.enabled and _alert_test == null and not POWER_WHEEL.is_open and not _scoreboard_visible   # test paneli / güç çemberi açıkken fare serbest
 
 	# TAB skor tablosu (sohbete yazarken TAB kanal değiştirir)
 	var tab := Input.is_key_pressed(KEY_TAB) and not ChatBox.is_typing \
 		and not _pause_panel.visible
 	if tab != _scoreboard_visible:
-		_scoreboard_visible = tab
-		_scoreboard.set_open(tab)
-		_crosshair.modulate.a = 0.0 if tab else 1.0   # tablonun üstüne çizilmesin (gizlemek fareyi serbest bırakırdı)
+		_set_scoreboard(tab)
 	_root.visible = not _end_overlay.visible   # maç sonunda göstergeler arkada görünmesin
 
 	_update_carrier_bar_position()
@@ -971,6 +971,9 @@ func _setup_chat() -> void:
 	_chat.grow_vertical = Control.GROW_DIRECTION_BEGIN  # içerik büyürse yukarı uzasın, HUD'a binmesin
 	_chat.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_chat)
+	var voices := preload("res://scenes/ui/VoiceList.gd").new()
+	voices.chat = _chat
+	_root.add_child(voices)
 
 
 func _setup_minimap() -> void:
@@ -2087,6 +2090,20 @@ func _toggle_pause_menu() -> void:
 	_pause_panel.visible = not _pause_panel.visible
 
 
+## TAB tablosu: açıkken fare serbest (susturma düğmeleri), nişangah gizli; nişan kaldığı yerde bekler
+func _set_scoreboard(on: bool) -> void:
+	_scoreboard_visible = on
+	_scoreboard.set_open(on)
+	GAME_SETTINGS.board_open = on
+	if on:
+		GAME_SETTINGS.cursor_hold = GAME_SETTINGS.cursor_active
+
+
+func _exit_tree() -> void:
+	GAME_SETTINGS.board_open = false
+	NetworkManager.voice.blocked = false
+
+
 func _on_leave_pressed() -> void:
 	_pause_panel.hide()
 	GameManager.return_to_menu()
@@ -2098,9 +2115,7 @@ func _on_game_ended(winning_team: int) -> void:
 	_pause_panel.hide()
 	if _settings_window != null:
 		_settings_window.close()
-	_scoreboard.set_open(false)
-	_scoreboard_visible = false
-	_crosshair.modulate.a = 1.0
+	_set_scoreboard(false)
 	_death_overlay.hide()
 	var local_id := NetworkManager.get_local_id()
 	var stats: Dictionary = GameManager.player_stats.get(local_id, {"kills": 0, "deaths": 0})

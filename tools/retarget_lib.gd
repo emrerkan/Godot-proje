@@ -117,6 +117,23 @@ static func retarget(src_path: String, parent: Node, dst_root: Node3D, in_place 
 	return anim
 
 
+## Klibin [span.x, span.y] sn bölümü, baştan başlayan yeni klip olarak
+static func trim(src: Animation, span: Vector2) -> Animation:
+	var out := Animation.new()
+	out.length = span.y - span.x
+	for t in src.get_track_count():
+		var type := src.track_get_type(t)
+		var n := out.add_track(type)
+		out.track_set_path(n, src.track_get_path(t))
+		for f in range(int(round(out.length * FPS)) + 1):
+			var at := minf(f / FPS, out.length)
+			if type == Animation.TYPE_ROTATION_3D:
+				out.rotation_track_insert_key(n, at, src.rotation_track_interpolate(t, span.x + at))
+			else:
+				out.position_track_insert_key(n, at, src.position_track_interpolate(t, span.x + at))
+	return out
+
+
 static func _chain_child(m: String) -> String:
 	const NEXT := {
 		"Spine": "Spine1", "Spine1": "Spine2", "Spine2": "Neck", "Neck": "Head",

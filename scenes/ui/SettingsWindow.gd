@@ -346,7 +346,7 @@ func _build_controls(col: VBoxContainer) -> void:
 			["Ctrl", "Çömel"], ["Ctrl + Space", "Takla"], ["F", "Feneri kapat / aç"],
 			["Sol tık", "Ateş"], ["V / Sağ tık", "Bıçakla"],
 			["R", "Şarjör değiştir"], ["Q", "Özel gücü kullan"], ["E", "Çıkış terminalini kullan"], ["Enter / T", "Sohbet / takım sohbeti"],
-			["TAB", "Skor tablosu"], ["ESC", "Menü"]]:
+			["C", "Basılı tut: konuş"], ["TAB", "Skor tablosu"], ["ESC", "Menü"]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 23)
 		col.add_child(row)
@@ -536,12 +536,28 @@ func _ch_slider(col: VBoxContainer, key: String, title: String, needs := "") -> 
 
 func _build_audio(col: VBoxContainer) -> void:
 	_section(col, "SES SEVİYELERİ")
-	for b: Array in [["Master", "Ana ses"], ["Music", "Müzik"], ["SFX", "Efektler (silah, patlama, adım)"], ["UI", "Arayüz"]]:
+	for b: Array in [["Master", "Ana ses"], ["Music", "Müzik"], ["SFX", "Efektler (silah, patlama, adım)"], ["UI", "Arayüz"], ["Voice", "Konuşma"]]:
 		var key: String = "vol_" + b[0]
 		_slider(col, b[1], "", 0, 100, 5,
 			func() -> float: return float(_draft[key]) * 100.0,
 			func(v: float) -> void: _draft[key] = v / 100.0,
 			func(v: float) -> String: return "%d%%" % int(v))
+
+	_section(col, "SESLİ SOHBET")
+	_check(col, "Sesli sohbet", "Kapalıyken kimseyi duymazsın, sen de duyulmazsın",
+		func() -> bool: return bool(_draft["voice_on"]),
+		func(b: bool) -> void: _draft["voice_on"] = b)
+	_check(col, "Mikrofonumu kullan", "C'ye basılı tutarken konuşursun; ses kaydedilmez",
+		func() -> bool: return String(_draft["voice_mic"]) == "on",
+		func(b: bool) -> void: _draft["voice_mic"] = "on" if b else "off")
+	var devices: Array[String] = ["Default"]
+	for d in AudioServer.get_input_device_list():
+		if d != "Default":
+			devices.append(d)
+	var pick := _option(col, "Mikrofon", "LAN odaları için; Steam odasında Steam'in ses ayarındaki mikrofon kullanılır", ["Sistem varsayılanı"] + devices.slice(1),
+		func() -> int: return maxi(devices.find(String(_draft["mic_device"])), 0),
+		func(i: int) -> void: _draft["mic_device"] = devices[i])
+	pick.clip_text = true   # uzun aygıt adı satırı taşırmasın
 
 
 func _build_game(col: VBoxContainer) -> void:

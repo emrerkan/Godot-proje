@@ -26,7 +26,7 @@ const RESOLUTIONS: Array[Vector2i] = [
 	Vector2i(2560, 1440), Vector2i(3840, 2160),
 ]
 const FPS_LIMITS: Array[int] = [30, 60, 120, 144, 165, 240, 0]   # 0 = sınırsız
-const AUDIO_BUSES: Array[String] = ["Master", "Music", "SFX", "UI"]
+const AUDIO_BUSES: Array[String] = ["Master", "Music", "SFX", "UI", "Voice"]
 
 ## Oyuncuya gösterilen arayüz ölçeği = gerçek ölçek + bu fark: %80 → 0.60, %100 → 0.80 (varsayılan), %120 → 1.00 (1080p'de birebir)
 const UI_SCALE_LABEL_OFFSET := 0.2
@@ -67,6 +67,11 @@ const DEFAULTS := {
 	"vol_Music": 0.6,
 	"vol_SFX": 0.8,
 	"vol_UI": 0.7,
+	"vol_Voice": 0.8,
+	# Sesli sohbet (VoiceChat.gd)
+	"voice_on": true,           # kapalı = ne duyar ne konuşur
+	"voice_mic": "",            # mikrofon izni: "" = sorulmadı (ana menü sorar), "on", "off"
+	"mic_device": "Default",
 	# Oyun
 	"show_fps": false,
 	"language": "",             # "" = sistem dili, "tr", "en" (Lang.gd)
@@ -89,6 +94,10 @@ static var _has_file := false   # hiç kaydedilmemişse açılışta pencere boy
 ## Sanal nişangah (oyun içi): fare kilitlenir, nişangah hareket × hassasiyet kadar kayar
 static var cursor_active := false
 static var cursor_pos := Vector2.ZERO
+## Skor tablosu (TAB) açık: fare serbest, ateş/bıçak kapalı, nişan son yerinde durur (HUD yazar; Crosshair, Player okur)
+static var board_open := false
+## Tablo açılırken nişangah etkindi → fareyle gezinmek nişanı oynatmasın, kapanınca aynı yerden sürsün
+static var cursor_hold := false
 
 
 # ─────────────────────────────────────────────
@@ -119,7 +128,7 @@ static func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
 		return
-	_has_file = true
+	_has_file = cfg.has_section_key("options", "window_mode")   # yalnız save_key yazdıysa pencere ayarı seçilmemiştir
 	for k: String in DEFAULTS:
 		if cfg.has_section_key("options", k):
 			var v: Variant = cfg.get_value("options", k)
@@ -133,6 +142,16 @@ static func save() -> void:
 		cfg.set_value("options", k, values[k])
 	cfg.save(SAVE_PATH)
 	_has_file = true
+
+
+## Tek ayarı yazar (diğerlerini "seçilmiş" yapmadan — ilk açılıştaki mikrofon sorusu pencere boyutunu değiştirmesin)
+static func save_key(key: String, value: Variant) -> void:
+	_ensure_loaded()
+	values[key] = value
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	cfg.set_value("options", key, value)
+	cfg.save(SAVE_PATH)
 
 
 static func _ensure_loaded() -> void:
@@ -269,4 +288,4 @@ static func available_resolutions() -> Array[Vector2i]:
 
 ## Player._get_aim_target kullanır: sanal nişangah aktifse onun konumu, değilse gerçek fare
 static func aim_screen_position(vp: Viewport) -> Vector2:
-	return cursor_pos if cursor_active else vp.get_mouse_position()
+	return cursor_pos if cursor_active or cursor_hold else vp.get_mouse_position()

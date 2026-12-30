@@ -14,6 +14,8 @@ extends PanelContainer
 
 enum Mode { LOBBY, GAME }
 
+const MUTES := preload("res://scenes/settings/MuteList.gd")   # susturulan oyuncuların satırları gösterilmez
+
 const SHOW_TIME := 4.5
 const FADE_TIME := 0.6
 const GAME_OPEN_LINES := 8
@@ -117,9 +119,9 @@ func _ready() -> void:
 	NetworkManager.chat_received.connect(_on_chat_received)
 	NetworkManager.player_list_updated.connect(_update_channel_btn)
 	# Lobi geçmişi sadece lobide; oyun içi sohbet temiz başlar
+	MUTES.events().changed.connect(_on_mutes_changed)
 	if mode == Mode.LOBBY:
-		for msg: Dictionary in NetworkManager.chat_history:
-			_log.append_text(_format(msg, 1.0))
+		_fill_lobby_log()
 		if NetworkManager.chat_history.is_empty():
 			_log.append_text("[color=#%s]%s[/color]\n" % [UITheme.TEXT_DIM.to_html(false), tr("Takımınla ya da herkesle buradan konuş.")])
 
@@ -149,6 +151,12 @@ func _process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click != null and click.pressed and mode == Mode.LOBBY and _line.has_focus() \
+			and not _line.get_global_rect().has_point(_line.get_global_mouse_position()) \
+			and not (_channel_btn != null and _channel_btn.get_global_rect().has_point(_channel_btn.get_global_mouse_position())):
+		_close()   # lobide kutunun dışına tıklamak yazmayı bitirir (kanal düğmesi hariç)
+		return
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo or not is_visible_in_tree():
 		return
@@ -178,7 +186,7 @@ func _input(event: InputEvent) -> void:
 func _open() -> void:
 	_set_open(true)
 	_update_channel_btn()
-	_line.grab_focus()
+	_line.edit()   # odak + yazma modu
 
 
 func _close() -> void:
@@ -218,8 +226,7 @@ func _on_submit(text: String) -> void:
 		_close()
 		return
 	NetworkManager.send_chat(clean, channel if channel != "team" or _team_available() else "all")
-	if mode == Mode.GAME:
-		_close()
+	_close()   # lobide de: LineEdit Enter'dan sonra odakta kalıp harf almıyordu, is_typing açık kaldığı için C (konuşma) da çalışmıyordu
 
 
 func _toggle_channel() -> void:
@@ -252,9 +259,25 @@ func _update_channel_btn() -> void:
 #  Mesaj gösterimi
 # ─────────────────────────────────────────────
 
+func _fill_lobby_log() -> void:
+	for msg: Dictionary in NetworkManager.chat_history:
+		if not MUTES.is_message_muted(msg):
+			_log.append_text(_format(msg, 1.0))
+
+
+## Biri susturuldu / geri açıldı: eski satırları da gizle / geri getir
+func _on_mutes_changed() -> void:
+	if mode == Mode.GAME:
+		_render_game(_line.has_focus())
+	elif not NetworkManager.chat_history.is_empty():
+		_log.clear()
+		_fill_lobby_log()
+
+
 func _on_chat_received(msg: Dictionary) -> void:
 	if mode == Mode.LOBBY:
-		_log.append_text(_format(msg, 1.0))
+		if not MUTES.is_message_muted(msg):
+			_log.append_text(_format(msg, 1.0))
 		return
 	_game_lines.append({"msg": msg, "t": Time.get_ticks_msec() / 1000.0})
 	if _game_lines.size() > GAME_KEEP_LINES:
@@ -263,12 +286,22 @@ func _on_chat_received(msg: Dictionary) -> void:
 
 
 ## GAME: açıkken son GAME_OPEN_LINES mesaj; kapalıyken sadece SHOW_TIME içindekiler, sonra sönerek kaybolur
+## Görünen ilk satırın (kapalıyken) ya da kutunun (açıkken) üst kenarı, ebeveyn koordinatında — VoiceList üstüne yaslanır
+func visible_top() -> float:
+	if _line.has_focus():
+		return position.y
+	if not _rendered_any:
+		return position.y + size.y
+	return position.y + (_log.global_position.y - global_position.y) / get_global_transform().get_scale().y
+
+
 func _render_game(open: bool = false) -> void:
 	var parts: PackedStringArray = []
 	var now := Time.get_ticks_msec() / 1000.0
-	var start := maxi(_game_lines.size() - GAME_OPEN_LINES, 0) if open else 0
-	for i in range(start, _game_lines.size()):
-		var e: Dictionary = _game_lines[i]
+	var shown := _game_lines.filter(func(l: Dictionary) -> bool: return not MUTES.is_message_muted(l["msg"]))
+	var start := maxi(shown.size() - GAME_OPEN_LINES, 0) if open else 0
+	for i in range(start, shown.size()):
+		var e: Dictionary = shown[i]
 		var alpha := 1.0
 		if not open:
 			var age := now - float(e["t"])

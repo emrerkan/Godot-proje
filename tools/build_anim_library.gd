@@ -40,6 +40,8 @@ const MIXAMO_CLIPS := {
 	"res://anims/Running Slide.fbx": ["DashSlide", false, true, true],
 	# Çıkış terminali (E · kartı okut) — tek diz üstünde cihazla çalışma; uzun beklemede dikiş görünmesin diye gidip gelen döngü
 	"res://anims/Working On Device.fbx": ["TerminalWork", true, true, true],
+	# Tuzağa yakalanma — 5. eleman: klibin kullanılan bölümü (sn). Kalanında karakter doğrulup kollarını sallıyor
+	"res://anims/Injured Hurting Idle.fbx": ["TrapHurt", true, true, true, Vector2(1.4, 3.6)],
 }
 
 
@@ -97,7 +99,9 @@ func _run() -> void:
 		var opts: Array = MIXAMO_CLIPS[path]
 		var anim: Animation = retarget.retarget(path, get_root(), model, opts.size() > 2 and opts[2], opts.size() > 3 and opts[3])
 		anim.loop_mode = Animation.LOOP_LINEAR if MIXAMO_CLIPS[path][1] else Animation.LOOP_NONE
-		if MIXAMO_CLIPS[path][0] == "TerminalWork":
+		if opts.size() > 4:
+			anim = retarget.trim(anim, opts[4])
+		if MIXAMO_CLIPS[path][0] in ["TerminalWork", "TrapHurt"]:
 			anim.loop_mode = Animation.LOOP_PINGPONG
 		lib.add_animation(StringName(MIXAMO_CLIPS[path][0]), anim)
 		print("%-34s → %-10s len=%.2f tracks=%d (Mixamo → UE)" % [path.get_file(), MIXAMO_CLIPS[path][0], anim.length, anim.get_track_count()])

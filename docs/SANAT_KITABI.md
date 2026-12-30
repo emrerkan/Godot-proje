@@ -188,6 +188,11 @@ gövde `C[(4,10) (20,10) (20,20.5) (4,20.5)]` `[d]` + kapak `C[(3,6) (21,6) (21,
 **boost** — çift yukarı şevron + taban (süreli XP takviyesi)
 `P[(5,10.5) (12,3.5) (19,10.5)]` + `P[(5,16.5) (12,9.5) (19,16.5)]` + taban `[F]` `(6,19.5) (18,19.5) (18,21.5) (6,21.5)`
 
+**crown** — oda sahibi (lobide ve TAB tablosunda adın başında), tam dolu, `ACCENT` kehribar (kullanıcı isteği).
+
+**mic / mic_off** — mikrofon (ses susturma düğmesi, yazınınkinden önce durur); `mic_off` = çapraz çizgi, `DANGER` renginde. Konuşan = adın yanında 3 beyaz çubuk (`VoiceWave`).
+
+**chat / chat_off** — konuşma balonu (susturma düğmesi); `chat_off` = üstünden çapraz çizgi, `DANGER` renginde
 **diamond** — dolu kehribar elmas nişanı (hazır bildirim / XP çipi)
 `[F]` `(12,4) (20,12) (12,20) (4,12)`
 

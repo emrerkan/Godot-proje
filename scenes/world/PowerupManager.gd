@@ -1182,7 +1182,7 @@ func _trap_trigger_rpc(id: int, trapped_peer: int) -> void:
 	_trap_snap_fx(trap, trapped_peer)
 	var pl: Variant = GameManager.active_players.get(trapped_peer)
 	if pl != null and is_instance_valid(pl) and pl.has_method("set_trapped"):
-		pl.set_trapped(true)
+		pl.set_trapped(true, trap.global_position)   # kapanın ortasına kayar
 	var me := NetworkManager.get_local_id()
 	var trapped_name: String = NetworkManager.players.get(trapped_peer, {}).get("name", "?")
 	var col: Color = INFO[Type.TRAP]["color"]
@@ -1216,6 +1216,12 @@ func _trap_rescue_sync_rpc(id: int, ratio: float, rescuer_peer: int) -> void:
 		# self_rescue emit'ten ÖNCE yazılır: HUD barı ilk karede trap_rescue_time() ile 4 değil 3 sn hesaplasın
 		if rescuer_peer != -1 and rescuer_peer == trap.trapped_peer:
 			trap.self_rescue = true
+		if trap.rescuer_peer != rescuer_peer:
+			for pid: int in [trap.rescuer_peer, rescuer_peer]:
+				var pl: Variant = GameManager.active_players.get(pid)
+				if pl != null and is_instance_valid(pl):
+					pl.set_rescue_trap(trap if pid == rescuer_peer else null)
+			trap.rescuer_peer = rescuer_peer
 	trap_rescue_changed.emit(trap.trapped_peer if trap != null and is_instance_valid(trap) else -1, ratio, rescuer_peer)
 
 

@@ -55,6 +55,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	SETTINGS.cursor_active = false
+	SETTINGS.cursor_hold = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -70,7 +71,9 @@ func _set_cursor_active(on: bool) -> void:
 	if on == SETTINGS.cursor_active:
 		return
 	if on:
-		SETTINGS.cursor_pos = get_viewport().get_mouse_position()
+		if not SETTINGS.cursor_hold:   # skor tablosu kapandı → nişangah bırakıldığı yerden sürer
+			SETTINGS.cursor_pos = get_viewport().get_mouse_position()
+		SETTINGS.cursor_hold = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

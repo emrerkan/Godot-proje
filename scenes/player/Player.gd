@@ -161,6 +161,7 @@ const FLASHLIGHT_KEY := KEY_F
 const FLASHLIGHT_OFF_TIME := 2.0      # tam dolu → kaç sn kapalı kalır
 const FLASHLIGHT_REGEN_TIME := 10.0   # boştan tama dolma süresi (sn)
 const FLASHLIGHT_OFF_FLAG := 16
+const RESCUE_FLAG := 32   # kapanın başında diz çökmüş (_rescue_on)
 var flashlight_off := false
 var flashlight_stamina := 1.0         # 0..1 (sadece local oyuncuda işler, HUD okur)
 var flashlight_locked := false        # tükendi, tam dolana kadar kullanılamaz
@@ -818,6 +819,20 @@ func _update_animation(delta: float) -> void:
 			_anim_player.speed_scale = 2.1 if _term_t < 0.75 else (0.35 if _term_t < TERMINAL.cards_time(GameManager.get_card_total()) else 1.0)
 		return
 
+	# Tuzakta: acıyla iki büklüm (ayaklar kapanda)
+	# Çözerken (kendini / arkadaşını): diz çöküp kapanla uğraşma — çökme bölümü hızlı
+	var solving := _rescue_on or _is_self_rescuing()
+	if (is_trapped or solving) and _anim_player.has_animation(ANIM_TRAP) and _anim_player.has_animation(ANIM_TERMINAL):
+		var pose: StringName = ANIM_TERMINAL if solving else ANIM_TRAP
+		if _anim_player.current_animation != pose:
+			_solve_t = 0.0
+			if solving:
+				_play_breath("crouch", -2.0)
+			_anim_player.play(pose, 0.35 if solving else 0.2)
+		_solve_t += delta
+		_anim_player.speed_scale = 2.1 if solving and _solve_t < 0.75 else 1.0
+		return
+
 	# Takla: klip bir kez, zamanı _flip_t yönetir (uzaklarda da aynı RPC'den başlar)
 	if _flip != Flip.NONE:
 		var flip_clip: StringName = FLIP_ANIMS[_flip]
@@ -921,7 +936,7 @@ func _update_leg_facing(step: Vector3, moving: bool, delta: float) -> void:
 		if _spine_twist:
 			_spine_twist.twist = 0.0
 		return
-	if moving and step.length() > 0.0001:
+	if moving and not is_trapped and not _rescue_on and step.length() > 0.0001:
 		var move_yaw := atan2(-step.x, -step.z)  # rotation.y = θ ⇒ ileri = (-sinθ, 0, -cosθ)
 		target = wrapf(move_yaw - rotation.y, -PI, PI)
 	# Hedefi mevcut açıya göre aç (±180° civarında sağ/sol arasında zıplamasın)
@@ -930,7 +945,7 @@ func _update_leg_facing(step: Vector3, moving: bool, delta: float) -> void:
 	_char_mesh.transform.basis = Basis(Vector3.UP, _leg_yaw) * _mesh_base_basis
 	# Nişan düzeltmesi: tüfek namlusu nişan yönüne bakana kadar omurgayı yumuşakça çevir (HandRifle ölçer).
 	# Mixamo nişan pozu tüfeği gövdenin ~60° soluna tutar → düzeltme ~-60°'ye oturur. Şarjör/bomba sırasında dondurulur.
-	if _stab_timer > 0.0:
+	if _stab_timer > 0.0 or _trap_pose:
 		# Bıçak göğüsten dümdüz ileri saplar → tüfek tutuşu düzeltmesi bırakılır, gövde nişana döner
 		_aim_corr = lerpf(_aim_corr, 0.0, 1.0 - exp(-14.0 * delta))
 	elif _hand_rifle and _hand_rifle.aim_valid and not (_upper and _upper.is_busy()):
@@ -1014,6 +1029,7 @@ func _on_tuning_character_changed(char_name: String) -> void:
 # ─────────────────────────────────────────────
 
 func _on_weapon_fired() -> void:
+	_rescue_on = false   # ateş RPC'si durum paketinden önce gelebilir: tüfek hemen ele dönsün
 	_break_invisibility()   # ateş (normal veya özel) görünmezliği ANINDA bozar (sadece atan'ın kendi client'ı)
 	if current_weapon and current_weapon.get("last_shot_special") == true:
 		SFX.play_voice(_voice, SPECIAL_SHOT_SOUND, SHOT_VOLUME_DB + SPECIAL_SHOT_EXTRA_DB, 0.04)
@@ -1111,7 +1127,8 @@ func play_action(action: int) -> void:
 					_hand_rifle.start_toss(TOSS_DURATION - 0.12)
 		Action.HIT:
 			# Şarjör/bomba atma/bıçaklama sürerken sarsılma onları bölmesin
-			if _anim_player.has_animation(ANIM_HIT) and not _upper.is_busy():
+			# Tuzakta da yok: saniyelik kapan hasarı acı pozunu her seferinde bozardı
+			if _anim_player.has_animation(ANIM_HIT) and not _upper.is_busy() and not is_trapped and not _rescue_on:
 				_upper.play_once(_anim_player.get_animation(ANIM_HIT), -1.0, 0.65)
 		Action.STAB:
 			SFX.play_voice(_voice, "stab", -4.0, 0.1)
@@ -1225,17 +1242,145 @@ func _physics_process(delta: float) -> void:
 	if _input_driven:
 		if is_local:
 			_update_flashlight(delta)
-		if not _handle_terminal_input(delta):   # terminaldeyken hareket/ateş/bıçak yok (basılırsa iptal eder, aynı karede işler)
+		if not _handle_terminal_input(delta) and not _handle_rescue_input(delta):   # terminaldeyken hareket/ateş/bıçak yok (basılırsa iptal eder, aynı karede işler)
 			if is_local or _bot_driven:
 				_handle_stab_input(delta)  # tuzaktayken de (_handle_local_input erken döner); bot: istek set_bot_input'tan
 			_handle_local_input(delta)    # bot: girdi set_bot_input'tan
 	else:
 		_interpolate_remote(delta)
+	_update_trap_pose()
 	_update_animation(delta)
 
 
-func set_trapped(v: bool) -> void:
+const ANIM_TRAP := &"TrapHurt"        # Mixamo "Injured Hurting Idle" — yalnız eğik (acı) bölümü, gidip gelen döngü
+const TRAP_SNAP_SPEED := 4.5         # yakalanınca kapanın ortasına kayma (m/sn)
+var _trap_spot := Vector3.INF
+var _trap_pose := false              # acı pozu açık: üst gövde katmanı kapalı, tüfek saklı
+
+
+## Her peer (PowerupManager._trap_trigger_rpc / _trap_freed_rpc). spot = kapanın yeri: oyuncu oraya kayar.
+func set_trapped(v: bool, spot: Vector3 = Vector3.INF) -> void:
 	is_trapped = v
+	_trap_spot = spot
+	_rescue_trap = null
+	_rescue_on = false
+	if not v:
+		return
+	_end_flip()
+	if _dash_timer > 0.0:
+		_end_dash()
+	_airborne = false
+	_was_airborne = false
+	move_mode = MoveMode.WALK   # çömelirken yakalanan, tuzak boyunca mermi bağışıklığında kalmasın
+
+
+## Tuzakta (sahibi / bot için host): kapanın ortasına kay — duvar çarpışması geçerli — ve konumu yayınla
+func _update_trapped(delta: float) -> void:
+	var step := Vector3.ZERO
+	if _trap_spot != Vector3.INF:
+		var to := _trap_spot - global_position
+		to.y = 0.0
+		step = to.limit_length(TRAP_SNAP_SPEED * delta) / delta
+	velocity = Vector3(step.x, 0.0 if is_on_floor() else velocity.y - AIR_GRAVITY * delta, step.z)
+	if step != Vector3.ZERO:
+		_try_step_up(step)
+	move_and_slide()
+	_sync_state(delta)
+
+
+# Tuzak çözme (diz çöküp TerminalWork): kendini (çözücüyle) ya da takım arkadaşını. Kurtarma kuralı/süresi host'ta
+# (PowerupManager._update_traps), burası yalnız görünüş + kapanın yanına kayma. Diz çökmeye SAHİBİ karar verir → RESCUE_FLAG.
+const RESCUE_STAND_DIST := 1.0       # kapana uzaklık: eller kapana yetişsin
+const RESCUE_MOVE_SPEED := 4.0       # yanına kayma (m/sn)
+const RESCUE_IDLE_TIME := 0.25       # bu kadar hareketsiz kalınca diz çöker
+var _rescue_trap: Variant = null     # bu oyuncunun şu an çözdüğü kapan (silinince geçersiz → biter)
+var _rescue_on := false              # arkadaşının kapanı başında diz çökmüş
+var _rescue_idle := 0.0
+var _solve_t := 0.0                  # çözme klibinde geçen süre (sn)
+var _rescue_spot := Vector3.ZERO
+
+
+## Her peer (PowerupManager._trap_rescue_sync_rpc): null = artık çözmüyor
+func set_rescue_trap(trap: Variant) -> void:
+	_rescue_trap = trap
+
+
+func _is_self_rescuing() -> bool:
+	return is_trapped and _rescue_trap != null and is_instance_valid(_rescue_trap) and int(_rescue_trap.trapped_peer) == peer_id
+
+
+func _set_rescue_on(on: bool) -> void:
+	if _rescue_on == on:
+		return
+	_rescue_on = on
+	_rescue_idle = 0.0
+	_sync_timer = SYNC_RATE   # karşı tarafa hemen gitsin
+
+
+## Oyuncu bir şey yapmak istiyor mu (yürüme, ateş, bıçak, zıplama, çömelme, şarjör) — diz çökmeyi bozar
+func _wants_to_act() -> bool:
+	if _wanted_dir() != Vector3.ZERO or _airborne or _flip != Flip.NONE or _dash_timer > 0.0 or _stab_timer > 0.0 \
+			or (_upper and _upper.is_busy()):
+		return true
+	if _bot_driven:
+		return _bot_fire or _bot_stab_req or _bot_jump or _bot_crouch or _bot_reload_req
+	if ChatBox.is_typing or preload("res://scenes/ui/PowerWheel.gd").is_open or GAME_SETTINGS.board_open:
+		return false
+	return Input.is_action_pressed("shoot") or Input.is_action_pressed("reload") or Input.is_physical_key_pressed(KEY_SPACE) \
+			or Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(STAB_KEY) \
+			or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+
+
+## true → bu kare girdiyi kurtarma tuttu (diz çökmüş). Bozan bir girdi varsa false: normal akış AYNI karede işler.
+func _handle_rescue_input(delta: float) -> bool:
+	var can := not is_trapped and _rescue_trap != null and is_instance_valid(_rescue_trap) and not _wants_to_act()
+	if not can:
+		_set_rescue_on(false)
+		_rescue_idle = 0.0
+		return false
+	var trap_pos: Vector3 = (_rescue_trap as Node3D).global_position
+	if not _rescue_on:
+		_rescue_idle += delta
+		if _rescue_idle < RESCUE_IDLE_TIME or not is_on_floor():
+			return false
+		var away := global_position - trap_pos
+		away.y = 0.0
+		if away.length() < 0.1:
+			away = global_transform.basis.z
+			away.y = 0.0
+		_rescue_spot = trap_pos + away.normalized() * RESCUE_STAND_DIST
+		_set_rescue_on(true)
+	_update_move_mode(Vector3.ZERO, true, delta)   # dayanıklılık dolmaya devam etsin
+	move_mode = MoveMode.WALK   # diz çökmek mermi bağışıklığı vermez
+	_stab_cooldown = maxf(_stab_cooldown - delta, 0.0)
+	_flip_cooldown = maxf(_flip_cooldown - delta, 0.0)
+	_dash_cooldown = maxf(_dash_cooldown - delta, 0.0)
+	_jump_cooldown = maxf(_jump_cooldown - delta, 0.0)
+	var to := _rescue_spot - global_position
+	to.y = 0.0
+	var step := to.limit_length(RESCUE_MOVE_SPEED * delta) / delta
+	velocity = Vector3(step.x, 0.0 if is_on_floor() else velocity.y - AIR_GRAVITY * delta, step.z)
+	move_and_slide()
+	var look := trap_pos - global_position
+	if Vector2(look.x, look.z).length() > 0.1:
+		rotation.y = lerp_angle(rotation.y, atan2(-look.x, -look.z), 1.0 - exp(-14.0 * delta))
+	_sync_state(delta)
+	return true
+
+
+## Acı / diz çökme pozu (her peer): bıçak/bomba/şarjör aksiyonu sürerken üst gövde katmanı ve eldeki silah geri gelir
+func _update_trap_pose() -> void:
+	_set_trap_pose((is_trapped or _rescue_on) and not _term_on and not (_upper and _upper.is_busy()))
+
+
+func _set_trap_pose(on: bool) -> void:
+	if _trap_pose == on:
+		return
+	_trap_pose = on
+	if _upper:
+		_upper.set_enabled_smooth(not on)
+	if _hand_rifle:
+		_hand_rifle.stowed = on
 
 
 # ─────────────────────────────────────────────
@@ -1442,7 +1587,7 @@ func _aim_special_laser() -> void:
 	if _special_laser == null or not is_instance_valid(_special_laser) or not _special_laser.is_inside_tree():
 		_special_laser_tip = null
 		return
-	_special_laser.visible = not _term_on   # terminaldeyken tüfek saklı
+	_special_laser.visible = not _term_on and not _trap_pose   # terminalde/tuzakta tüfek saklı
 	var from := (_special_laser.get_parent() as Node3D).global_position
 	var to := _get_aim_target()
 	var dist := from.distance_to(to)
@@ -1485,6 +1630,7 @@ func _clear_power_states() -> void:
 
 func _handle_local_input(delta: float) -> void:
 	if is_trapped:
+		_update_trapped(delta)
 		return
 	if _card_pickup_blocked > 0.0:
 		_card_pickup_blocked -= delta
@@ -1584,7 +1730,7 @@ func _handle_local_input(delta: float) -> void:
 		shoot_just = _bot_trigger_pressed(delta)
 		_bot_fire_prev = _bot_fire
 	else:
-		var wheel_open: bool = preload("res://scenes/ui/PowerWheel.gd").is_open
+		var wheel_open: bool = preload("res://scenes/ui/PowerWheel.gd").is_open or GAME_SETTINGS.board_open   # tıklama düğmelere gider
 		shoot_held = not wheel_open and Input.is_action_pressed("shoot")
 		shoot_just = not wheel_open and Input.is_action_just_pressed("shoot")
 	var shoot_pressed: bool
@@ -1626,7 +1772,7 @@ func _sync_state(delta: float) -> void:
 		# "Node not found: ImportedMap/Player_…" / "Invalid packet received" hatası basıyordu (zararsız ama gürültü)
 		if multiplayer.has_multiplayer_peer() and multiplayer.get_peers().size() > 0 \
 				and GameManager.state == GameManager.State.IN_GAME:
-			var mode_flags: int = move_mode | (AIR_FLAG if _airborne else 0) | (FLASHLIGHT_OFF_FLAG if flashlight_off else 0)
+			var mode_flags: int = move_mode | (AIR_FLAG if _airborne else 0) | (FLASHLIGHT_OFF_FLAG if flashlight_off else 0) | (RESCUE_FLAG if _rescue_on else 0)
 			_broadcast_state.rpc(global_position, rotation.y, mode_flags)
 
 
@@ -1778,7 +1924,7 @@ func _handle_terminal_input(delta: float) -> bool:
 	var stop := dir != Vector3.ZERO and dir != _term_dir and not is_trapped
 	if _bot_driven:
 		stop = stop or _bot_fire or _bot_stab_req or _bot_jump
-	elif not typing and not preload("res://scenes/ui/PowerWheel.gd").is_open:
+	elif not typing and not preload("res://scenes/ui/PowerWheel.gd").is_open and not GAME_SETTINGS.board_open:
 		var space := Input.is_physical_key_pressed(KEY_SPACE)
 		var ctrl := Input.is_physical_key_pressed(KEY_CTRL)
 		var stab := Input.is_physical_key_pressed(STAB_KEY) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
@@ -1897,7 +2043,7 @@ func _handle_stab_input(delta: float) -> void:
 		pressed = _bot_stab_req
 		_bot_stab_req = false
 	else:
-		var typing: bool = ChatBox.is_typing or preload("res://scenes/ui/PowerWheel.gd").is_open
+		var typing: bool = ChatBox.is_typing or preload("res://scenes/ui/PowerWheel.gd").is_open or GAME_SETTINGS.board_open
 		var down := not typing and (Input.is_physical_key_pressed(STAB_KEY) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
 		pressed = down and not _stab_was_down
 		_stab_was_down = down
@@ -2468,13 +2614,14 @@ func _broadcast_state(pos: Vector3, aim_y: float, mode: int = MoveMode.WALK) -> 
 	_target_position = pos
 	_target_aim_y = aim_y
 	_airborne = (mode & AIR_FLAG) != 0
+	_rescue_on = (mode & RESCUE_FLAG) != 0 and not is_trapped
 	var new_fl_off := (mode & FLASHLIGHT_OFF_FLAG) != 0
 	if new_fl_off != flashlight_off:
 		flashlight_off = new_fl_off
 		_update_flashlight_visible()
 		if not _vis_hidden and not is_dead:
 			SFX.play_voice(_voice, "flashlight_toggle", -6.0, 0.05)
-	move_mode = clampi(mode & ~(AIR_FLAG | FLASHLIGHT_OFF_FLAG), MoveMode.RUN, MoveMode.CROUCH)
+	move_mode = clampi(mode & ~(AIR_FLAG | FLASHLIGHT_OFF_FLAG | RESCUE_FLAG), MoveMode.RUN, MoveMode.CROUCH)
 
 
 # ─────────────────────────────────────────────
@@ -2620,6 +2767,9 @@ func _apply_death(hit_dir: Vector3 = Vector3.ZERO) -> void:
 	DEATH_FLASH.burst(get_tree(), global_position)   # ölüm noktasında kısa kırmızı ışık patlaması
 	drop_card()
 	is_trapped = false
+	_rescue_trap = null
+	_rescue_on = false
+	_set_trap_pose(false)
 	_clear_power_states()   # görünmezlik + hazır özel silah sıfırlanır (cesedin görünmesi için gizlemeler geri alınır)
 	_death_token += 1
 	_end_flip()  # is_dead zaten true → üst gövde katmanı açılmaz
@@ -2766,6 +2916,9 @@ func _apply_respawn(spawn_pos: Vector3) -> void:
 	_spawn_invuln_left = SPAWN_INVULN_DURATION
 	drop_card()
 	is_trapped = false
+	_rescue_trap = null
+	_rescue_on = false
+	_set_trap_pose(false)
 	_clear_power_states()
 	health = max_health
 	if is_local:

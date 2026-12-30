@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://becub5nlusxqw"
-path="res://.godot/imported/karakter_godot.glb-bdc10312412d9e1f2f5fc39685076efe.scn"
+uid="uid://bu8tc2bdbsu4t"
+path="res://.godot/imported/Injured Hurting Idle.fbx-82701d11eef1b2ee3c3fc743f0d3f871.scn"
 
 [deps]
 
-source_file="res://asset model/hosgeldin-ekrani/karakter_godot.glb"
-dest_files=["res://.godot/imported/karakter_godot.glb-bdc10312412d9e1f2f5fc39685076efe.scn"]
+source_file="res://anims/Injured Hurting Idle.fbx"
+dest_files=["res://.godot/imported/Injured Hurting Idle.fbx-82701d11eef1b2ee3c3fc743f0d3f871.scn"]
 
 [params]
 
@@ -32,7 +32,7 @@ meshes/force_disable_compression=false
 skins/use_named_skins=true
 animation/import=true
 animation/fps=30
-animation/trimming=false
+animation/trimming=true
 animation/remove_immutable_tracks=true
 animation/import_rest_as_RESET=false
 import_script/path=""
@@ -40,6 +40,7 @@ materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
 _subresources={}
-gltf/naming_version=2
-gltf/embedded_image_handling=1
-gltf/texture_map_mode=1
+fbx/importer=0
+fbx/allow_geometry_helper_nodes=false
+fbx/embedded_image_handling=1
+fbx/naming_version=2

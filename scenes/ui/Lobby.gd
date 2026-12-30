@@ -9,6 +9,10 @@ extends Control
 
 # Oda ayarları paneli
 const SEGMENT_PICKER := preload("res://scenes/ui/SegmentPicker.gd")
+const MUTES := preload("res://scenes/settings/MuteList.gd")
+const MUTE_BUTTON := preload("res://scenes/ui/MuteButton.gd")
+const ICONS := preload("res://scenes/ui/IconSet.gd")
+const VOICE_WAVE := preload("res://scenes/ui/VoiceWave.gd")
 const MAP_PREVIEW_BANNER := preload("res://scenes/ui/MapPreviewBanner.gd")
 const SETTINGS_CARD_SIZE := Vector2(1620, 840)   # ODA KUR ile aynı yatay kart
 var _map_option: MAP_PREVIEW_BANNER   # HARİTA (taslak)
@@ -269,10 +273,13 @@ func _build_top() -> void:
 	row.add_child(leave)
 
 
-## Kartların altındaki okuyucu şeridi: takım ışıkları + takım seçmeyenler
+## Kartların altındaki okuyucu şeridi: takım ışıkları + takım seçmeyenler. Takımdayken şeride tıklamak takımdan çıkarır (kullanıcı)
 func _build_dock() -> void:
 	_dock = _panel(Rect2(48, 646, 1410, 52), 20, 0)
 	_dock.draw.connect(_draw_leds)
+	_dock.gui_input.connect(_on_dock_input)
+	_dock.mouse_entered.connect(_style_dock.bind(true))
+	_dock.mouse_exited.connect(_style_dock.bind(false))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", _fs(16))
 	_dock.add_child(row)
@@ -281,6 +288,7 @@ func _build_dock() -> void:
 	clip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	clip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clip.mouse_filter = Control.MOUSE_FILTER_PASS   # tıklama şeride geçsin
 	row.add_child(clip)
 	_unassigned_row = HBoxContainer.new()
 	_unassigned_row.add_theme_constant_override("separation", _fs(10))
@@ -288,6 +296,23 @@ func _build_dock() -> void:
 	clip.add_child(_unassigned_row)
 	_join_hint = _text("Katılmak için bir karta tıkla", 18, UITheme.TEXT_DIM)
 	row.add_child(_join_hint)
+
+
+func _on_dock_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and _get_local_team() >= 0:
+		_dock.accept_event()
+		NetworkManager.request_change_team(-1)
+
+
+## Takımdayken şerit tıklanabilir: üzerine gelince kenarı ve yazısı beyazlaşır
+func _style_dock(hover: bool) -> void:
+	var in_team := _get_local_team() >= 0
+	var lit := hover and in_team
+	_dock.add_theme_stylebox_override("panel", UITheme.style(PANEL_BG, UITheme.RADIUS, Color.WHITE if lit else PANEL_LINE, 1, 20 * _k, 0))
+	_dock.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if in_team else Control.CURSOR_ARROW
+	_join_hint.text = "Takımdan çıkmak için buraya tıkla" if in_team else "Katılmak için bir karta tıkla"
+	_join_hint.add_theme_color_override("font_color", UITheme.TEXT if lit else UITheme.TEXT_DIM)
 
 
 func _draw_leds() -> void:
@@ -1030,13 +1055,28 @@ func _refresh_player_list() -> void:
 		var is_me := pid == local_id
 		var chip := PanelContainer.new()
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		chip.mouse_filter = Control.MOUSE_FILTER_PASS
 		chip.add_theme_stylebox_override("panel", UITheme.style(Color(1, 1, 1, 0.06), 4,
 			Color(1, 1, 1, 0.9 if is_me else 0.36), 1, 14 * _k, 3 * _k))
 		var chip_lbl := _text(String(NetworkManager.players[pid].get("name", "???")), 19, UITheme.TEXT, _semi)
 		chip_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # oyuncu adı çevrilmesin
-		chip.add_child(chip_lbl)
+		if is_me or MUTES.can_mute(pid):
+			var chip_row := HBoxContainer.new()
+			chip_row.add_theme_constant_override("separation", _fs(8))
+			if pid == 1:   # oda sahibi
+				chip_row.add_child(ICONS.make("crown", 20.0 * _k, UITheme.ACCENT))
+			chip_row.add_child(chip_lbl)
+			if is_me or MUTES.can_mute_voice(pid):
+				chip_row.add_child(VOICE_WAVE.make(pid, 18.0 * _k))
+			if MUTES.can_mute_voice(pid):
+				chip_row.add_child(MUTE_BUTTON.make(pid, Vector2(34, 28) * _k, 20.0 * _k, "voice"))
+			if not is_me:
+				chip_row.add_child(MUTE_BUTTON.make(pid, Vector2(34, 28) * _k, 20.0 * _k))
+			chip.add_child(chip_row)
+		else:
+			chip.add_child(chip_lbl)
 		_unassigned_row.add_child(chip)
-	_join_hint.visible = local_team < 0
+	_style_dock(_dock.get_global_rect().has_point(_dock.get_global_mouse_position()))
 
 	# Başlatma şartları
 	var total := NetworkManager.players.size()

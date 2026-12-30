@@ -72,9 +72,6 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/ui/MainMenu.tscn")
 	await create_timer(3.0).timeout
 	var menu := current_scene
-	for c in menu.get_children():   # "Tekrar hoş geldin" görüntüyü kapatmasın
-		if c.get_script() and String(c.get_script().resource_path).ends_with("WelcomeBack.gd"):
-			c.queue_free()
 	await _shot("1_menu")
 
 	RM.discovered_rooms = {"A": _room("A", "x", 3), "B": _room("B", "x", 7), "C": _room("C", "x", 12),

@@ -11,6 +11,11 @@ signal join_requested
 signal bot_add_requested
 signal bot_remove_requested(peer_id: int)
 
+const MUTES := preload("res://scenes/settings/MuteList.gd")
+const MUTE_BUTTON := preload("res://scenes/ui/MuteButton.gd")
+const ICONS := preload("res://scenes/ui/IconSet.gd")
+const VOICE_WAVE := preload("res://scenes/ui/VoiceWave.gd")
+
 const CARD := Vector2(312, 490)
 const SLOT_H := 54.0
 const SLOT_GAP := 7.0
@@ -82,7 +87,7 @@ func refresh(members: Array[Dictionary], team_size: int, can_add_bot: bool, my_n
 		var filled := i < members.size()
 		var first_empty := i == members.size()
 		# Yalnız değişen yuva yeniden kurulur (düğmeler boşuna yenilenirse hover sesi tekrar çalar)
-		var key := str(members[i]) if filled else "bos|%s|%s|%s" % [first_empty, can_add_bot and first_empty, my_name if first_empty else ""]
+		var key := "%s|%s" % [members[i], MUTES.can_mute_voice(int(members[i]["id"]))] if filled else "bos|%s|%s|%s" % [first_empty, can_add_bot and first_empty, my_name if first_empty else ""]
 		if i < _slots.size() and _keys[i] == key:
 			continue
 		var slot := _make_filled(members[i]) if filled else _make_empty(i, first_empty, can_add_bot and first_empty, my_name)
@@ -98,10 +103,18 @@ func refresh(members: Array[Dictionary], team_size: int, can_add_bot: bool, my_n
 			_keys.append(key)
 		if filled and fresh.has(int(members[i]["id"])):
 			_play_insert(slot)
-	if members.size() >= team_size or not can_add_bot:
+	if not _pointer_on_button():
 		_btn_hover = false   # düğme fare altındayken silindiyse mouse_exited gelmez
 	_update_preview()
 	_body.queue_redraw()
+
+
+## Fare gerçekten kartın bir düğmesinin üstünde mi
+func _pointer_on_button() -> bool:
+	if not is_inside_tree():
+		return false
+	var c := get_viewport().gui_get_hovered_control()
+	return c is Button and is_ancestor_of(c) and not c.is_queued_for_deletion()
 
 
 func is_joinable() -> bool:
@@ -171,20 +184,100 @@ func _make_filled(m: Dictionary) -> Control:
 	var is_ready: bool = m["ready"]
 	var me: bool = m["me"]
 	s.draw.connect(_draw_filled.bind(s, is_ready, me))
-	var name_lbl := _label(s, Rect2(26, 3, w - 38.0 - (32.0 if m["removable"] else 0.0), 25), 20, UITheme.TEXT, _font)
+	# Tek satır: [taç] ad [BOT etiketi] … HAZIR/BEKLİYOR (kullanıcı: SEN/OYUNCU yazılmaz, yalnız botta etiket)
+	var name_x := 26.0
+	if m["host"]:   # oda sahibi: adın başında kehribar taç
+		var crown := ICONS.make("crown", 20.0 * _k, UITheme.ACCENT)
+		s.add_child(crown)
+		crown.position = Vector2(name_x, (SLOT_H - 20.0) * 0.5) * _k
+		name_x += 26.0
+	var right := w - 12.0   # sağdan sola yerleşir
+	if m["removable"]:
+		var x := _button(s, Rect2(w - 38.0, 12, 30, 30), "×", 21, 0.0)
+		x.tooltip_text = "Botu çıkar"
+		x.pressed.connect(func() -> void: bot_remove_requested.emit(int(m["id"])))
+		right = w - 44.0
+	var state := "HAZIR" if is_ready else "BEKLİYOR"
+	var state_w := _text_width(tr(state), 17)
+	var st := _label(s, Rect2(right - state_w, 0, state_w, SLOT_H), 17, _color.lerp(Color.WHITE, 0.12) if is_ready else Color.WHITE, _font)
+	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	st.text = state
+	right -= state_w + 8.0
+	var name_lbl := _label(s, Rect2(name_x, 0, right - name_x, SLOT_H), 20, UITheme.TEXT, _font)
 	name_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # oyuncu adı çevrilmesin
 	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_lbl.text = m["name"]
-	var role := "ODA SAHİBİ" if m["host"] else ("BOT" if m["bot"] else ("SEN" if me else "OYUNCU"))
-	_label(s, Rect2(26, 27, 130, 23), 17, UITheme.TEXT if me else UITheme.TEXT_DIM, _font).text = role
-	var st := _label(s, Rect2(w - 142.0, 27, 130, 23), 17, _color.lerp(Color.WHITE, 0.12) if is_ready else Color.WHITE, _font)
-	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	st.text = "HAZIR" if is_ready else "BEKLİYOR"
-	if m["removable"]:
-		var x := _button(s, Rect2(w - 41.0, 3, 30, 23), "×", 21, 0.0)
-		x.tooltip_text = "Botu çıkar"
-		x.pressed.connect(func() -> void: bot_remove_requested.emit(int(m["id"])))
+	if m["bot"]:
+		var tag_w := _text_width(tr("BOT"), 14) + 12.0
+		var name_w := minf(_text_width(String(m["name"]), 20), right - name_x - tag_w - 8.0)
+		name_lbl.size.x = name_w * _k
+		var tag := _label(s, Rect2(name_x + name_w + 8.0, (SLOT_H - 22.0) * 0.5, tag_w, 22), 14, UITheme.TEXT_DIM, _font)
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.add_theme_stylebox_override("normal", UITheme.style(Color(1, 1, 1, 0.06), 3, Color(1, 1, 1, 0.35), 1, 0, 0))
+		tag.text = "BOT"
+	if MUTES.can_mute(int(m["id"])):
+		_add_mute(s, int(m["id"]), name_lbl, right * _k)
+	elif me:
+		var wave := VOICE_WAVE.make(int(m["id"]), 18.0 * _k)
+		s.add_child(wave)
+		wave.position = Vector2(right - 16.0, (SLOT_H - 18.0) * 0.5) * _k
+		name_lbl.size.x -= 22.0 * _k
 	return s
+
+
+## Susturma: fare satırın üstündeyken sağda düğmeler (ses + yazı) susturulmuşsa durum yazısının solunda (`right`, px) kırmızı işaret hep durur hep durur, konuşunca dalga çıkar
+func _add_mute(s: Control, pid: int, name_lbl: Label, right: float) -> void:
+	var w := s.size.x
+	var marks: Dictionary = {}
+	for kind: String in ["text", "voice"]:
+		marks[kind] = ICONS.make("chat_off" if kind == "text" else "mic_off", 20.0 * _k, UITheme.DANGER)
+		s.add_child(marks[kind])
+	var wave := VOICE_WAVE.make(pid, 18.0 * _k)
+	s.add_child(wave)
+	var kinds: Array[String] = ["text"]
+	if MUTES.can_mute_voice(pid):
+		kinds.push_front("voice")
+	var act := Control.new()   # düğmenin arkası "HAZIR" yazısını yumuşakça örter
+	act.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	act.size = Vector2((92.0 + 46.0 * (kinds.size() - 1)) * _k, s.size.y)
+	act.position.x = w - act.size.x
+	act.modulate.a = 0.0
+	act.draw.connect(func() -> void:
+		var e := act.size - Vector2(2, 2)
+		var cut := 12.0 * _k
+		var bg := Color(0.09, 0.11, 0.137)
+		act.draw_polygon(PackedVector2Array([Vector2(0, 2), Vector2(32.0 * _k, 2), Vector2(e.x - cut, 2), Vector2(e.x, 2.0 + cut), e, Vector2(32.0 * _k, e.y), Vector2(0, e.y)]),
+			PackedColorArray([Color(bg, 0.0), bg, bg, bg, bg, bg, Color(bg, 0.0)])))
+	s.add_child(act)
+	var show_act := func(on: bool) -> void: act.modulate.a = 1.0 if on else 0.0
+	s.mouse_filter = Control.MOUSE_FILTER_PASS   # tıklama karta geçer (takıma katıl)
+	s.mouse_entered.connect(show_act.bind(true))
+	s.mouse_exited.connect(show_act.bind(false))
+	for i in kinds.size():
+		var b := MUTE_BUTTON.make(pid, Vector2(42, 40) * _k, 24.0 * _k, kinds[i])
+		act.add_child(b)
+		b.position = Vector2(40 + 46 * i, 7) * _k
+		b.mouse_entered.connect(func() -> void:
+			show_act.call(true)
+			_set_btn_hover(true))
+		b.mouse_exited.connect(func() -> void:
+			show_act.call(false)
+			_set_btn_hover(false))
+	var name_w := name_lbl.size.x
+	var sync := func() -> void:
+		var used := 0.0
+		for kind: String in marks:
+			marks[kind].visible = MUTES.is_muted(kind, pid)
+			if marks[kind].visible:
+				used += 25.0 * _k
+				marks[kind].position = Vector2(right + 5.0 * _k - used, (SLOT_H - 20.0) * 0.5 * _k)
+		wave.position = Vector2(right - 16.0 * _k - used, (SLOT_H - 18.0) * 0.5 * _k)
+		name_lbl.size.x = name_w - used - (22.0 * _k if kinds.has("voice") else 0.0)
+	sync.call()
+	MUTES.events().changed.connect(sync)
+	s.tree_exiting.connect(func() -> void:
+		if MUTES.events().changed.is_connected(sync):
+			MUTES.events().changed.disconnect(sync))
 
 
 func _make_empty(index: int, first: bool, with_bot: bool, my_name: String) -> Control:
@@ -195,7 +288,7 @@ func _make_empty(index: int, first: bool, with_bot: bool, my_name: String) -> Co
 	var num := _label(s, Rect2(14, 0, 30, SLOT_H), 18, dim, UITheme.font_mono)
 	num.text = "%02d" % (index + 1)
 	var empty := _label(s, Rect2(46, 0, 140, SLOT_H), 18, dim, _font)
-	empty.text = "BOŞ YUVA"
+	empty.text = "BOŞ"
 	if first:
 		var ghost := _label(s, Rect2(46, 0, 145 if with_bot else 222, SLOT_H), 20, Color.WHITE, _font)
 		ghost.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -327,6 +420,11 @@ func _draw_empty(s: Control) -> void:
 # ─────────────────────────────────────────────
 #  Yardımcılar
 # ─────────────────────────────────────────────
+
+## Yazının tasarım pikseli cinsinden genişliği (kırpılmasın diye 1 px pay)
+func _text_width(text: String, fs: int) -> float:
+	return _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(fs * _k)).x / _k + 2.0
+
 
 func _label(parent: Control, r: Rect2, fs: int, col: Color, font: Font) -> Label:
 	var l := UITheme.label("", roundi(fs * _k), col, font)

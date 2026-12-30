@@ -272,7 +272,7 @@
 - **PROFİL ekranı yeniden tasarımı (2026-12-20):** kullanıcı eski pencereyi "yavan, enerjisiz" buldu. İlk HTML önerileri "ütopik, ayrı dünya" diye reddedildi; ikinci turda
     "ana menü çizgisi" seçildi (`UI-Design/profil_tasarim_*.html` — silinmeyecek). Kararlar: yönlendirme düğmesi yok ("Sıradaki", "Maça gir"); Genel Bakış'ta harcanabilir / bekleyen ödül / toplam XP yazmaz.
     Kod: `UpgradePage.gd` baştan yazıldı, yeni `ProfileStage3D.gd` + `ProfileKit.gd`, MainMenu'de tam ekran bölüm. `QuestPage/QuestTreeCanvas/StatsPage.gd` ekranda kullanılmıyor (dosyalar duruyor, testler ilk ikisini örnekliyor).
-    Test yöntemi: `APPDATA` geçici klasöre yönlendirilir + `-- --offline` → gerçek profil ve sunucu etkilenmez; `WelcomeBack` örtüsü testte kaldırılmalı (ESC'yi ve görüntüyü kapatıyor).
+    Test yöntemi: `APPDATA` geçici klasöre yönlendirilir + `-- --offline` → gerçek profil ve sunucu etkilenmez.
 
 - **ODA KUR + ODALAR yatay kart (2026-12-22):** kullanıcı iki ekranı "çok dikey" buldu, ODAYI KUR aşağıda kalıyordu. Üç HTML önerisinden (A yatay kart / B tam ekran / C cümleyle kur) iki ekran için de A seçildi.
     Açılır filtre listeleri ve harita çekmecesi kaldırıldı, hepsi hep açık. Kod özeti CLAUDE.md "MainMenu.gd".
@@ -312,6 +312,23 @@ Kullanıcı görsel tasarım raporundan 15 madde seçti, hepsi kodlandı (`docs/
   (`UI-Design/cikis_terminali_tasarimi.html`). Mixamo'da uygun "cepten çıkarma" klibi bulamadı → hareket kodla (IK).
 - Kararlar: tam kilit yerine "hareket/ateş iptal eder ve sıfırlar"; kart sayısı toplam süreyi değiştirmez; kartlar dağınıksa hepsi çemberde, E'ye TEK kişi basar (diğerleri korur).
 - Botlar rakip görmezken terminali kullanır, görünce ateş eder (işlem iptal), tehlike geçince baştan başlar.
+
+### Yazı susturma + yeni TAB tablosu (2026-12-30)
+- Sesli sohbet planlanırken (docs/SESLI_SOHBET_PLANI.md) kullanıcı susturmanın yazışmayı da kapsamasını istedi. Maçta "TAB'a basınca fare açılsın, düğmeler tabloda olsun" fikri kullanıcınındır;
+  lobide satırın üzerine gelince düğme belirir (`UI-Design/susturma_lobi_ve_tab_tablosu.html`).
+- Ölüm maçı tablosu 20 kişinin hepsini gösterir; "20 oyuncu içinde 12. sıradasın" gibi bilgi yazılmaz (kullanıcı).
+- Susturulan kişiye bildirilmez; Steam'de geri açılana kadar, LAN'da oda boyunca sürer.
+
+### Sesli sohbet, LAN + Steam (2026-12-30)
+- Kullanıcı kararları: C'ye basılı tutarak konuşma; takım (takımsızlar kendi arasında), ölüm maçında herkes; ölü dinler ama konuşamaz; konuşan sınırı ve otomatik kısma yok; izin oyuna başlarken sorulur; mikrofon odaya girince açılır.
+- Mikrofon neden odaya girerken açılıyor: açma çağrısı oyunu ~0,3 sn donduruyor (ölçüldü), ilk C'de açılsa maç içinde takılırdı.
+- Maç bitince ölü de konuşabilir (artık doğma yok).
+- Steam yolu yazıldı (Steam Voice), yalnız sahte Steam nesnesiyle test edildi; gerçek deneme iki PC + iki hesap ister.
+- AÇIK: GodotSteam 4.24 kaynağında `unreliable_ordered` RELIABLE gidiyor → `Player._broadcast_state` Steam'de paket kaybında takılabilir. Çözüm önerisi: `unreliable` + kendi sıra numarası (kullanıcıya soruldu).
+- Yapılmadı: mikrofon testi düğmesi, karakter seçiminde konuşan göstergesi, 20 kişi + paket kaybı yük testi.
+
+### Hoş geldin ekranı KALDIRILDI (2026-12-30)
+Kullanıcı isteği: açılıştaki "TEKRAR HOŞ GELDİN" diyaloğu ve 3D karakteri kullanılmayacak. Silinen: `scenes/ui/WelcomeBack.gd`, `asset model/hosgeldin-ekrani/`, çevirileri. Oyun doğrudan ana menüye açılır.
 
 ## 3. Açık işler / fikirler (kullanıcı henüz istemedi, önerildi)
 

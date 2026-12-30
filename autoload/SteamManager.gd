@@ -17,6 +17,9 @@ const KEY_CODE := "td_code"
 const KEY_INFO := "td_info"     # oda bilgisi JSON (RoomManager.discovered_rooms ile aynı alanlar)
 const OP_TIMEOUT := 12.0        # sn — lobi oluşturma/katılma/liste cevabı
 const RESULT_OK := 1            # Steam EResult k_EResultOK
+const VOICE_OK := 0             # Steam EVoiceResult
+const VOICE_NOT_INITIALIZED := 1
+const VOICE_NOT_RECORDING := 2
 const ENTER_SUCCESS := 1        # k_EChatRoomEnterResponseSuccess
 
 var is_available := false
@@ -211,6 +214,71 @@ func make_client_peer(host_steam_id: int) -> MultiplayerPeer:
 		return null
 	peer.set("server_relay", true)
 	return peer
+
+
+# ─────────────────────────────────────────────
+# Ses (Steam Voice — VoiceChat.gd kullanır). Mikrofonu Steam açar, cihaz Steam'in ses ayarından seçilir.
+# ─────────────────────────────────────────────
+
+func voice_start() -> void:
+	if is_available:
+		_steam.call("startVoiceRecording")
+		_steam.call("setInGameVoiceSpeaking", steam_id, true)   # Steam arkadaş sohbetine aynı anda ses gitmesin
+
+
+## Steam tuş erken bırakılır diye kısa süre daha kaydeder → voice_read "recording" false olana kadar okunmalı
+func voice_stop() -> void:
+	if is_available:
+		_steam.call("stopVoiceRecording")
+		_steam.call("setInGameVoiceSpeaking", steam_id, false)
+
+
+## Son okumadan beri biriken sıkıştırılmış ses: {data, recording}
+func voice_read() -> Dictionary:
+	if not is_available:
+		return {"data": PackedByteArray(), "recording": false}
+	var r: Dictionary = _steam.call("getVoice", 8192)
+	var res := int(r.get("result", VOICE_NOT_RECORDING))
+	return {"data": r.get("buffer", PackedByteArray()) if res == VOICE_OK else PackedByteArray(),
+		"recording": res != VOICE_NOT_RECORDING and res != VOICE_NOT_INITIALIZED}
+
+
+## Çözme hızı: konuşmaya 24 kHz yeter (48 kHz çok konuşanlı odada boşuna işlemci harcar)
+func voice_rate() -> int:
+	return clampi(int(_steam.call("getVoiceOptimalSampleRate")), 11025, 24000) if is_available else 0
+
+
+## Bozuk veri → boş dizi
+func voice_decode(data: PackedByteArray, rate: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if not is_available or data.is_empty():
+		return out
+	var r: Dictionary = _steam.call("decompressVoice", data, rate, rate)   # rate bayt = 0,5 sn (s16 mono)
+	if int(r.get("result", -1)) != VOICE_OK:
+		return out
+	var raw: PackedByteArray = r["uncompressed"]
+	var n := mini(int(r["size"]), raw.size()) >> 1
+	out.resize(n)
+	for i in n:
+		var v := raw.decode_s16(i * 2) / 32768.0
+		out[i] = Vector2(v, v)
+	return out
+
+
+## Bu oyuncuya giden hatta bekleyen veri (sn). Ses yığılıp oyun paketlerini geciktirmesin diye bakılır.
+func send_delay(peer_id: int) -> float:
+	var mp := multiplayer.multiplayer_peer
+	if not is_available or mp == null or not mp.has_method("get_peer"):
+		return 0.0
+	var p: Object = mp.call("get_peer", peer_id)
+	if p == null:
+		return 0.0
+	var r: Dictionary = _steam.call("getConnectionRealTimeStatus", int(p.call("get_connection_handle")), 0, true)
+	var st: Dictionary = r.get("connection_status", {})
+	var speed := float(st.get("send_rate", 0))
+	if speed <= 0.0:
+		return 0.0
+	return (float(st.get("pending_unreliable", 0)) + float(st.get("pending_reliable", 0))) / speed
 
 
 # ─────────────────────────────────────────────

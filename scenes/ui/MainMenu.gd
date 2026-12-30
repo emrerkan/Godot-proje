@@ -29,7 +29,6 @@ const SFX := preload("res://scenes/audio/Sfx.gd")
 const NUMBER_STEPPER := preload("res://scenes/ui/NumberStepper.gd")
 const TOGGLE_SWITCH := preload("res://scenes/ui/ToggleSwitch.gd")
 const ICONS := preload("res://scenes/ui/IconSet.gd")
-const WELCOME_BACK := preload("res://scenes/ui/WelcomeBack.gd")
 const QUESTS := preload("res://scenes/profile/QuestManager.gd")
 const BACKEND := preload("res://scenes/profile/BackendClient.gd")
 const QUEST_BADGES := preload("res://scenes/ui/QuestRewardBadges.gd")
@@ -85,6 +84,8 @@ var _rooms_badge: Label             # ODALAR yanında bulunan oda sayısı
 
 # Oyun paneli (bulanık arka plan + cam kart; sayfalar burada)
 var _play_modal: Control
+var _mic_layer: Control            # mikrofon izni sorusu (açıkken)
+static var _mic_asked := false
 var _info_popup: PanelContainer = null
 var _info_popup_title: Label = null
 var _info_popup_body: Label = null
@@ -223,9 +224,7 @@ func _ready() -> void:
 	# Menü kapalıyken gelen Steam daveti (ya da davetten açılış: +connect_lobby)
 	if SteamManager.pending_invite != 0:
 		_on_steam_invite.call_deferred(SteamManager.pending_invite)
-	# "Tekrar hoş geldin" diyaloğu — şimdilik oyun her açıldığında bir kez (maçtan dönüşte değil)
-	if WELCOME_BACK.should_show():
-		add_child(WELCOME_BACK.new())
+	_ask_mic_permission()
 
 
 ## Dil değişince (AYARLAR → OYUN → Dil) kodla biçimlenmiş metinleri yeniden yaz — sabit metinleri Control'ler kendisi çevirir
@@ -267,7 +266,9 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel"):
 		return
-	if _quick_layer.visible:
+	if _mic_layer != null:
+		_close_mic_question()   # karar verilmedi → sonraki açılışta yine sorulur
+	elif _quick_layer.visible:
 		_close_quick_join()
 	elif _modal.visible:
 		_close_modal()
@@ -2536,6 +2537,45 @@ func _close_modal() -> void:
 # ─────────────────────────────────────────────
 #  Hızlı katıl
 # ─────────────────────────────────────────────
+
+## Mikrofon izni: karar verilene kadar her açılışta bir kez (maçtan menüye dönüşte değil). İzin yoksa mikrofon hiç açılmaz.
+func _ask_mic_permission() -> void:
+	if _mic_asked or String(GAME_SETTINGS.get_value("voice_mic")) != "" or OS.get_cmdline_args().has("--sysbench"):
+		return
+	_mic_asked = true
+	var parts := _make_blur_layer(func() -> void: pass)   # dışına tıklamak karar sayılmaz
+	_mic_layer = parts[0]
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(760, 0)
+	card.add_theme_stylebox_override("panel", UITheme.style(Color(UITheme.BG, 0.9), 23, UITheme.BORDER, 1, 40, 34))
+	UITheme.add_brackets(card, UITheme.FRAME, 30)
+	(parts[2] as Control).add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	card.add_child(box)
+	box.add_child(UITheme.label("SESLİ SOHBET", 20, UITheme.TEXT_DIM, UITheme.font_caps))
+	box.add_child(UITheme.label("Mikrofonunu kullanalım mı?", 32, UITheme.TEXT, UITheme.font_bold))
+	for t: String in ["C tuşuna basılı tuttuğun sürece konuşursun. Takım modunda seni yalnız takımın, herkes tek modunda herkes duyar.",
+			"Sesin canlı iletilir, hiçbir yere kaydedilmez. LAN odasında mikrofon açık kalır ama C'ye basmadıkça sesin gönderilmez.",
+			"Kararını AYARLAR → SES bölümünden değiştirebilirsin."]:
+		var l := UITheme.label(t, 21, UITheme.TEXT_DIM)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(l)
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 17)
+	btns.alignment = BoxContainer.ALIGNMENT_END
+	box.add_child(btns)
+	for b: Array in [["HAYIR", "GhostButton", "off"], ["İZİN VER", "PrimaryButton", "on"]]:
+		_quick_button(btns, b[0], b[1], func() -> void:
+			GAME_SETTINGS.save_key("voice_mic", b[2])
+			_close_mic_question())
+	_fade_layer(_mic_layer, parts[1], card, true)
+
+
+func _close_mic_question() -> void:
+	_mic_layer.queue_free()
+	_mic_layer = null
+
 
 func _build_quick_layer() -> void:
 	# Arama sürerken dışına yanlışlıkla tıklamak iptal etmesin — VAZGEÇ ya da ESC

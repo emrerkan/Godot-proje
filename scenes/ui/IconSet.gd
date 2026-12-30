@@ -4,7 +4,7 @@
 ## "daire" yerine sekizgen, kapalı gövdelerde α 0.25 iç dolgu, küçük vurgu parçaları tam dolu.
 ## `color` değişince kendini yeniden çizer. Kimlikler: health, speed, damage, weapon, stamina, bomb, heal, sat, flash,
 ## smoke, trap, lock, check, invis, special, breaker, knife, dot, trophy, card, clock, bot, pvp, gift, star, boost,
-## diamond. Ölçek `custom_minimum_size`'dan (px/24) alınır.
+## diamond, chat, chat_off, mic, mic_off, crown. Ölçek `custom_minimum_size`'dan (px/24) alınır.
 ## Sınıf adı YOK (global class cache'e bağımlı olmasın) — kullanan dosya preload eder.
 
 extends Control
@@ -209,6 +209,24 @@ func _draw() -> void:
 			_poly([5, 10.5, 12, 3.5, 19, 10.5])
 			_poly([5, 16.5, 12, 9.5, 19, 16.5])
 			_solid([6, 19.5, 18, 19.5, 18, 21.5, 6, 21.5])
+		"chat":
+			_poly([4, 5, 20, 5, 20, 16, 11, 16, 7, 20, 7, 16, 4, 16], true, true)
+			_ln(8, 9, 16, 9)
+			_ln(8, 12, 13, 12)
+		"chat_off":
+			_poly([4, 5, 20, 5, 20, 16, 11, 16, 7, 20, 7, 16, 4, 16], true, true)
+			_ln(3, 21, 21, 3)
+		"mic", "mic_off":
+			_poly([9, 3, 15, 3, 15, 13, 9, 13], true, true)
+			_poly([5, 11, 5, 14, 8, 17, 16, 17, 19, 14, 19, 11])
+			_ln(12, 17, 12, 21)
+			_ln(8, 21, 16, 21)
+			if icon_id == "mic_off":
+				_ln(3, 21, 21, 3)
+		"crown":
+			# Oda sahibi: küçük boyda okunsun diye tam dolu, altta ayrı taban şeridi
+			_solid([2.5, 6, 7.5, 10.5, 12, 3.5, 16.5, 10.5, 21.5, 6, 19.5, 16.5, 4.5, 16.5])
+			_solid([4.5, 18.5, 19.5, 18.5, 19.5, 21, 4.5, 21])
 		"diamond":
 			_solid([12, 4, 20, 12, 12, 20, 4, 12])
 
