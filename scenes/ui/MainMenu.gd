@@ -25,6 +25,7 @@ const MENU_MUSIC := preload("res://scenes/audio/MenuMusic.gd")
 const PROFILE := preload("res://scenes/profile/PlayerProfile.gd")
 const SETTINGS_WINDOW := preload("res://scenes/ui/SettingsWindow.gd")
 const GAME_SETTINGS := preload("res://scenes/settings/GameSettings.gd")
+const KIT := preload("res://scenes/ui/ProfileKit.gd")
 const SFX := preload("res://scenes/audio/Sfx.gd")
 const NUMBER_STEPPER := preload("res://scenes/ui/NumberStepper.gd")
 const TOGGLE_SWITCH := preload("res://scenes/ui/ToggleSwitch.gd")
@@ -48,6 +49,7 @@ var _menu_bg_setting := true
 # Ana sekmeler (üst bar: OYNA | PROFİL | AYARLAR — modal değil, ana ekranda animasyonlu geçiş)
 var _profile_level_lbl: Label
 var _profile_xp_lbl: Label
+var _profile_level_bar: Control
 var _profile_page: UPGRADE_PAGE
 var _profile_stage: PROFILE_STAGE = null   # PROFİL'in 3D arka planı, ilk açılışta kurulur
 var _stage_tween: Tween
@@ -60,7 +62,6 @@ var _background: Node = null
 var _floor_logo_3d: Control = null
 var _cards_3d: Control = null
 var _use_card_menu := true
-var _design_toggle_btn: Button
 var _brand_header: Control
 var _quit_btn: Button
 var _top_bar: Control
@@ -200,7 +201,6 @@ func _ready() -> void:
 	SteamManager.invite_received.connect(_on_steam_invite)
 
 	_load_room_filters()
-	_use_card_menu = _load_menu_design()
 	_build_ui()
 	MENU_MUSIC.play(get_tree()) # karakter seçimine kadar sürer (lobi de çalar, kesilmez)
 	_name_input.text = _load_name()
@@ -387,9 +387,6 @@ func _build_ui() -> void:
 	# Yeni tasarım alt sayfa başlık çubuğu (← ANA MENÜ | PROFİL/AYARLAR | ✕)
 	add_child(_build_card_sub_bar())
 
-	# Eski / Yeni ana menü tasarımı geçiş butonu (sağ üst köşe, FPS sayacından içeride)
-	add_child(_build_design_toggle())
-
 	_build_toast()
 	_build_play_modal()
 	_build_password_modal()
@@ -420,39 +417,7 @@ func _on_nav_play_pressed() -> void:
 		_set_section("play", false, true)
 
 
-## Eski / Yeni ana menü tasarımı geçiş butonu (sağ üst köşe)
-func _build_design_toggle() -> Button:
-	_design_toggle_btn = Button.new()
-	_design_toggle_btn.focus_mode = Control.FOCUS_NONE
-	_design_toggle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_design_toggle_btn.tooltip_text = "Eski ve yeni ana menü tasarımı arasında geçiş yap"
-	_design_toggle_btn.custom_minimum_size = Vector2(190, 44)
-	_design_toggle_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_design_toggle_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_design_toggle_btn.offset_right = -120.0   # sağ üstteki FPS sayacıyla çakışmasın
-	_design_toggle_btn.offset_top = 16.0
-	_design_toggle_btn.add_theme_font_override("font", UITheme.font_caps)
-	_design_toggle_btn.add_theme_font_size_override("font_size", 17)
-	_design_toggle_btn.add_theme_stylebox_override("normal", UITheme.style(Color(UITheme.SURFACE, 0.72), UITheme.RADIUS, Color(UITheme.BORDER, 0.9), 1, 16, 8))
-	_design_toggle_btn.add_theme_stylebox_override("hover", UITheme.style(Color(UITheme.SURFACE_3, 0.9), UITheme.RADIUS, UITheme.FRAME, 1, 16, 8))
-	_design_toggle_btn.add_theme_stylebox_override("pressed", UITheme.style(Color(UITheme.SURFACE_3, 1.0), UITheme.RADIUS, UITheme.ACCENT, 1, 16, 8))
-	_design_toggle_btn.add_theme_color_override("font_color", UITheme.TEXT_DIM)
-	_design_toggle_btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	_design_toggle_btn.add_theme_color_override("font_pressed_color", UITheme.ACCENT)
-	_design_toggle_btn.pressed.connect(_toggle_menu_design)
-	return _design_toggle_btn
-
-
-func _toggle_menu_design() -> void:
-	_use_card_menu = not _use_card_menu
-	_save_menu_design(_use_card_menu)
-	_apply_menu_design()
-
-
 func _apply_menu_design() -> void:
-	if _design_toggle_btn:
-		_design_toggle_btn.text = "ESKİ TASARIM" if _use_card_menu else "YENİ TASARIM"
-		_design_toggle_btn.visible = (_section == "play")
 	var show_cards := _use_card_menu and _section == "play"
 	var show_sub_bar := _use_card_menu and _section == "settings"   # PROFİL kendi menüsüyle tam ekran
 	if _cards_3d:
@@ -596,20 +561,6 @@ func _on_card_item_activated(key: String) -> void:
 		"quit":
 			NetworkManager.disconnect_all()
 			get_tree().quit()
-
-
-func _load_menu_design() -> bool:
-	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
-		return String(cfg.get_value("ui", "menu_design", "cards")) == "cards"
-	return true
-
-
-func _save_menu_design(use_cards: bool) -> void:
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS_PATH)
-	cfg.set_value("ui", "menu_design", "cards" if use_cards else "classic")
-	cfg.save(SETTINGS_PATH)
 
 
 ## Sekme geçişi (OYNA / PROFİL / AYARLAR): ana ekranda yönlü kayma + solma animasyonu ve kayan üst şerit
@@ -815,8 +766,14 @@ func _show_profile_stage(on: bool) -> void:
 
 func _refresh_profile_summary() -> void:
 	if _profile_xp_lbl:
-		_profile_level_lbl.text = tr("PROFİL SEVİYESİ %d") % PROFILE.profile_level()
+		var total: int = PROFILE.get_total_xp()
+		var lv: int = PROFILE.profile_level()
+		var base: int = PROFILE.xp_for_level(lv)
+		var need: int = PROFILE.xp_for_level(lv + 1)
+		_profile_level_lbl.text = tr("PROFİL SEVİYESİ %d") % lv
 		_profile_xp_lbl.text = "◆ %d XP" % PROFILE.get_xp()
+		if _profile_level_bar:
+			_profile_level_bar.call("go", clampf(float(total - base) / maxf(need - base, 1.0), 0.0, 1.0), true)
 
 
 func _refresh_quest_badges() -> void:
@@ -965,6 +922,9 @@ func _build_brand_column() -> Control:
 	prof_row.add_child(_profile_level_lbl)
 	_profile_xp_lbl = UITheme.label("", 27, UITheme.ACCENT, UITheme.font_mono)
 	prof_row.add_child(_profile_xp_lbl)
+	_profile_level_bar = KIT.Bar.new()
+	_profile_level_bar.custom_minimum_size = Vector2(0, 6)
+	card_box.add_child(_profile_level_bar)
 	_refresh_profile_summary()
 	return col
 
@@ -1333,8 +1293,8 @@ func _update_transport_ui() -> void:
 		_empty_hint.text = tr("Steam'deki TacticalDark odaları burada otomatik belirir.") if steam \
 			else tr("Aynı ağdaki odalar burada otomatik belirir.")
 	if _code_info:
-		_code_info.text = tr("Oda sahibinden 6 haneli Steam oda kodunu iste.") if steam \
-			else tr("Oda sahibinden 7 haneli oda kodunu iste. Yerel test için IP adresi de yazabilirsin.")
+		_code_info.text = tr("6 Haneli Oda Kodunu Gir") if steam \
+			else tr("7 Haneli Oda Kodunu Gir")
 
 
 func _open_play_panel(which: String) -> void:
@@ -1674,11 +1634,6 @@ func _update_create_summary() -> void:
 		return
 	var dm := _play_mode == "deathmatch"
 	var timed := _win_mode == "timed"
-	_play_notes["play"].text = "Herkes tek başına" if dm else "4 takım yarışır"
-	_play_notes["weapon"].text = "Yalnız yakın dövüş" if _weapon_mode == "knife" else "Herkes kendi silahıyla"
-	_play_notes["win"].text = "Süre bitince en çok öldüren kazanır" if timed else "Kartları topla, çıkışı aç"
-	_play_notes["power"].text = {"unlimited": "B tuşuyla istediğin gücü seç", "off": "Maçta özel güç yok"}.get(
-		_power_mode, "Haritada rastgele güçler doğar")
 	var parts: PackedStringArray = [
 		tr(String(NetworkManager.MAPS[_map_banner.selected]["name"])),
 		NetworkManager.get_format_text(_team_size),
@@ -1695,7 +1650,7 @@ func _update_create_summary() -> void:
 func _build_code_page() -> Control:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 23)
-	var info := UITheme.label("Oda sahibinden 7 haneli oda kodunu iste. Yerel test için IP adresi de yazabilirsin.", 22, UITheme.TEXT_DIM)
+	var info := UITheme.label("7 Haneli Oda Kodunu Gir", 22, UITheme.TEXT_DIM)
 	_code_info = info
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(info)
@@ -1712,7 +1667,6 @@ func _build_code_page() -> Control:
 	page.add_child(_field("ODA KODU", _code_input))
 
 	_code_pw_input = LineEdit.new()
-	_code_pw_input.placeholder_text = "Oda şifreliyse"
 	_code_pw_input.secret = true
 	_code_pw_input.text_submitted.connect(func(_t: String) -> void: _on_join_code_pressed())
 	page.add_child(_field("ŞİFRE", _code_pw_input, _make_reveal_button(_code_pw_input)))

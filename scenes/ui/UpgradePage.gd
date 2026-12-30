@@ -698,7 +698,7 @@ func _set_price_action(main: String, cost: int) -> void:
 	if xp >= cost:
 		_set_action("go", main, _xp(cost))
 	else:
-		_set_action("soft", tr("XP YETERSİZ"), tr("Fiyat %s, %s eksik") % [_xp(cost), _fmt(cost - xp)])
+		_set_action("soft", main, _xp(cost))
 
 
 # ─────────────────────────────────────────────
@@ -1079,7 +1079,7 @@ func _selected_node() -> String:
 func _update_power() -> void:
 	_select_strip(_w["strip"], _tree)
 	(_w["title"] as Label).text = tr(POWER_TREES.TREES[_tree]["name"])
-	(_w["sub"] as Label).text = "%s · %s" % [tr(TREE_LINE[_tree]), tr("TÜM OPERATÖRLERDE GEÇERLİ")]
+	(_w["sub"] as Label).text = ""
 	var defs: Array = POWER_TREES.TREES[_tree]["nodes"]
 	# Ağaç ya da düğüm durumu değişmediyse yalnız seçim güncellenir
 	var sig := _tree
@@ -1470,7 +1470,8 @@ func _process(delta: float) -> void:
 
 func _build_stats() -> void:
 	_w["kd_cap"] = _caps("", PAD, 76)
-	_w["kd"] = _lbl("", PAD - 4, 82, 120, UITheme.TEXT, UITheme.font_bold)
+	_caps(tr("K/D"), PAD, 98)
+	_w["kd"] = _lbl("", PAD - 4, 112, 120, UITheme.TEXT, UITheme.font_bold)
 	_w["nums"] = {}
 	for d: Array in [["matches", "MAÇ", 648, 76], ["rate", "KAZANMA", 770, 76], ["kills", "ÖLDÜRME", 648, 154], ["deaths", "ÖLÜM", 770, 154]]:
 		_caps(tr(d[1]), d[2], d[3])
@@ -1513,7 +1514,7 @@ func _build_stats() -> void:
 func _update_stats(entering: bool) -> void:
 	var r := _counts(_character)
 	var n := int(r["matches"])
-	(_w["kd_cap"] as Label).text = "%s · %s" % [_character.to_upper(), tr("ÖLDÜRME / ÖLÜM")]
+	(_w["kd_cap"] as Label).text = _character.to_upper()
 	_update_kd(r)
 	(_w["nums"]["matches"] as Label).text = str(n)
 	(_w["nums"]["rate"] as Label).text = _pct(MATCH_STATS.win_rate(int(r["wins"]), n)) if n > 0 else "—"

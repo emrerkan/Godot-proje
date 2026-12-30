@@ -950,6 +950,13 @@ func _update_leg_facing(step: Vector3, moving: bool, delta: float) -> void:
 		_aim_corr = lerpf(_aim_corr, 0.0, 1.0 - exp(-14.0 * delta))
 	elif _hand_rifle and _hand_rifle.aim_valid and not (_upper and _upper.is_busy()):
 		_aim_corr = clampf(_aim_corr - _hand_rifle.aim_error * minf(AIM_CORR_GAIN * delta, 1.0), -MAX_AIM_CORR, MAX_AIM_CORR)
+		if is_local and not is_knife_mode() and current_weapon != null:
+			var muzzle: Node3D = current_weapon.visual_muzzle as Node3D
+			if muzzle != null and is_instance_valid(muzzle) and muzzle.is_visible_in_tree():
+				var local_m := to_local(muzzle.global_position)
+				var k := 1.0 - exp(-12.0 * delta)
+				_aim_muzzle_y = lerpf(_aim_muzzle_y, clampf(local_m.y, 0.7, 2.3), k)
+				_aim_muzzle_x = lerpf(_aim_muzzle_x, clampf(local_m.x, -0.5, 0.5), k)
 	if _spine_twist:
 		_spine_twist.twist = clampf(-_leg_yaw + _aim_corr, -MAX_SPINE_TWIST - MAX_AIM_CORR, MAX_SPINE_TWIST + MAX_AIM_CORR)
 
@@ -1718,8 +1725,15 @@ func _handle_local_input(delta: float) -> void:
 	# Mouse hedefine bak — gövde, silah ve el feneri birlikte döner (asker gibi hedefe yönelme)
 	var aim := _get_aim_target()
 	var flat_aim := Vector3(aim.x, global_position.y, aim.z)
-	if flat_aim.distance_to(global_position) > 0.1:
+	var aim_dist := flat_aim.distance_to(global_position)
+	if aim_dist > 0.1:
 		look_at(flat_aim, Vector3.UP)
+		# Namlu gövde merkezinden _aim_muzzle_x kadar sağda (+X): namlu çizgisi tam nişangahtan geçsin diye
+		# gövdeyi sola (+Y) asin(r / d) kadar çevir; çok yakında (gövde içi) yumuşakça sönümlendir.
+		if not _bot_driven and not is_knife_mode() and absf(_aim_muzzle_x) > 0.01:
+			var blend := smoothstep(0.25, 0.75, aim_dist)
+			var eff_d := maxf(aim_dist, absf(_aim_muzzle_x) * 2.0)
+			rotate_y(asin(clampf(_aim_muzzle_x / eff_d, -0.5, 0.5)) * blend)
 
 	# Ateş et (semi-auto: sadece tıklama anında; otomatik: basılı tutunca)
 	# Bot: tetik durumu set_bot_input'tan, "tıklama anı" _bot_trigger_pressed kenar algılamasından
@@ -2446,16 +2460,31 @@ func _get_aim_ray_hit(cam: Camera3D, mouse: Vector2) -> Dictionary:
 		var col: Object = _aim_ray_hit["collider"]
 		if col is CharacterBody3D:
 			_aim_plane_y = (col as Node3D).global_position.y
+			_aim_has_plane_y = true
 		else:
-			_aim_plane_y = (_aim_ray_hit["position"] as Vector3).y
-		_aim_has_plane_y = true
+			var hit_pos: Vector3 = _aim_ray_hit["position"]
+			if (_aim_ray_hit["normal"] as Vector3).y > 0.6 and not _is_wall_top(hit_pos):
+				_aim_plane_y = hit_pos.y
+				_aim_has_plane_y = true
+			else:
+				_aim_has_plane_y = false
 	else:
 		_aim_has_plane_y = false
 	return _aim_ray_hit
 
 
+const AIM_HEIGHT_STAND := 1.55   # bıçak/fallback ayakta nişan yüksekliği
+const AIM_HEIGHT_CROUCH := 1.00  # bıçak/fallback çömelme nişan yüksekliği
+var _aim_muzzle_y: float = AIM_HEIGHT_STAND  # gerçek görsel namlu yüksekliği (BulletMuzzle'dan ölçülür)
+var _aim_muzzle_x: float = 0.0               # namlunun gövde merkezine göre sağ (+X) kayması
+
 func _get_aim_target() -> Vector3:
-	return get_aim_target_at(global_position.y + 0.9)
+	var h: float
+	if is_knife_mode():
+		h = AIM_HEIGHT_CROUCH if move_mode == MoveMode.CROUCH else AIM_HEIGHT_STAND
+	else:
+		h = _aim_muzzle_y
+	return get_aim_target_at(global_position.y + h)
 
 
 ## Nişangah ışınının verilen mutlak yükseklikteki yatay düzlemle kesişimi.
@@ -2498,13 +2527,15 @@ func get_aim_target_at(height: float) -> Vector3:
 			return (col as Node3D).global_position + Vector3(0, SHOT_AIM_CHEST, 0)
 		var hit_pos: Vector3 = hit["position"]
 		if (hit["normal"] as Vector3).y > 0.6:
-			var target_y := hit_pos.y + height_offset
-			if absf(dir.y) >= 0.001:
-				var th := (target_y - from.y) / dir.y
-				if th > 0.0:
-					return from + dir * th
-			return hit_pos + Vector3(0, height_offset, 0)
-		return hit_pos
+			if not _is_wall_top(hit_pos):
+				var target_y := hit_pos.y + height_offset
+				if absf(dir.y) >= 0.001:
+					var th := (target_y - from.y) / dir.y
+					if th > 0.0:
+						return from + dir * th
+				return hit_pos + Vector3(0, height_offset, 0)
+		elif hit_pos.y < global_position.y - 0.2:
+			return hit_pos
 	if absf(dir.y) < 0.001:
 		return global_position
 	var fallback_y := (_aim_plane_y + height_offset) if (not Engine.is_in_physics_frame() and _aim_has_plane_y) else height
@@ -2728,7 +2759,6 @@ func _sync_health(new_health: float, hit_dir: Vector3 = Vector3.ZERO) -> void:
 	if diff < 0.0:
 		# Hasar → her peer'da kırmızı parıltı (hasara göre), ölmediyse sarsılma
 		flash_fx(FX_HURT_COLOR, 0.55 + (-diff) / 60.0)
-		SFX.play_voice(_voice, "flesh_hit", -6.0, 0.08)   # gövdeye isabet (3D, herkes duyar)
 		# Kan: mermi kendi çıkardıysa tekrar yok; bıçak/bomba/tuzak buradan (görünmez oyuncu rakibe kan ile ele verilmez)
 		if not _vis_hidden and not BLOOD_FX.recent(self, BLOOD_DEDUP_MS):
 			var blood_dir := hit_dir.normalized() if hit_dir != Vector3.ZERO else global_transform.basis.z

@@ -122,8 +122,6 @@ func _ready() -> void:
 	MUTES.events().changed.connect(_on_mutes_changed)
 	if mode == Mode.LOBBY:
 		_fill_lobby_log()
-		if NetworkManager.chat_history.is_empty():
-			_log.append_text("[color=#%s]%s[/color]\n" % [UITheme.TEXT_DIM.to_html(false), tr("Takımınla ya da herkesle buradan konuş.")])
 
 	_update_channel_btn()
 	_set_open(mode == Mode.LOBBY)

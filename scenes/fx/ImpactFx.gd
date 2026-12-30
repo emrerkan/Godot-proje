@@ -16,10 +16,13 @@ extends RefCounted
 enum Surface { CONCRETE, SAND, METAL, WOOD }
 
 const DUST := preload("res://scenes/fx/DustEmitter.gd")   # aynı ışıklı toz quad'ı/shader'ı paylaşılır
+const SFX := preload("res://scenes/audio/Sfx.gd")
 
 const DEBRIS := preload("res://scenes/fx/DebrisBurst.gd")
 static var _streak_mesh: ArrayMesh = null
 const MAX_ACTIVE := 14
+const METAL_SOUND_MIN_GAP_MS := 45
+static var _last_metal_sound_ms := -100000
 const HOLDER_LIFE := 0.55
 const FLASH_LIFE := 0.065
 const MAX_CAMERA_DIST := 75.0
@@ -401,6 +404,14 @@ static func _visible_from_camera(tree: SceneTree, pos: Vector3) -> bool:
 #  Dış API
 # ─────────────────────────────────────────────
 
+static func _play_metal_hit(tree: SceneTree, pos: Vector3) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_metal_sound_ms < METAL_SOUND_MIN_GAP_MS:
+		return
+	_last_metal_sound_ms = now
+	SFX.play_at(tree, "metal_hit", pos, -11.5, 9.0, 48.0, 0.08)
+
+
 static func spawn(tree: SceneTree, pos: Vector3, normal: Vector3, collider: Object = null, big: bool = false) -> void:
 	if not _visible_from_camera(tree, pos):
 		return
@@ -418,6 +429,8 @@ static func spawn(tree: SceneTree, pos: Vector3, normal: Vector3, collider: Obje
 		burst.scale_amount_max = 1.9
 		_emit(holder, burst)
 		_add_flash(holder, 4.0, 0.12)
+		if collider != null and surface_of(collider) == Surface.METAL:
+			_play_metal_hit(tree, pos)
 		_hole(tree.current_scene, pos, nrm, collider)
 		return
 	var surface := surface_of(collider)
@@ -426,6 +439,7 @@ static func spawn(tree: SceneTree, pos: Vector3, normal: Vector3, collider: Obje
 		Surface.METAL:
 			_emit(holder, _make_sparks(randi_range(8, 11), 10.0, 0.26))
 			_add_flash(holder, 1.1, FLASH_LIFE)
+			_play_metal_hit(tree, pos)
 		Surface.SAND:
 			_puff(tree.current_scene, xf, surface, 1.75)
 		Surface.WOOD:

@@ -82,7 +82,6 @@ var _team_color: Color = Color.WHITE
 # Harita içi (Yeni Tasarım) / Hangar (Eski Tasarım) sahne yönetimi
 var _host_map: Node3D = null
 var _use_map_design: bool = true
-var _design_toggle_btn: Button = null
 var _classic_holder: Control = null
 var _smoke_mat: ShaderMaterial = null
 var _map_stage: Dictionary = {}       # {anchor, cam, cam_look, cam_base_z, spot, spot_base_e, spot_conf_e, shaft, shaft_mat, dust_mat, fill, rim, actors}
@@ -124,7 +123,7 @@ func _ready() -> void:
 	WEAPON_RENDER.prewarm(get_tree())
 	NetworkManager.player_list_updated.connect(_refresh)
 	_host_map = _find_host_map()
-	_use_map_design = _load_char_select_design() if _host_map != null else false
+	_use_map_design = (_host_map != null)
 	_pick_initial_focus()
 	_build_ui()
 	_apply_design_mode()
@@ -174,29 +173,6 @@ func _showing_map_stage() -> bool:
 	return _use_map_design and _host_map != null and is_instance_valid(_host_map)
 
 
-func _load_char_select_design() -> bool:
-	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
-		return String(cfg.get_value("ui", "char_select_design", "map")) == "map"
-	return true
-
-
-func _save_char_select_design(use_map: bool) -> void:
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS_PATH)
-	cfg.set_value("ui", "char_select_design", "map" if use_map else "classic")
-	cfg.save(SETTINGS_PATH)
-
-
-func _toggle_design_mode() -> void:
-	if _host_map == null or not is_instance_valid(_host_map):
-		return
-	SFX.play_ui(get_tree(), "ui_click", -8.0)
-	_use_map_design = not _use_map_design
-	_save_char_select_design(_use_map_design)
-	_apply_design_mode()
-
-
 func _apply_design_mode() -> void:
 	var on_map := _showing_map_stage()
 	if get_tree() != null and get_tree().root != null:
@@ -239,9 +215,6 @@ func _apply_design_mode() -> void:
 			_smoke_mat.set_shader_parameter("fog_strength", 0.24)
 			_smoke_mat.set_shader_parameter("vignette_strength", 0.58)
 
-	if _design_toggle_btn != null:
-		_design_toggle_btn.visible = (_host_map != null and is_instance_valid(_host_map))
-		_design_toggle_btn.text = "ESKİ TASARIM" if on_map else "YENİ TASARIM"
 	_snap_stage = true
 
 
@@ -420,7 +393,6 @@ func _build_ui() -> void:
 	hud.add_child(_build_top_bar())
 	hud.add_child(_build_match_info(team_id))
 	hud.add_child(_build_roster_strip())
-	hud.add_child(_build_design_toggle())
 	hud.add_child(_build_bottom_briefing())
 
 
@@ -830,29 +802,6 @@ func _build_interactive_stage_overlay() -> void:
 		})
 
 
-## Ana menüdekiyle aynı görsel dilde Eski / Yeni Tasarım geçiş butonu (sağ üstte, üst barın hemen altında)
-func _build_design_toggle() -> Button:
-	_design_toggle_btn = Button.new()
-	_design_toggle_btn.focus_mode = Control.FOCUS_NONE
-	_design_toggle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_design_toggle_btn.tooltip_text = "Harita içi yeni tasarım ile klasik zeminli eski tasarım arasında geçiş yap"
-	_design_toggle_btn.custom_minimum_size = Vector2(190, 44)
-	_design_toggle_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_design_toggle_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_design_toggle_btn.offset_right = -36.0
-	_design_toggle_btn.offset_top = 86.0
-	_design_toggle_btn.add_theme_font_override("font", UITheme.font_caps)
-	_design_toggle_btn.add_theme_font_size_override("font_size", 17)
-	_design_toggle_btn.add_theme_stylebox_override("normal", UITheme.style(Color(UITheme.SURFACE, 0.72), UITheme.RADIUS, Color(UITheme.BORDER, 0.9), 1, 16, 8))
-	_design_toggle_btn.add_theme_stylebox_override("hover", UITheme.style(Color(UITheme.SURFACE_3, 0.9), UITheme.RADIUS, UITheme.FRAME, 1, 16, 8))
-	_design_toggle_btn.add_theme_stylebox_override("pressed", UITheme.style(Color(UITheme.SURFACE_3, 1.0), UITheme.RADIUS, UITheme.ACCENT, 1, 16, 8))
-	_design_toggle_btn.add_theme_color_override("font_color", UITheme.TEXT_DIM)
-	_design_toggle_btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	_design_toggle_btn.add_theme_color_override("font_pressed_color", UITheme.ACCENT)
-	_design_toggle_btn.pressed.connect(_toggle_design_mode)
-	return _design_toggle_btn
-
-
 func _build_top_bar() -> Control:
 	var bar := PanelContainer.new()
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -985,6 +934,7 @@ func _build_bottom_briefing() -> Control:
 	_ins_name = UITheme.label("", 32, UITheme.TEXT, UITheme.font_bold)
 	name_vbox.add_child(_ins_name)
 	_ins_role = UITheme.label("", 15, UITheme.TEXT_DIM, UITheme.font_caps)
+	_ins_role.visible = false
 	name_vbox.add_child(_ins_role)
 
 	_ins_sv = UITheme.label("SV 0", 18, UITheme.ACCENT, UITheme.font_mono)
@@ -1112,7 +1062,7 @@ func _build_bottom_briefing() -> Control:
 	act_col.add_child(_confirm_btn)
 	preload("res://scenes/ui/ButtonGlow.gd").attach(_confirm_btn)
 
-	var hint := UITheme.label("Operatöre tıkla · Çift tık / Enter onayla", 14, UITheme.TEXT_DIM)
+	var hint := UITheme.label("Operatöre çift tıkla veya Enter ile onayla.", 14, UITheme.TEXT_DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	act_col.add_child(hint)
 
@@ -1362,7 +1312,7 @@ func _update_visuals() -> void:
 		tlbl.add_theme_color_override("font_color", UITheme.TEXT if (is_act or is_hov or is_mine) else UITheme.TEXT_DIM)
 
 		if is_mine:
-			slbl.text = "✓  " + tr("KİLİTLENDİ")
+			slbl.text = tr("KİLİTLENDİ")
 			slbl.add_theme_color_override("font_color", UITheme.SIGNAL)
 		elif is_taken_other:
 			slbl.text = tr("ALINDI") + " · " + UITheme.upper_tr(String(taken[nm]))
@@ -1382,7 +1332,7 @@ func _update_visuals() -> void:
 	# Onay butonu (PrimaryButton — sodyum kehribarı çerçeve)
 	if _confirmed:
 		_confirm_btn.disabled = true
-		_confirm_btn.text = ("✓  " + tr("KİLİTLENDİ")) if not my_char.is_empty() else "BEKLENİYOR..."
+		_confirm_btn.text = tr("KİLİTLENDİ") if not my_char.is_empty() else "BEKLENİYOR..."
 	else:
 		var can_ok := not _local_selected.is_empty() and not (taken.has(_local_selected) and not _is_mine(_local_selected))
 		_confirm_btn.disabled = not can_ok
@@ -1402,7 +1352,6 @@ func _update_briefing(char_name: String, taken: Dictionary, my_char: String) -> 
 
 	_ins_bar_accent.color = col
 	_ins_name.text = UITheme.upper_tr(char_name)
-	_ins_role.text = UITheme.upper_tr(tr(String(c["role"])))
 	_ins_sv.text = tr("SV %d") % lv + " / %d" % (PROFILE.STATS.size() * PROFILE.MAX_LEVEL)
 
 	# Alınmış rozeti

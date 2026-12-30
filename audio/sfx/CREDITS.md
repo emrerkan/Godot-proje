@@ -25,6 +25,7 @@ Menü hover (`ui_hover`) ve yükseltme satın alma (`upgrade_buy`) ayrı dosya d
 | `hit_marker_1..3.ogg` (tick_001/002/004), `kill_confirm_bong.ogg` (bong_001) | Kenney "Interface Sounds" — https://kenney.nl/assets/interface-sounds |
 | `mag_out.ogg`, `bolt.ogg`, `stab.ogg`, `throw.ogg` | Kenney "RPG Audio" — https://kenney.nl/assets/rpg-audio |
 | `lunge_whoosh_1.ogg` (cloth4), `lunge_whoosh_2.ogg` (cloth2) | Kenney "RPG Audio" — https://kenney.nl/assets/rpg-audio |
+| `metal_hit_1..4.wav` (Impact Gun 1..4) | "ImpactsGunSFX" — https://opengameart.org/content/impactsgunsfx |
 
 İşleme (wav'lar): 96 kHz → 48 kHz, mono, kesim (atışta ilk geçişe hizalı, nefeste ~90 ms yumuşak giriş), sonda doğrusal sönüm, tepe normalizasyonu.
 Kalan sesler (kulak çınlaması, sis, kilit bipleri, maç sonu akoru) `scenes/audio/Sfx.gd` içinde kodla sentezlenir.

@@ -1344,6 +1344,10 @@ func set_room_password(password: String) -> void:
 	_push_settings()
 
 
+func get_room_password() -> String:
+	return _room_password if is_host() else ""
+
+
 @rpc("authority", "reliable")
 func _sync_peer_addresses(addresses: Dictionary) -> void:
 	peer_addresses = addresses.duplicate()

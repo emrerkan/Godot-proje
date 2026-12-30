@@ -52,6 +52,7 @@ const FILES := {
 	"hit_marker": ["hit_marker_1.ogg", "hit_marker_2.ogg", "hit_marker_3.ogg"],               # Interface tick_001/002/004
 	"kill_confirm": ["kill_confirm_bong.ogg"],                             # Interface bong_001 (kullanıcı: metal "çank" yerine bong)
 	"flesh_hit": ["flesh_hit_1.ogg", "flesh_hit_2.ogg", "flesh_hit_3.ogg", "flesh_hit_4.ogg"],  # Impact impactPunch_medium + impactSoft_medium
+	"metal_hit": ["metal_hit_1.wav", "metal_hit_2.wav", "metal_hit_3.wav", "metal_hit_4.wav"],  # ImpactsGunSFX CC0 (mermi metale çarpma)
 	"shell_casing": ["shell_casing_1.ogg", "shell_casing_2.ogg", "shell_casing_3.ogg", "shell_casing_4.ogg", "shell_casing_5.ogg"],  # impactTin_medium + impactMetal_light_004
 	"lunge_whoosh": ["lunge_whoosh_1.ogg", "lunge_whoosh_2.ogg"],                             # RPG cloth4/cloth2 (gövde savrulması)
 }
@@ -306,45 +307,93 @@ static func _synth(sound: String) -> PackedFloat32Array:
 				_noise(b, rng, s, 0.2 - 0.025 * k, 0.001, 0.014, 2400.0, 300.0)
 			return _finish(b, 0.7, 1.4)
 		"unlock_tick":
-			var b := _buf(0.12)
-			_tone(b, 0.0, 0.8, 1050.0, 1050.0, 0.0, 0.001, 0.035, 0.0, 0.25)
-			return _finish(b, 0.45, 1.0)
+			# Kripto / kart okuma zamanlayıcısı (kendi takım): keskin mekanik "tik" + kısa karanlık veri doğrulama nabzı
+			var b := _buf(0.085)
+			# Keskin saat/röle "tik" darbesi
+			_noise(b, rng, 0.0, 0.95, 0.0003, 0.0042, 4400.0, 1550.0)
+			_tone(b, 0.0, 0.52, 285.0, 135.0, 0.008, 0.0005, 0.009, 0.30, 0.12)
+			# Kriptografik okuma / doğrulama mikro çift darbesi (16 ms aralıklı adım)
+			_tone(b, 0.003, 0.34, 620.0, 620.0, 0.0, 0.0008, 0.011, 0.28, 0.16)
+			_tone(b, 0.019, 0.30, 880.0, 880.0, 0.0, 0.0008, 0.013, 0.22, 0.12)
+			_lowpass_inplace(b, 3800.0)
+			return _finish(b, 0.50, 1.65)
 		"unlock_tick_enemy":
-			var b := _buf(0.14)
-			_tone(b, 0.0, 0.8, 640.0, 640.0, 0.0, 0.001, 0.05, 0.0, 0.4)
-			return _finish(b, 0.45, 1.3)
+			# Rakip kilit açıyor: koyu mekanik "tik" + acil alçak gerilim veri uyarısı
+			var b := _buf(0.095)
+			_noise(b, rng, 0.0, 0.85, 0.0003, 0.005, 3100.0, 900.0)
+			_tone(b, 0.0, 0.65, 130.0, 68.0, 0.018, 0.001, 0.024, 0.45, 0.22)
+			_tone(b, 0.004, 0.32, 390.0, 390.0, 0.0, 0.001, 0.013, 0.35, 0.20)
+			_tone(b, 0.021, 0.30, 310.0, 310.0, 0.0, 0.001, 0.016, 0.38, 0.22)
+			_lowpass_inplace(b, 2300.0)
+			return _finish(b, 0.54, 2.0)
 		"unlock_reset":
-			var b := _buf(0.35)
-			_tone(b, 0.0, 0.8, 400.0, 200.0, 0.08, 0.002, 0.15, 0.0, 0.3)
-			return _finish(b, 0.5, 1.3)
+			# Kilit sıfırlandı / red: ağır koyu güç kesilmesi + kilit kapanma darbesi
+			var b := _buf(0.36)
+			_tone(b, 0.0, 0.90, 128.0, 40.0, 0.11, 0.002, 0.14, 0.45, 0.22)
+			_noise(b, rng, 0.0, 0.65, 0.001, 0.035, 1200.0, 140.0, 240.0)
+			_lowpass_inplace(b, 1500.0)
+			return _finish(b, 0.55, 2.2)
 		"match_win":
-			# Majör akor, notalar arka arkaya (C5 E5 G5 C6)
-			var b := _buf(2.2)
-			for k in 4:
-				_tone(b, 0.07 * k, 0.45, [523.3, 659.3, 784.0, 1046.5][k], 0.0, 0.0, 0.01, 0.9, 0.2)
-			return _finish(b, 0.6, 1.0)
+			# Sert/dark taktik zafer stingi: derin sub darbesi + metalik kilit + boğuk kalın beşli/oktav pirinç akoru (D2-A2-D3)
+			var b := _buf(2.5)
+			# İlk darbe: tok sub düşüşü + koyu hava/darbe gürültüsü + keskin metalik klik
+			_tone(b, 0.0, 0.95, 115.0, 38.0, 0.075, 0.002, 0.38, 0.35, 0.15)
+			_noise(b, rng, 0.0, 0.85, 0.001, 0.09, 1400.0, 120.0, 220.0)
+			_noise(b, rng, 0.0, 0.55, 0.0005, 0.016, 4200.0, 1400.0)
+			# İkinci vurgulu oturuş (0.18 sn): sert beşli/oktav gövdesi (hafif detune → sinematik ağırlık)
+			_tone(b, 0.18, 0.72, 73.4, 73.4, 0.0, 0.012, 1.05, 0.55, 0.32)      # D2
+			_tone(b, 0.18, 0.38, 73.9, 73.9, 0.0, 0.02, 0.95, 0.45, 0.25)       # D2 detune
+			_tone(b, 0.19, 0.56, 110.0, 110.0, 0.0, 0.015, 0.95, 0.48, 0.28)    # A2 (beşli)
+			_tone(b, 0.21, 0.42, 146.8, 146.8, 0.0, 0.018, 0.85, 0.35, 0.18)    # D3 (oktav)
+			_tone(b, 0.23, 0.24, 220.0, 220.0, 0.0, 0.025, 0.65, 0.20, 0.10)    # A3 (soğuk üst tını)
+			_noise(b, rng, 0.18, 0.42, 0.002, 0.06, 1800.0, 320.0, 420.0)
+			_lowpass_inplace(b, 2400.0)
+			return _finish(b, 0.68, 2.4)
 		"match_lose":
-			# Küçük, inen akor (G4 Eb4 C4)
-			var b := _buf(2.2)
-			for k in 3:
-				_tone(b, 0.12 * k, 0.5, [392.0, 311.1, 261.6][k], 0.0, 0.0, 0.01, 0.9, 0.25)
-			return _finish(b, 0.6, 1.0)
+			# Sert/dark yenilgi stingi: ağır çöken sub + karanlık yarım ton inişi (Eb2 → D2) + güç kesilmesi uğultusu
+			var b := _buf(2.7)
+			# Ağır çöküş darbesi
+			_tone(b, 0.0, 0.95, 92.0, 32.0, 0.14, 0.003, 0.55, 0.42, 0.22)
+			_noise(b, rng, 0.0, 0.80, 0.002, 0.14, 950.0, 80.0, 160.0)
+			# Karanlık minör/yarım ton inen bas katmanı (Eb2 -> D2 + pes Bb1 -> A1)
+			_tone(b, 0.04, 0.62, 77.8, 73.4, 0.45, 0.03, 1.15, 0.58, 0.34)      # Eb2 -> D2
+			_tone(b, 0.06, 0.48, 58.3, 55.0, 0.55, 0.05, 1.25, 0.50, 0.28)      # Bb1 -> A1
+			_tone(b, 0.16, 0.34, 155.6, 138.6, 0.65, 0.04, 0.85, 0.35, 0.20)    # Eb3 -> C#3 (karanlık gerilim)
+			_noise(b, rng, 0.12, 0.35, 0.03, 0.42, 520.0, 60.0, 140.0)
+			_lowpass_inplace(b, 1650.0)
+			return _finish(b, 0.68, 2.6)
 		"xp_tick":
-			# Maç sonu XP satırı gelişi: keskin cam/metal tınısı
-			var b := _buf(0.14)
-			_tone(b, 0.0, 0.75, 1180.0, 1480.0, 0.025, 0.002, 0.045, 0.22, 0.08)
-			return _finish(b, 0.42, 1.0)
+			# Maç sonu satır gelişi: sert mekanik taktik mühür / mandal oturuşu (ince çan yok)
+			var b := _buf(0.11)
+			_tone(b, 0.0, 0.82, 185.0, 88.0, 0.018, 0.001, 0.028, 0.32, 0.14)
+			_tone(b, 0.0, 0.28, 410.0, 320.0, 0.015, 0.001, 0.022, 0.18, 0.08)
+			_noise(b, rng, 0.0, 0.72, 0.0005, 0.011, 2600.0, 680.0, 900.0)
+			return _finish(b, 0.46, 1.75)
 		"xp_roll":
-			# XP çubuğu / toplam sayaç artarken ince taktik tık
-			var b := _buf(0.05)
-			_tone(b, 0.0, 0.7, 880.0, 960.0, 0.012, 0.001, 0.014, 0.12, 0.0)
-			return _finish(b, 0.26, 1.0)
+			# XP çubuğu dolarken tok mekanik sayaç tıkı (arcade bipi değil)
+			var b := _buf(0.04)
+			_tone(b, 0.0, 0.72, 230.0, 120.0, 0.008, 0.0005, 0.009, 0.25, 0.0)
+			_noise(b, rng, 0.0, 0.65, 0.0004, 0.0045, 2900.0, 950.0)
+			return _finish(b, 0.30, 1.6)
 		"xp_level_up":
-			# Seviye atlama: yükselen parlak akor (D5 F#5 A5 D6)
-			var b := _buf(1.6)
-			for k in 4:
-				_tone(b, 0.055 * k, 0.5, [587.3, 740.0, 880.0, 1174.7][k], 0.0, 0.0, 0.008, 0.65, 0.25, 0.1)
-			return _finish(b, 0.65, 1.05)
+			# Seviye atlama (çan/arpej YOK): çift mekanik sürgü kilidi + kısa koyu nefes yükselişi + tek ağır sub/bas darbesi
+			var b := _buf(1.85)
+			# Çift mekanik mandal/sürgü oturması (0.00 ve 0.055 sn)
+			_noise(b, rng, 0.0, 0.72, 0.0005, 0.012, 3400.0, 1100.0)
+			_tone(b, 0.0, 0.50, 195.0, 110.0, 0.018, 0.001, 0.028, 0.28, 0.10)
+			_noise(b, rng, 0.055, 0.65, 0.0005, 0.010, 4000.0, 1400.0)
+			_tone(b, 0.055, 0.45, 240.0, 140.0, 0.016, 0.001, 0.024, 0.22, 0.08)
+			# Kısa koyu yükselme (0.05 -> 0.16 sn)
+			_tone(b, 0.05, 0.36, 52.0, 108.0, 0.09, 0.07, 0.07, 0.45, 0.22)
+			_noise(b, rng, 0.05, 0.32, 0.08, 0.06, 900.0, 140.0)
+			# Tek ağır rütbe darbesi + koyu sabit güç tabanı (0.16 sn, melodi/çan yok)
+			_tone(b, 0.16, 1.0, 138.0, 42.0, 0.07, 0.002, 0.42, 0.40, 0.18)
+			_noise(b, rng, 0.16, 0.80, 0.001, 0.075, 1900.0, 160.0, 260.0)
+			_tone(b, 0.17, 0.58, 65.4, 65.4, 0.0, 0.035, 0.72, 0.55, 0.30)      # C2 koyu bas gövde
+			_tone(b, 0.17, 0.36, 65.9, 65.9, 0.0, 0.04, 0.68, 0.48, 0.24)       # detune ağırlık
+			_tone(b, 0.18, 0.34, 98.0, 98.0, 0.0, 0.045, 0.58, 0.38, 0.16)      # G2 (alçak beşli güç)
+			_lowpass_inplace(b, 1550.0)
+			return _finish(b, 0.68, 2.55)
 		"kill_card_pop":
 			# Kill kartı çıkışı: kısa taktik kart kayması + ince cam tınısı
 			var b := _buf(0.16)
@@ -428,6 +477,15 @@ static func _tone(b: PackedFloat32Array, start: float, amp: float, f0: float, f1
 		var s := sin(phase) + h2 * sin(2.0 * phase) + h3 * sin(3.0 * phase)
 		var env := exp(-maxf(t - attack, 0.0) / tau) * (minf(t / attack, 1.0) if attack > 0.0 else 1.0)
 		b[i] += s * env * amp
+
+
+## Tek kutuplu alçak geçiren filtre (sentez çıkışını koyulaştırır, dijital tizliği keser)
+static func _lowpass_inplace(b: PackedFloat32Array, cutoff: float) -> void:
+	var a := _coef(cutoff)
+	var y := 0.0
+	for i in b.size():
+		y += a * (b[i] - y)
+		b[i] = y
 
 
 ## Yumuşak doyum (tanh — atışa "yumruk" verir) + tepe normalizasyonu + son 5 ms'de kısma (tık olmasın)

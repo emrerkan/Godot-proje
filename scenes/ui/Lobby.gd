@@ -38,7 +38,11 @@ var _save_btn: Button
 var _settings_modal: Control
 var _settings_card: Control
 var _settings_body: HBoxContainer
-var _setting_notes: Dictionary = {}   # "size"/"play"/"weapon"/"win"/"power" → Label (başlığın sağındaki açıklama)
+var _setting_notes: Dictionary = {}   # "size"/"pw" → Label (başlığın sağındaki açıklama)
+var _info_popup: PanelContainer
+var _info_popup_title: Label
+var _info_popup_body: Label
+var _info_popup_tween: Tween
 var _blur_mat: ShaderMaterial
 
 const TEAM_CARD := preload("res://scenes/ui/LobbyTeamCard.gd")
@@ -103,11 +107,7 @@ func _process(delta: float) -> void:
 func _build_ui() -> void:
 	# 3D arka plan (MainMenu ile aynı): fenerli askerler devriyede, fare feneri takım renginde
 	_background = MENU_BACKGROUND.new()
-	var cfg := ConfigFile.new()
-	var use_new_design := true
-	if cfg.load("user://settings.cfg") == OK:
-		use_new_design = String(cfg.get_value("ui", "menu_design", "cards")) == "cards"
-	_background.use_labyrinth_floor = use_new_design
+	_background.use_labyrinth_floor = true
 	add_child(_background)
 	var overlay := ColorRect.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -283,7 +283,7 @@ func _build_dock() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", _fs(16))
 	_dock.add_child(row)
-	row.add_child(_text("TAKIM SEÇMEYENLER", 18, UITheme.TEXT_DIM, _semi))
+	row.add_child(_text("İZLEYİCİLER", 18, UITheme.TEXT_DIM, _semi))
 	var clip := ScrollContainer.new()   # çok kişi varsa taşmasın
 	clip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	clip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -511,6 +511,7 @@ func _close_settings() -> void:
 		return
 	if _settings_tween != null and _settings_tween.is_valid():
 		_settings_tween.kill()
+	_hide_info_popup()
 	_pw_input.text = ""
 	var tw := create_tween().set_parallel(true)
 	_settings_tween = tw
@@ -572,16 +573,19 @@ func _build_settings_panel() -> Control:
 	for s in range(NetworkManager.TEAM_SIZE_MIN, NetworkManager.TEAM_SIZE_MAX + 1):
 		formats.append(NetworkManager.get_format_text(s))
 	_size_option = _make_picker(formats)
-	col.add_child(_setting_field("FORMAT", _size_option, "size"))
+	col.add_child(_setting_field("FORMAT", _size_option, "size",
+		"Her takımdaki oyuncu sayısını belirler (2v2v2v2 – 5v5v5v5). Bazı küçük haritalarda üst sınır daha düşük olabilir."))
 
 	# Oyun modu + silah yan yana
 	var duo := HBoxContainer.new()
 	duo.add_theme_constant_override("separation", 20)
 	col.add_child(duo)
 	_play_mode_option = _make_picker(["TAKIMLI", "HERKES TEK"])
-	duo.add_child(_setting_field("OYUN MODU", _play_mode_option, "play"))
+	duo.add_child(_setting_field("OYUN MODU", _play_mode_option, "play",
+		"TAKIMLI: 4 takım halinde mücadele edilir.\nHERKES TEK: Herkes tek başına savaşır, takım arkadaşı yoktur."))
 	_weapon_option = _make_picker(["NORMAL", "SADECE BIÇAK"])
-	duo.add_child(_setting_field("SİLAH", _weapon_option, "weapon"))
+	duo.add_child(_setting_field("SİLAH", _weapon_option, "weapon",
+		"NORMAL: Her operatör kendi silahıyla başlar.\nSADECE BIÇAK: Yalnızca yakın dövüş bıçağı kullanılır (Özel Silah gücü kapalıdır)."))
 
 	# Oyun türü: kartlı / süreli + yanında kart sayısı / süre (yalnız biri görünür)
 	var type_row := HBoxContainer.new()
@@ -595,14 +599,16 @@ func _build_settings_panel() -> Control:
 	_cards_option = _make_stepper(NetworkManager.CARD_COUNT_MIN, NetworkManager.CARD_COUNT_MAX,
 		NetworkManager.CARD_COUNT_MIN, "%d kart")
 	type_row.add_child(_cards_option)
-	col.add_child(_setting_field("OYUN TÜRÜ", type_row, "win"))
+	col.add_child(_setting_field("OYUN TÜRÜ", type_row, "win",
+		"KARTLI: Haritadaki kartları toplayıp çıkış kapısını açan kazanır.\nSÜRELİ: Süre dolduğunda en çok öldürmeye sahip taraf kazanır."))
 
 	# Özel güç: normal / sınırsız (B) / kapalı
 	var powers: Array[String] = []
 	for pm: String in NetworkManager.POWER_MODES:
 		powers.append(POWER_MODE_NAMES[pm])
 	_power_mode_option = _make_picker(powers)
-	col.add_child(_setting_field("ÖZEL GÜÇ", _power_mode_option, "power"))
+	col.add_child(_setting_field("ÖZEL GÜÇ", _power_mode_option, "power",
+		"NORMAL: Haritada rastgele güçler doğar.\nSINIRSIZ: B tuşuyla istediğin gücü seçersin (her gücün kendi bekleme süresi vardır).\nKAPALI: Maçta özel güç kullanılmaz."))
 
 	# Bot zorluğu (NetworkManager.BOT_DIFFICULTIES sırasıyla: easy / medium / hard)
 	var diffs: Array[String] = []
@@ -617,7 +623,6 @@ func _build_settings_panel() -> Control:
 	col.add_child(_setting_field("ŞİFRE", _pw_row, "pw"))
 	_pw_status = _setting_notes["pw"]
 	_pw_input = LineEdit.new()
-	_pw_input.placeholder_text = "Yeni şifre (boş = değiştirme)"
 	_pw_input.secret = true
 	_pw_input.max_length = 24
 	_pw_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -689,22 +694,118 @@ func _make_stepper(lo: int, hi: int, value: int, fmt: String) -> NUMBER_STEPPER:
 	return n
 
 
-## Başlık solda, kısa açıklama (`_setting_notes[key]`) sağda, altında kontrol
-func _setting_field(caption: String, control: Control, key: String) -> Control:
+## Başlık solda (+ isteğe bağlı 'i' bilgi ikonu), kısa açıklama (`_setting_notes[key]`) sağda, altında kontrol
+func _setting_field(caption: String, control: Control, key: String, help_text: String = "") -> Control:
 	var field := VBoxContainer.new()
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field.add_theme_constant_override("separation", 8)
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
 	field.add_child(head)
 	var cap := UITheme.label(caption, 18, UITheme.TEXT_DIM, UITheme.font_caps)
-	cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(cap)
+	if not help_text.is_empty():
+		head.add_child(_make_info_badge(caption, help_text))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(spacer)
 	var note := UITheme.label("", 16, UITheme.TEXT_DIM)
 	note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(note)
 	_setting_notes[key] = note
 	field.add_child(control)
 	return field
+
+
+## Başlık yanı 'i' bilgi düğmesi — fare ile üzerine gelince Oda Kur tarzı kompakt cam panel açar
+func _make_info_badge(title_text: String, help_text: String) -> Control:
+	var btn := Button.new()
+	btn.text = "i"
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.custom_minimum_size = Vector2(28, 26)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.mouse_default_cursor_shape = Control.CURSOR_HELP
+	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	btn.add_theme_font_override("font", UITheme.font_mono)
+	btn.add_theme_font_size_override("font_size", 14)
+	btn.add_theme_color_override("font_color", UITheme.TEXT_DIM)
+	btn.add_theme_color_override("font_hover_color", UITheme.TEXT)
+	btn.add_theme_stylebox_override("normal", UITheme.style(Color(UITheme.SURFACE, 0.72), UITheme.RADIUS, UITheme.BORDER, 1, 4, 2))
+	btn.add_theme_stylebox_override("hover", UITheme.style(Color(UITheme.SURFACE_3, 0.92), UITheme.RADIUS, Color(1, 1, 1, 0.35), 1, 4, 2))
+	btn.add_theme_stylebox_override("pressed", UITheme.style(Color(UITheme.SURFACE_3, 1.0), UITheme.RADIUS, Color(1, 1, 1, 0.45), 1, 4, 2))
+	btn.mouse_entered.connect(func() -> void: _show_info_popup(btn, title_text, help_text))
+	btn.mouse_exited.connect(_hide_info_popup)
+	btn.hidden.connect(_hide_info_popup)
+	return btn
+
+
+func _ensure_info_popup() -> void:
+	if _info_popup != null:
+		return
+	_info_popup = PanelContainer.new()
+	_info_popup.top_level = true
+	_info_popup.z_index = 200
+	_info_popup.visible = false
+	_info_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := UITheme.style(Color(UITheme.BG, 0.94), 16, UITheme.BORDER, 1, 18, 14)
+	st.shadow_color = Color(0, 0, 0, 0.55)
+	st.shadow_size = 18
+	_info_popup.add_theme_stylebox_override("panel", st)
+	UITheme.add_brackets(_info_popup, UITheme.FRAME, 11)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_info_popup.add_child(vbox)
+
+	_info_popup_title = UITheme.label("", 15, UITheme.ACCENT, UITheme.font_caps)
+	_info_popup_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_info_popup_title)
+
+	var sep := ColorRect.new()
+	sep.color = Color(1, 1, 1, 0.12)
+	sep.custom_minimum_size = Vector2(0, 1)
+	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(sep)
+
+	_info_popup_body = UITheme.label("", 15, UITheme.TEXT)
+	_info_popup_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_popup_body.custom_minimum_size = Vector2(320, 0)
+	_info_popup_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_info_popup_body)
+
+	add_child(_info_popup)
+
+
+func _show_info_popup(anchor: Control, title_text: String, help_text: String) -> void:
+	_ensure_info_popup()
+	_info_popup_title.text = tr(title_text)
+	_info_popup_body.text = tr(help_text)
+	_info_popup.reset_size()
+	_info_popup.visible = true
+	var rect := anchor.get_global_rect()
+	var psize := _info_popup.get_combined_minimum_size()
+	var vp := get_viewport_rect().size
+	var pos := Vector2(rect.end.x + 12.0, rect.position.y - 6.0)
+	if pos.x + psize.x > vp.x - 16.0:
+		pos.x = rect.position.x - psize.x - 12.0
+	pos.y = clampf(pos.y, 16.0, vp.y - psize.y - 16.0)
+	_info_popup.global_position = pos
+	if _info_popup_tween:
+		_info_popup_tween.kill()
+	_info_popup.modulate.a = 0.0
+	_info_popup_tween = create_tween()
+	_info_popup_tween.tween_property(_info_popup, "modulate:a", 1.0, 0.1)
+
+
+func _hide_info_popup() -> void:
+	if _info_popup == null:
+		return
+	if _info_popup_tween:
+		_info_popup_tween.kill()
+	_info_popup.visible = false
 
 
 ## Pencere açılırken taslağı mevcut ayarlardan doldur
@@ -714,7 +815,7 @@ func _load_draft() -> void:
 		if NetworkManager.MAPS[i]["id"] == map_id:
 			_map_option.select(i)
 	_size_option.select(NetworkManager.get_team_size() - NetworkManager.TEAM_SIZE_MIN)
-	_pw_input.text = ""
+	_pw_input.text = NetworkManager.get_room_password()
 	_pw_remove.set_pressed_no_signal(false)
 	_power_mode_option.select(NetworkManager.POWER_MODES.find(NetworkManager.get_power_mode()))
 	_weapon_option.select(1 if NetworkManager.get_weapon_mode() == "knife" else 0)
@@ -797,15 +898,12 @@ func _update_draft_ui() -> void:
 	if new_pow != NetworkManager.get_power_mode():
 		changes.append(tr("özel güç → %s") % tr(POWER_MODE_NAMES[new_pow]))
 	_setting_notes["size"].text = tr("%d oyuncu") % (new_size * NetworkManager.TEAM_COUNT)
-	_setting_notes["play"].text = "Herkes tek başına" if new_pm == "deathmatch" else "4 takım yarışır"
-	_setting_notes["weapon"].text = "Yalnız yakın dövüş" if new_weapon == "knife" else "Herkes kendi silahıyla"
-	_setting_notes["win"].text = "Süre bitince en çok öldüren kazanır" if new_mode == "timed" else "Kartları topla, çıkışı aç"
-	_setting_notes["power"].text = {"unlimited": "B tuşuyla istediğin gücü seç", "off": "Maçta özel güç yok"}.get(
-		new_pow, "Haritada rastgele güçler doğar")
-	if not _pw_input.text.strip_edges().is_empty():
-		changes.append(tr("şifre değişecek") if has_pw else tr("şifre eklenecek"))
-	elif _pw_remove.button_pressed and has_pw:
+	var cur_pw := NetworkManager.get_room_password()
+	var new_pw := _pw_input.text.strip_edges()
+	if _pw_remove.button_pressed and has_pw:
 		changes.append(tr("şifre kaldırılacak"))
+	elif not new_pw.is_empty() and new_pw != cur_pw:
+		changes.append(tr("şifre değişecek") if has_pw else tr("şifre eklenecek"))
 	_save_btn.disabled = changes.is_empty()
 	if not NetworkManager.is_host():
 		_draft_note.text = ""
@@ -849,10 +947,10 @@ func _on_save_settings() -> void:
 	if new_pow != NetworkManager.get_power_mode():
 		NetworkManager.set_power_mode(new_pow)
 	var pw := _pw_input.text.strip_edges()
-	if not pw.is_empty():
-		NetworkManager.set_room_password(pw)
-	elif _pw_remove.button_pressed:
+	if _pw_remove.button_pressed:
 		NetworkManager.set_room_password("")
+	elif not pw.is_empty() and pw != NetworkManager.get_room_password():
+		NetworkManager.set_room_password(pw)
 	_close_settings()
 
 
@@ -1046,11 +1144,9 @@ func _refresh_player_list() -> void:
 		_cards[i].refresh(per_team[i], NetworkManager.get_team_size(), can_add_bot, my_name, fresh)
 	_dock.queue_redraw()
 
-	# Takım seçmeyenler
+	# İzleyiciler (takım seçmeyenler)
 	for child in _unassigned_row.get_children():
 		child.queue_free()
-	if unassigned.is_empty():
-		_unassigned_row.add_child(_text("Herkes bir karta yerleşti", 18, Color(UITheme.TEXT_DIM, 0.75)))
 	for pid in unassigned:
 		var is_me := pid == local_id
 		var chip := PanelContainer.new()

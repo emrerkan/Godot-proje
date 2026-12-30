@@ -25,8 +25,8 @@ const SIDE_COL_X := 518
 const STATUS_BOX_H := 173
 const SFX := preload("res://scenes/audio/Sfx.gd")
 ## Kapı kilidi bip aralığı: başta yavaş, açılmaya yaklaştıkça hızlanır (konumsuz — kapının yerini ele vermez)
-const UNLOCK_TICK_SLOW := 0.5
-const UNLOCK_TICK_FAST := 0.12
+const UNLOCK_TICK_SLOW := 0.44
+const UNLOCK_TICK_FAST := 0.10
 var _unlock_tick_t := 0.0
 
 ## Yeni güçler (docs/ux/new-powers.md) — PowerupManager.Type indeksleri (enum SONA eklendi, sabit: 7/8/9)
@@ -51,7 +51,6 @@ var _objective_chip: PanelContainer
 var _objective_lbl: Label
 var _card_slots: HBoxContainer   # çoklu kart göstergesi (kart başına çizgi)
 var _alert_toast: Control        # HUD_WIDGETS.AlanWakeToast (durum uyarıları)
-var _tip_toast: Control          # HUD_WIDGETS.AlanWakeToast (oyun içi tavsiyeler)
 var _last_obj_tip := ""          # hedef çipi tavsiyesi sadece DEĞİŞİNCE gösterilir
 var _score_bar: TIMED_SCORE_BAR   # süreli maç: süre + takım skorları / ilk üç
 var _test_hint: Control          # sadece debug (tuş listesi)
@@ -152,6 +151,8 @@ var _invis_active := false
 var _invis_total := 6.0
 var _invis_left := 0.0
 var _invis_tween: Tween = null
+var _right_tip_lbl: Label = null
+var _right_tip_tween: Tween = null
 
 
 func _ready() -> void:
@@ -491,16 +492,11 @@ func _setup_objective() -> void:
 	GameManager.door_unlock_changed.connect(_on_door_unlock_changed)
 	GameManager.cards_changed.connect(_update_objective)
 
-	# Oyun içi uyarı ve tavsiye kutuları (Alan Wake tarzı düz koyu duman + satır içi beyaz tuş rozetleri)
+	# Oyun içi uyarı kutusu (Alan Wake tarzı düz koyu duman + satır içi beyaz tuş rozetleri)
 	var alert_wrap := CenterContainer.new()
 	col.add_child(alert_wrap)
 	_alert_toast = HUD_WIDGETS.AlanWakeToast.new(23)
 	alert_wrap.add_child(_alert_toast)
-
-	var tip_wrap := CenterContainer.new()
-	col.add_child(tip_wrap)
-	_tip_toast = HUD_WIDGETS.AlanWakeToast.new(20)
-	tip_wrap.add_child(_tip_toast)
 	_ignore_mouse_recursive(col)
 
 
@@ -902,11 +898,12 @@ func _on_invis_changed(active: bool, duration: float) -> void:
 		(_chip_invis["style"] as StyleBoxFlat).border_color = Color(col, 0.7)
 		lbl.text = tr("GÖRÜNMEZ · %.1f sn") % _invis_left
 		panel.visible = true
-		_show_banner("GÖRÜNMEZSİN", col)
-		_show_tip("Ateş edersen görünür olursun")
+		_show_right_tip("%s\n%s" % [tr("GÖRÜNMEZSİN"), tr("Ateş edersen görünür olursun.")], 3.0, true)
 		return
 	var was_active := _invis_active
 	_invis_active = false
+	if _right_tip_lbl != null and _right_tip_lbl.has_meta("invis"):
+		_right_tip_lbl.visible = false
 	if not was_active or dead:
 		panel.visible = false
 		return
@@ -1183,7 +1180,7 @@ func _on_hit_confirmed(killed: bool) -> void:
 		SFX.play_ui(get_tree(), "kill_confirm", 0.0, randf_range(0.97, 1.03), SFX.BUS_SFX)
 		_last_hit_sound_ms = now
 	elif now - _last_hit_sound_ms >= HIT_SOUND_MIN_GAP_MS:
-		SFX.play_ui(get_tree(), "hit_marker", -6.0, randf_range(0.97, 1.03), SFX.BUS_SFX)
+		SFX.play_ui(get_tree(), "hit_marker", -10.0, randf_range(0.97, 1.03), SFX.BUS_SFX)
 		_last_hit_sound_ms = now
 
 
@@ -1324,6 +1321,7 @@ func _on_ammo_changed(current: int, total: int, reloading: bool) -> void:
 
 ## Isınma (diğer oyuncuların yüklemesi bekleniyor): GameManager._load_status_rpc → n/N + kalan süre
 var _warmup_text := ""
+var _countdown_active := false
 ## Herkes hazır → maç başlangıcına geri sayım (ekran ortasında büyük sayı, saniye değişince "vurur")
 var _countdown_box: Control
 var _countdown_num: Label
@@ -1351,8 +1349,9 @@ func _setup_countdown() -> void:
 
 
 func _on_warmup_status(loaded: int, total: int, seconds_left: int, countdown: int) -> void:
-	if countdown >= 0:
-		_warmup_text = tr("ISINMA  ·  TÜM OYUNCULAR HAZIR  ·  MAÇ %d SN İÇİNDE BAŞLIYOR") % countdown
+	_countdown_active = countdown >= 0
+	if _countdown_active:
+		_warmup_text = ""
 	else:
 		_warmup_text = tr("ISINMA  ·  %d/%d OYUNCU HAZIR  ·  EN FAZLA %d:%02d") % [loaded, total, seconds_left / 60, seconds_left % 60]
 	_update_objective()
@@ -1378,8 +1377,9 @@ func _show_countdown(n: int) -> void:
 
 
 func _on_match_started() -> void:
-	var was_warmup := not _warmup_text.is_empty()   # migration'da da game_started gelir — orada bant yok
+	var was_warmup := not _warmup_text.is_empty() or _countdown_active   # migration'da da game_started gelir — orada bant yok
 	_warmup_text = ""
+	_countdown_active = false
 	if was_warmup:
 		_rule_left = RULE_SHOW_TIME
 	_show_countdown(0)
@@ -1443,8 +1443,11 @@ func _update_objective() -> void:
 	var show_slots := false
 	var tip := ""
 	if not GameManager.match_live:
-		text = _warmup_text if not _warmup_text.is_empty() else tr("ISINMA  ·  OYUNCULAR BEKLENİYOR")
-		col = UITheme.TEXT
+		if _countdown_active:
+			_objective_hidden = true
+		else:
+			text = _warmup_text if not _warmup_text.is_empty() else tr("ISINMA  ·  OYUNCULAR BEKLENİYOR")
+			col = UITheme.TEXT
 	elif GameManager.is_deathmatch() and _is_timed():
 		_objective_hidden = true
 	elif _is_timed():
@@ -1462,14 +1465,11 @@ func _update_objective() -> void:
 			for t_id: int in range(4):
 				if t_id != local_team and GameManager.get_team_cards(t_id) >= total:
 					enemy_all = t_id
+			text = tr("KARTLAR")
 			if mine >= total:
-				text = tr("TÜM KARTLAR SİZDE")
 				tip = "Kartları çıkışa götürün"
 			elif enemy_all >= 0:
-				text = tr("%s TAKIMI TÜM KARTLARI TOPLADI") % UITheme.upper_tr(TeamManager.get_team_name(enemy_all))
 				tip = "Taşıyıcıları durdur"
-			else:
-				text = tr("KARTLAR")
 		elif GameManager.get_card_carriers().is_empty():
 			text = tr("KART")
 		elif GameManager.is_card_carrier(local_id):
@@ -1671,13 +1671,43 @@ func _set_card_icon(card: Panel, taken: bool, team_col := Color.WHITE) -> void:
 
 
 ## Tavsiye: Alan Wake tarzı düz koyu duman kutusu + cümle düzeni beyaz yazı (+ varsa [F]/[Q] tuş rozeti)
+func _show_right_tip(shown: String, duration: float = 3.0, is_invis: bool = false) -> void:
+	if shown.is_empty() or _root == null:
+		return
+	if _right_tip_lbl == null:
+		_right_tip_lbl = UITheme.label("", 20, UITheme.TEXT)
+		_right_tip_lbl.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		_right_tip_lbl.offset_left = -540
+		_right_tip_lbl.offset_right = -27
+		_right_tip_lbl.offset_top = -36
+		_right_tip_lbl.offset_bottom = 36
+		_right_tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_right_tip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_right_tip_lbl.add_theme_constant_override("outline_size", 5)
+		_right_tip_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+		_right_tip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root.add_child(_right_tip_lbl)
+	_right_tip_lbl.set_meta("invis", is_invis)
+	_right_tip_lbl.text = shown
+	_right_tip_lbl.visible = true
+	_right_tip_lbl.modulate.a = 0.0
+	if _right_tip_tween and _right_tip_tween.is_valid():
+		_right_tip_tween.kill()
+	_right_tip_tween = create_tween()
+	_right_tip_tween.tween_property(_right_tip_lbl, "modulate:a", 1.0, 0.16)
+	_right_tip_tween.tween_interval(duration)
+	_right_tip_tween.tween_property(_right_tip_lbl, "modulate:a", 0.0, 0.35)
+	_right_tip_tween.tween_callback(func() -> void: _right_tip_lbl.visible = false)
+
+
+## Tavsiye: ekranın sağ ortasında çerçevesiz sade metin
 func _show_tip(text: String) -> void:
-	if text.is_empty() or _tip_toast == null:
+	if text.is_empty():
 		return
 	var shown := tr(text)
 	if not shown.ends_with(".") and not shown.ends_with("!"):
 		shown += "."
-	_tip_toast.call(&"show_message", shown, 3.0)
+	_show_right_tip(shown, 3.0, false)
 
 
 func _show_banner(text: String, _color: Color) -> void:
@@ -1802,12 +1832,14 @@ func _update_unlock_ticks(delta: float) -> void:
 	_unlock_tick_t -= delta
 	if _unlock_tick_t > 0.0:
 		return
-	_unlock_tick_t = lerpf(UNLOCK_TICK_SLOW, UNLOCK_TICK_FAST, _last_unlock)
+	var prog := pow(_last_unlock, 1.25)
+	_unlock_tick_t = lerpf(UNLOCK_TICK_SLOW, UNLOCK_TICK_FAST, prog)
+	var db := lerpf(-6.5, -4.0, _last_unlock)
 	var is_mine_tick := (GameManager.get_unlocking_peer() == NetworkManager.get_local_id()) if GameManager.is_deathmatch() else (_unlock_team == _get_local_team())
 	if is_mine_tick:
-		SFX.play_ui(get_tree(), "unlock_tick", -6.0, 1.0 + _last_unlock * 0.5)
+		SFX.play_ui(get_tree(), "unlock_tick", db, 0.95 + prog * 0.26)
 	else:
-		SFX.play_ui(get_tree(), "unlock_tick_enemy", -6.0)
+		SFX.play_ui(get_tree(), "unlock_tick_enemy", db, 0.96 + prog * 0.16)
 
 
 ## Kapı kilidi: taşıyıcıya karakter üstü bar, takımına "KORU", rakiplere "DURDUR" + kalan süre (üst panel)
@@ -1899,7 +1931,11 @@ func _build_trap_bar() -> void:
 
 
 func _update_trap_bar_position() -> void:
-	if _trap_bar == null or not _trap_bar.visible or _trap_bar_target == null or not is_instance_valid(_trap_bar_target):
+	if _trap_bar == null or not _trap_bar.visible:
+		return
+	if _trap_bar_target == null or not is_instance_valid(_trap_bar_target) or _trap_bar_target.get("is_dead"):
+		_trap_bar.visible = false
+		_trap_bar_target = null
 		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
@@ -1932,7 +1968,7 @@ func _on_trap_rescue_changed(trapped_peer: int, ratio: float, rescuer_peer: int)
 		_trap_bar_target = null
 		return
 	var pl: Variant = GameManager.active_players.get(trapped_peer)
-	if pl == null or not is_instance_valid(pl):
+	if pl == null or not is_instance_valid(pl) or pl.is_dead:
 		_trap_bar.visible = false
 		_trap_bar_target = null
 		return

@@ -1163,9 +1163,17 @@ func _trap_spawn_rpc(id: int, pos: Vector3, team: int, owner_peer: int) -> void:
 @rpc("authority", "call_local", "reliable")
 func _trap_despawn_rpc(id: int) -> void:
 	var trap: Variant = _traps.get(id)
+	var trapped_peer: int = trap.trapped_peer if trap != null and is_instance_valid(trap) else -1
+	var rescuer_peer: int = trap.rescuer_peer if trap != null and is_instance_valid(trap) else -1
+	if rescuer_peer != -1:
+		var rpl: Variant = GameManager.active_players.get(rescuer_peer)
+		if rpl != null and is_instance_valid(rpl):
+			rpl.set_rescue_trap(null)
 	_traps.erase(id)
 	if trap != null and is_instance_valid(trap):
 		(trap as Node).queue_free()
+	if trapped_peer != -1:
+		trap_rescue_changed.emit(trapped_peer, 0.0, -1)
 
 
 @rpc("authority", "call_local", "reliable")

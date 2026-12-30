@@ -558,9 +558,9 @@ func present(winning_team: int, won: bool, team_color: Color, end_reason: String
 		tw_r.tween_property(row, "position:x", orig_x, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tw_r.tween_property(row, "modulate", Color.WHITE, 0.26).set_ease(Tween.EASE_OUT)
 
-		# Ses (her satırda hafif yükselen perde)
-		var pitch := minf(0.92 + float(i) * 0.06, 1.48)
-		SFX.play_ui(get_tree(), "xp_tick", -5.0, pitch)
+		# Ses (her satırda çok hafif yükselen tok mekanik perde)
+		var pitch := minf(0.95 + float(i) * 0.025, 1.12)
+		SFX.play_ui(get_tree(), "xp_tick", -4.5, pitch)
 
 		# Satırın sağındaki +XP noktasından kıvılcım
 		_spawn_sparks(spark_pos, 8, UITheme.ACCENT, 90.0, 260.0)
@@ -633,11 +633,11 @@ func _animate_profile_bar(my_seq: int, start_xp: int, end_xp: int, start_total_x
 
 		_set_bar_for_total_xp(cur_total, displayed_lv)
 
-		# Yumuşak sayaç tıkı (saniyede ~14 kez)
+		# Tok mekanik sayaç tıkı (saniyede ~14 kez)
 		var now_ms := Time.get_ticks_msec()
 		if t < 0.96 and now_ms - _last_roll_ms >= 70:
 			_last_roll_ms = now_ms
-			SFX.play_ui(get_tree(), "xp_roll", -11.0, 0.92 + eased * 0.35)
+			SFX.play_ui(get_tree(), "xp_roll", -9.5, 0.94 + eased * 0.14)
 
 	_bar_filling = false
 	_profile_xp_lbl.text = tr("PROFİL: %d XP") % end_xp
@@ -744,12 +744,12 @@ func _animate_quest_rows(my_seq: int, entries: Array[Dictionary], has_completed:
 		var is_unlocked := bool(entry.get("newly_unlocked", false))
 		var is_completed := bool(entry.get("newly_completed", false))
 		if is_unlocked:
-			SFX.play_ui(get_tree(), "xp_tick", -7.0, 1.22)
+			SFX.play_ui(get_tree(), "xp_tick", -6.0, 1.06)
 			var u_rect := row.get_global_rect()
 			var u_pos := Vector2(u_rect.end.x - 36.0, u_rect.get_center().y) - global_position
 			_spawn_sparks(u_pos, 8, UITheme.SIGNAL, 70.0, 180.0)
 		else:
-			SFX.play_ui(get_tree(), "xp_tick", -7.0, minf(1.0 + float(i) * 0.08, 1.30))
+			SFX.play_ui(get_tree(), "xp_tick", -6.0, minf(0.98 + float(i) * 0.025, 1.10))
 			var bar: Control = entry.get("bar")
 			var bar_state: Dictionary = entry.get("bar_state", {})
 			var val_lbl: Label = entry.get("val_lbl")
@@ -777,7 +777,7 @@ func _animate_quest_rows(my_seq: int, entries: Array[Dictionary], has_completed:
 						var burst_pos := _center_of(done_pill) if is_instance_valid(done_pill) else _center_of(row)
 						_spawn_ring(burst_pos, 12.0, 72.0, UITheme.ACCENT, 0.40)
 						_spawn_sparks(burst_pos, 14, UITheme.ACCENT, 100.0, 280.0)
-						SFX.play_ui(get_tree(), "xp_tick", -4.0, 1.35)
+						SFX.play_ui(get_tree(), "xp_tick", -3.5, 1.12)
 						if is_instance_valid(bar):
 							bar_state["flash"] = 1.0
 							bar.queue_redraw()
