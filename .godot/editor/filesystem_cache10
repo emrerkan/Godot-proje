@@ -1,7 +1,7 @@
 78098b89c88a74ebe8c20117b8754620
-::res://::1798659729
+::res://::1798661780
 CLAUDE.md::TextFile::-1::1798656300::0::1::::<><><>0<>0<><>::
-default_env.tres::Environment::6696662647191849165::1798659729::0::1::::<><><>0<>0<><>::
+default_env.tres::Environment::6696662647191849165::1798661780::0::1::::<><><>0<>0<><>::
 DOKUMANTASYON.md::TextFile::-1::1795883471::0::1::::<><><>0<>0<><>::
 export_presets.cfg::TextFile::-1::1797870662::0::1::::<><><>0<>0<><>::
 final konular.txt::TextFile::-1::1797371353::0::1::::<><><>0<>0<><>::
@@ -15,7 +15,7 @@ tesst.txt::TextFile::-1::1792259018::0::1::::<><><>0<>0<><>::
 godotsteam.gdextension::GDExtension::1185407705594605867::1797870661::0::1::::<><><>0<>0<><>::
 license.md::TextFile::-1::1797870661::0::1::::<><><>0<>0<><>::
 readme.md::TextFile::-1::1797870661::0::1::::<><><>0<>0<><>::
-::res://addons/godotsteam/win64/::1798656315
+::res://addons/godotsteam/win64/::1798662129
 ::res://anims/::1798656324
 Backflip.fbx::PackedScene::9204392349169328720::1793451397::1795883520::1::::<><><>0<>0<>f365faea53271365cedb6ee3a8484822<>res://.godot/imported/Backflip.fbx-5b51e5fab309ceeecbf4f899fef8b1f3.scn::
 Breathing Idle.fbx::PackedScene::6540072514156262424::1792247407::1795883520::1::::<><><>0<>0<>2a113c6b45ac1bff9ee730219903fb24<>res://.godot/imported/Breathing Idle.fbx-00ee10aea8c4798d7675b9b9b440ad62.scn::
@@ -728,7 +728,7 @@ warehouse_v3.png::CompressedTexture2D::6169218863357746718::1797870662::17984020
 ::res://audio/::1794074798
 ::res://audio/music/::1795882683
 background-music.mp3::AudioStreamMP3::9066978749935305225::1794074798::1795882683::1::::<><><>0<>0<>6ed20d8775ceda22c01dacd766f50f5e<>res://.godot/imported/background-music.mp3-c2a0ce3bdcfdf09031dd8ce8b5aa1888.mp3str::
-::res://audio/sfx/::1798659763
+::res://audio/sfx/::1798660212
 bolt.ogg::AudioStreamOggVorbis::7415119381424316433::1794074798::1795882683::1::::<><><>0<>0<>365ef29ad61a40d7b7281f77ec837847<>res://.godot/imported/bolt.ogg-da46a58af21db895ee1140a853756bcb.oggvorbisstr::
 breath_hard_1.wav::AudioStreamWAV::337605202260444454::1794074798::1795883520::1::::<><><>0<>0<>cc65f8981adb887616b1a153e356295a<>res://.godot/imported/breath_hard_1.wav-5b77487b2ab8e327a8d949f6bef1c9aa.sample::
 breath_hard_2.wav::AudioStreamWAV::7629369953663962828::1794074798::1795883520::1::::<><><>0<>0<>d564b2300cd35251689425d3d8729a1b<>res://.godot/imported/breath_hard_2.wav-68028141f394464d5773eac50165d92d.sample::
@@ -740,7 +740,7 @@ breath_soft_3.wav::AudioStreamWAV::4704245584627110943::1794074798::1795883520::
 breath_soft_4.wav::AudioStreamWAV::2800146656140476971::1794074798::1795883520::1::::<><><>0<>0<>20863831d6361207dd497f9f3aaf4170<>res://.godot/imported/breath_soft_4.wav-dc4056331b34487021c705bcf386943e.sample::
 card_alert.ogg::AudioStreamOggVorbis::7520438129994693778::1794074798::1795882683::1::::<><><>0<>0<>323eb1da5b692431a3165f694fb85e5f<>res://.godot/imported/card_alert.ogg-66f71ba31cce7057e71dab4f99e1f03b.oggvorbisstr::
 card_pickup.ogg::AudioStreamOggVorbis::8384167747531680936::1794074798::1795882683::1::::<><><>0<>0<>f806ab0bab84f7be46c2e91b6f29931b<>res://.godot/imported/card_pickup.ogg-ce17a642edb41b4c78542466697630c5.oggvorbisstr::
-CREDITS.md::TextFile::-1::1795883471::0::1::::<><><>0<>0<><>::
+CREDITS.md::TextFile::-1::1798660212::0::1::::<><><>0<>0<><>::
 crouch_1.wav::AudioStreamWAV::4414583173333168770::1794074798::1795883520::1::::<><><>0<>0<>b02322956de2e53e4cd751da0d103844<>res://.godot/imported/crouch_1.wav-5dfae9a52aecd3c922bdf08e776d03ee.sample::
 crouch_step_1.wav::AudioStreamWAV::280526649838681109::1794074798::1795883520::1::::<><><>0<>0<>83e61d24c2f2e398bed859471057de30<>res://.godot/imported/crouch_step_1.wav-36dafd19f5be808de994788560822430.sample::
 crouch_step_2.wav::AudioStreamWAV::6450486046352804601::1794074798::1795883520::1::::<><><>0<>0<>d790f6df7f1de88e2edde5d609904a98<>res://.godot/imported/crouch_step_2.wav-e3d12698d7a7bb4f125f81c65daeaf76.sample::
@@ -762,11 +762,6 @@ grenade_near_2.wav::AudioStreamWAV::2100835212457189203::1795440918::1795883520:
 hit_marker_1.ogg::AudioStreamOggVorbis::4980189836638214402::1795440918::1795882683::1::::<><><>0<>0<>2b683585999dff70222cfd8602f057ab<>res://.godot/imported/hit_marker_1.ogg-9a0001a91daebff08e0f812124e0f6a9.oggvorbisstr::
 hit_marker_2.ogg::AudioStreamOggVorbis::474550028395940609::1795440918::1795882683::1::::<><><>0<>0<>860a57f441ea5ea390a9fa0b63615b25<>res://.godot/imported/hit_marker_2.ogg-d418c531d0f6f104af0f0fe0830e8bdf.oggvorbisstr::
 hit_marker_3.ogg::AudioStreamOggVorbis::2565490549806276662::1795440918::1795882683::1::::<><><>0<>0<>26325d9e68a6fd532ba244c6c227fe37<>res://.godot/imported/hit_marker_3.ogg-60ede12d504bbf3403d7c18c6ae74bd6.oggvorbisstr::
-hurt_grunt_1.wav::AudioStreamWAV::8458564501452737979::1798659763::1798659814::1::::<><><>0<>0<>38c4fb529b592b3de84b3d2b85062205<>res://.godot/imported/hurt_grunt_1.wav-626624129f956a77296a17b7cc6f70cf.sample::
-hurt_grunt_2.wav::AudioStreamWAV::5076002719448622917::1798659763::1798659814::1::::<><><>0<>0<>3462b99a54fae18299233f2a6e4617c5<>res://.godot/imported/hurt_grunt_2.wav-154efea0ded72edfc15fd2289d0d1492.sample::
-hurt_grunt_3.wav::AudioStreamWAV::7736235395117823706::1798659763::1798659814::1::::<><><>0<>0<>1d8bfddf10439fa96a7e31ca89583dba<>res://.godot/imported/hurt_grunt_3.wav-7bcb09cf89e6b1645b2108a9dabb6515.sample::
-hurt_grunt_4.wav::AudioStreamWAV::6820156938670946974::1798659763::1798659814::1::::<><><>0<>0<>52270f3b721b0bfeb377432dd817eed6<>res://.godot/imported/hurt_grunt_4.wav-1705e0d36abb9f9c8b6c2cc6c2bb3995.sample::
-hurt_grunt_5.wav::AudioStreamWAV::5150907658824645::1798659763::1798659814::1::::<><><>0<>0<>3179eda74753015cb7c8cab71db2ec33<>res://.godot/imported/hurt_grunt_5.wav-a9c2f830918cd1dd12bbbcf74b384d3d.sample::
 kill_confirm_bong.ogg::AudioStreamOggVorbis::473703346436021124::1795440918::1795882683::1::::<><><>0<>0<>ad60d84763828d7cff6f11c6eac2d415<>res://.godot/imported/kill_confirm_bong.ogg-51f87833499aa6d0170ed9df4462e865.oggvorbisstr::
 knife.wav::AudioStreamWAV::4034617220300323809::1797188419::1798402025::1::::<><><>0<>0<>d79cff92241bb76d128f4856c0ce931b<>res://.godot/imported/knife.wav-7d9df056b91a83483fe6a0abac29e4d8.sample::
 lunge_whoosh_1.ogg::AudioStreamOggVorbis::5107314698830190199::1795440918::1795882683::1::::<><><>0<>0<>4b8f0906ed2b1a3e85510f1506cd11fa<>res://.godot/imported/lunge_whoosh_1.ogg-b475562775ce3b488291095c8086f88e.oggvorbisstr::
@@ -816,7 +811,7 @@ TeamManager.gd::GDScript::5085910100125812743::1798401727::0::1::::<>Node<><>0<>
 TestTuning.gd::GDScript::1580991221280849944::1798489722::0::1::::<>Node<><>0<>0<><>::
 ::res://data/::1798401723
 quests_default.json::JSON::-1::1797188419::0::1::::<><><>0<>0<><>::
-version.json::JSON::-1::1798491340::0::1::::<><><>0<>0<><>::
+version.json::JSON::-1::1798662127::0::1::::<><><>0<>0<><>::
 ::res://docs/::1798656300
 DEVAM_NOTU_SOHBET.md::TextFile::-1::1795883471::0::1::::<><><>0<>0<><>::
 GOREV_VE_DB_TASARIMI.md::TextFile::-1::1797188419::0::1::::<><><>0<>0<><>::
@@ -882,7 +877,7 @@ upgrade-page.md::TextFile::-1::1797870662::0::1::::<><><>0<>0<><>::
 ::res://scenes/::1797870662
 ::res://scenes/audio/::1798656300
 MenuMusic.gd::GDScript::5863518970988940652::1795883471::0::1::::<>RefCounted<><>0<>0<><>::
-Sfx.gd::GDScript::4601120786997702927::1798658882::0::1::::<>RefCounted<><>0<>0<><>::
+Sfx.gd::GDScript::4601120786997702927::1798661753::0::1::::<>RefCounted<><>0<>0<><>::
 SfxListener.gd::GDScript::4799565186268714370::1798401727::0::1::::<>AudioListener3D<><>0<>0<><>::
 VoiceChat.gd::GDScript::8750857739481043114::1798656300::0::1::::<>Node<><>0<>0<><>::
 VoiceCodec.gd::GDScript::6988717391728781788::1798656300::0::1::::<>RefCounted<><>0<>0<><>::
@@ -898,7 +893,7 @@ DeathFlash.gd::GDScript::68902524220982179::1795883471::0::1::::<>RefCounted<><>
 DebrisBurst.gd::GDScript::6556132710786544255::1798489722::0::1::::<>Node3D<><>0<>0<><>::
 DustEmitter.gd::GDScript::7651014720281375901::1798401727::0::1::::<>Node3D<><>0<>0<><>::
 ExplosionFx.gd::GDScript::2155358997162071345::1798489722::0::1::::<>RefCounted<><>0<>0<><>::
-ImpactFx.gd::GDScript::7132648699901155082::1798658882::0::1::::<>RefCounted<><>0<>0<><>::
+ImpactFx.gd::GDScript::7132648699901155082::1798660212::0::1::::<>RefCounted<><>0<>0<><>::
 MapEnvFx.gd::GDScript::7137814620449784772::1798401727::0::1::::<>Node3D<><>0<>0<><>::
 MuzzleFlash.gd::GDScript::742627109518492391::1798401727::0::1::::<>RefCounted<><>0<>0<><>::
 ShellCasing.gd::GDScript::2491042277468164223::1795883471::0::1::::<>RefCounted<><>0<>0<><>::
@@ -913,7 +908,7 @@ Main.tscn::PackedScene::18548884408::1795883471::0::1::::<><><>0<>0<><>::uid://b
 HandRifle.gd::GDScript::8654881765119272815::1798401727::0::1::::<>SkeletonModifier3D<><>0<>0<><>::
 InvisibilityShimmer.gdshader::Shader::2834899748641519635::1795883471::0::1::::<><><>0<>0<><>::
 OverheadCards3D.gd::GDScript::954644154688499330::1798401727::0::1::::<>Node3D<><>0<>0<><>::
-Player.gd::GDScript::7086428762684814405::1798659695::0::1::::<>CharacterBody3D<><>0<>0<><>::
+Player.gd::GDScript::7086428762684814405::1798660212::0::1::::<>CharacterBody3D<><>0<>0<><>::
 Player.tscn::PackedScene::2036310118231742133::1797870662::0::1::::<><><>0<>0<><>::uid://c77ypgatj76cv::::res://scenes/player/Player.gd<>uid://csenp2rgquxtx::::res://scenes/player/SurvivalistModel.tscn
 SelfVisibility.gdshader::Shader::1226009312003211618::1797870662::0::1::::<><><>0<>0<><>::
 SpineTwistModifier.gd::GDScript::8410650104438760143::1798401727::0::1::::SpineTwistModifier<>SkeletonModifier3D<><>0<>0<><>::
@@ -948,7 +943,7 @@ Crosshair.gd::GDScript::7026228812099379399::1798656300::0::1::::<>Control<><>0<
 CrosshairDraw.gd::GDScript::2417916659363053411::1798401727::0::1::::<>RefCounted<><>0<>0<><>::
 CrosshairPreview.gd::GDScript::9223093776571223371::1798401727::0::1::::<>Control<><>0<>0<><>::
 DeathRecap.gd::GDScript::7018879047481843138::1798401727::0::1::::<>Control<><>0<>0<><>::
-HUD.gd::GDScript::8879953225524299369::1798658882::0::1::::<>CanvasLayer<><>0<>0<><>::
+HUD.gd::GDScript::8879953225524299369::1798661753::0::1::::<>CanvasLayer<><>0<>0<><>::
 HUD.tscn::PackedScene::344922376::1795883471::0::1::::<><><>0<>0<><>::res://scenes/ui/HUD.gd
 IconSet.gd::GDScript::5514173660624733722::1798656300::0::1::::<>Control<><>0<>0<><>::
 KillNotice.gd::GDScript::8837665884753055991::1797870662::0::1::::<>Control<><>0<>0<><>::
