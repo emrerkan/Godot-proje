@@ -1,0 +1,44 @@
+maze_v3 [-4.5, 6.5] [-5.5, 5.5] lim 10.0 
+   noktalar(x,z,fark) [(0.5, 0.5, 1.2), (0.5, -5.5, 8.0), (6.5, 0.5, 9.9)]
+   1k4t sonrasi: kart d6.6 rota d6.6 fav 19/36/29/17 havuz 24 kart 5 kapi 12
+   3k4t sonrasi: kart d3.5 rota d9.5 fav 34/15/34/17 havuz 37 kart 15 kapi 6
+embassy_v3 [-2.5, 3.5] [-5.5, 5.5] lim 10.0 
+   noktalar(x,z,fark) [(0.5, 4.5, 4.8), (-0.5, -4.5, 5.1)]
+   1k4t sonrasi: kart d6.6 rota d6.6 fav 50/17/17/17 havuz 24 kart 4 kapi 10
+   3k4t sonrasi: kart d7.7 rota d11.5 fav 19/30/34/18 havuz 24 kart 20 kapi 6
+quantum_v3 [-2.5, 1.5] [-7.5, 7.5] lim 10.0 
+   noktalar(x,z,fark) [(1.5, 1.5, 2.1), (-0.5, 7.5, 6.7), (-0.5, -6.5, 7.3)]
+   1k4t sonrasi: kart d7.5 rota d7.5 fav 29/12/21/38 havuz 24 kart 5 kapi 12
+   3k4t sonrasi: kart d5.6 rota d7.3 fav 25/24/25/27 havuz 32 kart 17 kapi 6
+desert_v3 [-4.5, 4.5] [-10.5, 8.5] lim 10.0 
+   noktalar(x,z,fark) [(0.5, 0.5, 1.1), (0.5, -6.5, 6.4), (-0.5, 6.5, 6.6)]
+   1k4t sonrasi: kart d4.7 rota d4.7 fav 17/28/44/11 havuz 24 kart 3 kapi 8
+   3k4t sonrasi: kart d3.6 rota d8.8 fav 19/28/23/30 havuz 24 kart 7 kapi 11
+desert_v3_1 [-7.5, 6.5] [-5.5, 5.5] lim 10.0 
+   noktalar(x,z,fark) [(-0.5, 0.5, 1.2), (-6.5, 0.5, 8.4), (-0.5, -5.5, 8.8), (5.5, 0.5, 8.9)]
+   1k4t sonrasi: kart d6.7 rota d6.7 fav 24/33/34/9 havuz 24 kart 3 kapi 8
+   3k4t sonrasi: kart d4.1 rota d6.3 fav 15/45/15/26 havuz 37 kart 17 kapi 8
+forest_v3 [-4.5, 4.5] [-6.5, 6.5] lim 10.0 
+   noktalar(x,z,fark) [(0.5, 0.5, 1.4), (0.5, -5.5, 5.5), (-0.5, 6.5, 6.9)]
+   1k4t sonrasi: kart d7.1 rota d7.1 fav 9/14/56/22 havuz 24 kart 5 kapi 8
+   3k4t sonrasi: kart d6.1 rota d7.8 fav 24/25/26/24 havuz 24 kart 11 kapi 8
+forest_v3_1 [-2.9183807373047017, 3.0816192626952983] [-4.706962585449197, 5.293037414550803] lim 10.0 
+   noktalar(x,z,fark) [(-0.9, 0.3, 1.6)]
+   1k4t sonrasi: kart d20.7 rota d20.7 fav 32/34/24/9 havuz 24 kart 4 kapi 8
+   3k4t sonrasi: kart d4.3 rota d7.0 fav 17/23/38/22 havuz 24 kart 14 kapi 9
+hospital_v3 [-8.5, 8.5] [-14.5, 15.5] lim 18.0 
+   noktalar(x,z,fark) [(0.5, -6.5, 8.7), (-0.5, 6.5, 9.0), (-6.5, 0.5, 12.6), (6.5, -0.5, 12.8), (0.5, 13.5, 14.9), (0.5, -13.5, 16.0)]
+   1k4t sonrasi: kart d11.4 rota d11.4 fav 23/17/33/27 havuz 24 kart 8 kapi 14
+   3k4t sonrasi: kart d4.3 rota d4.4 fav 23/23/30/23 havuz 24 kart 14 kapi 6
+subway_v3 [-4.5, 4.5] [-10.5, 10.5] lim 10.0 
+   noktalar(x,z,fark) [(0.5, 2.5, 2.8), (0.5, -3.5, 3.9), (0.5, 8.5, 8.0), (0.5, -9.5, 9.1)]
+   1k4t sonrasi: kart d4.1 rota d4.1 fav 24/35/15/26 havuz 24 kart 5 kapi 8
+   3k4t sonrasi: kart d5.3 rota d4.2 fav 2/31/36/31 havuz 24 kart 17 kapi 6
+warehouse_v3 [-10.5, 10.5] [-14.5, 14.5] lim 18.0 
+   noktalar(x,z,fark) [(4.5, 2.5, 12.4), (2.5, -5.5, 13.0), (-5.5, -2.5, 13.0), (-2.5, 3.5, 13.5), (0.5, 10.5, 14.0), (-0.5, -11.5, 15.2)]
+   1k4t sonrasi: kart d13.1 rota d13.1 fav 46/18/20/15 havuz 24 kart 9 kapi 10
+   3k4t sonrasi: kart d6.1 rota d2.6 fav 28/29/21/23 havuz 24 kart 16 kapi 6
+port_v3 [-4.5, 5.5] [-4.5, 6.5] lim 10.0 
+   noktalar(x,z,fark) [(0.5, 1.5, 0.9), (0.5, -4.5, 9.4)]
+   1k4t sonrasi: kart d14.5 rota d14.5 fav 52/30/7/11 havuz 24 kart 5 kapi 11
+   3k4t sonrasi: kart d11.9 rota d9.7 fav 29/20/27/24 havuz 24 kart 14 kapi 4

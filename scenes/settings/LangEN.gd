@@ -1102,4 +1102,20 @@ const STRINGS := {
 	"Ateş tepmesi": "Firing kick",
 	"Her atışta kısa süre açılır": "Opens briefly on every shot",
 	"En az bir parça açık kalmalı": "At least one part must stay on",
+	# ── Güç açıklamaları (PowerupManager.INFO — PowerWheel) ──
+	"Fareye fırlat, alan hasarı": "Throw at the cursor, area damage",
+	"+%d can": "+%d HP",
+	"Tüm oyuncular + kart taşıyıcı haritada": "All players + card carrier on the map",
+	"Düşmanlar haritada": "Enemies on the map",
+	"Fareye fırlat, görenleri kör eder": "Throw at the cursor, blinds anyone who sees it",
+	"Fareye fırlat, görüşü kapatan sis bulutu": "Throw at the cursor, smoke that blocks vision",
+	"Yere bırak, düşmanı yakalar": "Drop on the ground, catches enemies",
+	# ── Diğer eksikler ──
+	"Takım sohbeti için önce takım seç.": "Pick a team before using team chat.",
+	"Ateş edersen görünür olursun.": "Firing makes you visible.",
+	"Yeni sunucu başlatılamadı (port meşgul)": "Couldn't start the new server (port in use)",
+	"ELENDİ": "ELIMINATED",
+	"HEDEF": "TARGET",
+	"EMİN MİSİN?": "ARE YOU SURE?",
+	"ODADAN AYRIL": "LEAVE ROOM",
 }

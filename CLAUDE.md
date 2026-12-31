@@ -224,7 +224,7 @@ bilgisi yoksa taşıyıcı dolaşarak kapı arar (`_carry_goal`); kapı bilgisi 
 | `set_ready(bool)` / `_set_ready_rpc` | Lobby "Hazır" butonu | ready flag, broadcast |
 | `_are_teams_balanced()` / `has_unassigned_players()` | Lobby start butonu, `GameManager.start_game` | en az 2 takımda eşit sayı; takım seçmemiş oyuncu varken maç BAŞLAMAZ |
 | `request_select_character(name)` / `_apply_character_selection` | CharacterSelect | takım-içi benzersizlik kontrolü, `GameManager.check_all_characters_selected()` çağırır |
-| `send_chat(text, channel)` → `_chat_request` (any_peer) | ChatBox | host: gönderen = `get_remote_sender_id()` (0→1), flood koruması `CHAT_MIN_INTERVAL_MS`, `CHAT_MAX_LEN` kırpma, `"team"` ise sadece aynı takıma `_chat_receive` |
+| `send_chat(text, channel)` → `_chat_request` (any_peer) | ChatBox | host: gönderen = `get_remote_sender_id()` (0→1), flood koruması `CHAT_MIN_INTERVAL_MS`, `CHAT_MAX_LEN` kırpma, `"team"` ise sadece aynı takıma `_chat_receive`; takımsızın `"team"` mesajı kimseye gitmez (ChatBox uyarır, yazıyı kutuda bırakır) |
 | `_chat_system(text)` (host) | `register_player` ("katıldı"), `_on_peer_disconnected` ("ayrıldı") | `channel="system"` herkese |
 | `_chat_receive(msg)` (authority) | host → peer'lar | `chat_history`'ye ekler (max 60, sahne geçişinde korunur, `disconnect_all` temizler), `chat_received` sinyali |
 | `set_team_size(n)` / `set_map(id)` / `set_room_password(pw)` (host) | Lobby ODA AYARLARI | `room_settings` {map, team_size 2-5, has_password} → `_push_settings` → `_sync_room_settings` (call_local) → `room_settings_changed`. Takım küçülünce `_enforce_team_size` fazlaları takımsız yapar. Şifre değişince `_sync_password` (üyeler bilsin → migration) |
@@ -272,6 +272,7 @@ Reddedilen alternatifler: docs/PROJE_GECMISI.md.
 |---|---|---|
 | `start_game()` | Lobby "Oyunu Başlat" (host) | `TeamManager.reset()` → `_start_game_rpc` → CharacterSelect sahnesi |
 | `check_all_characters_selected()` | `NetworkManager._apply_character_selection` | herkes seçtiyse `_begin_actual_game_rpc` |
+| **Seçim süresi** `_process_char_select` | `_process` (CHARACTER_SELECT) | Host sayar: `CHAR_SELECT_TIME` 40 sn (host ekranı açılınca), sn'de bir `_char_time_rpc`. Dolunca `_force_select_rpc` → client verilen boş karakteri KENDİSİ seçer (`CharacterSelect.force_pick`, yükseltmeleri gelsin); `CHAR_FORCE_GRACE` 3 sn cevapsızsa host yükseltmesiz atar. `char_select_locked` = geçiş ilan edildi. Seçim sırasında host çıkarsa herkes lobiye (`abort_char_select_to_lobby`). `_reset_previous_match` skor/kırık obje/migration kalıntısını HER peer'da harita yüklenmeden temizler. Test: `tools/test_char_select_net.gd` |
 | `_begin_actual_game_rpc()` | kendi | `_get_map_scene()` (oda ayarındaki harita, `NetworkManager.MAPS`) yükle → `_spawn_local_player()` (migration'da `_pending_positions`'tan konum) → `_local_loaded` → perde KALKAR (ısınma) → host'a `_peer_loaded` |
 | **Yükleme bekleme + ISINMA (CS tarzı)** | host `_on_peer_loaded` / `_process` | `match_live` false = ISINMA: yüklenen oyuncu serbest dolaşır/ateş eder ama `Player.take_damage` hasar İŞLEMEZ; Q/test tuşları, güç doğuşu, XP tick'leri, kart/kapı YOK. Host `_expected_loaders` (maç başı players) hepsi yüklenince (veya `_load_timeout` sonrası) → `_start_countdown`: `MATCH_COUNTDOWN` 10 s
 geri sayım (ısınma sürer; `_load_status_rpc`'nin 4. alanı `countdown` → `warmup_status(…, countdown)` → HUD çipi "TÜM OYUNCULAR HAZIR · MAÇ n SN"
@@ -285,6 +286,7 @@ geri sayım (ısınma sürer; `_load_status_rpc`'nin 4. alanı `countdown` → `
 | `on_player_disconnected(peer_id)` | `NetworkManager._on_peer_disconnected` (host+client) | kart düşür, node temizle, `_check_last_team_standing()` |
 | `_check_last_team_standing()` | `on_player_disconnected`, migration sonrası | tek takım kaldıysa `_end_game_rpc` |
 | `get_migration_state()` / `restore_from_migration()` | host migration | kart/kapı pozisyonu + skor snapshot → yeni sahnede geri yükleme |
+| `forfeit_match_xp()` | HUD ayrıl, pencere kapatma | kendi isteğiyle ayrılanın o maçtaki XP'si geri alınır (kullanıcı); bağlantı kopmasında çağrılmaz |
 | `return_to_menu()` | HUD "Ana Menüye Dön" / pause menü | state temizle, `NetworkManager.disconnect_all()`, Main.tscn |
 
 **Süreli (KARTSIZ) mod** (`NetworkManager.get_win_mode()=="timed"`, `is_timed_match()`): `_match_go_rpc` kart/kapı DOĞURMAZ, `match_time_left`
@@ -329,12 +331,12 @@ Client'lar sadece `request_*` RPC'leriyle host'a istek yollar.
 root'la birlikte nişana döner. **CharacterMesh** ise root'a göre `_leg_yaw` kadar ek döner (`_update_leg_facing`):
 hareket ederken bacaklar hareket yönüne, `SpineTwistModifier` (Skeleton3D child, `SkeletonModifier3D`, spine_01..03)
 üst gövdeyi `-_leg_yaw` ile nişana geri çevirir (max `MAX_SPINE_TWIST` ~110°); dururken bacaklar nişana döner.
-Animasyon bu yüzden hep ileri oynar (geri koşu yok). `_mesh_base_basis` = tscn'deki 180° transform.
+**Geri gidiş** (`_backpedal`): hareketle nişan arası `BACK_ENTER` ~105°'yi geçince bacaklar öne bakar, `BACK_ANIMS` (`RunBack`/`WalkBack`/`CrouchBack`, tempo `BACK_ANIM_REF_SPEED`) oynar; `BACK_LEAVE` ~80° altına inince ya da durunca biter. `_mesh_base_basis` = tscn'deki 180° transform.
 Player.gd modifier'ı `preload` ile yükler (global class cache'e bağımlı değil). Ölüm/respawn `_reset_leg_facing()`.
 `_broadcast_state(pos, aim_y, mode)` ve `_interpolate_remote()` root `rotation.y` + hareket modu taşır/lerp eder.
 
-**Hareket modları** (`MoveMode`, `_update_move_mode`): **varsayılan WALK** (×0.55, `Walk`) / RUN (Shift + hareket, ×1.0, `Run`)
-/ CROUCH (Ctrl, ×0.35, `CrouchWalk`; dururken `CrouchIdle` — SurvivalistModel `_get_crouch_idle` CrouchWalk'ın
+**Hareket modları** (`MoveMode`, `_update_move_mode`): **varsayılan WALK** (×0.455, `Walk`) / RUN (Shift + hareket, ×0.83, `Run`)
+/ CROUCH (Ctrl, ×0.35, `CrouchWalk`; dururken `CrouchIdle` — CharacterModel `_get_crouch_idle` CrouchWalk'ın
 t=0 karesinden üretir). Dayanıklılık (sadece local, HUD okur):
 `sprint_stamina` (`SPRINT_MAX_TIME=4s`, dolum 5s) ve `crouch_stamina` (`CROUCH_MAX_TIME=3s`, dolum 4s); bırakınca
 `STAMINA_REGEN_DELAY` sonra dolar; tükenirse `*_locked` → `SPRINT_UNLOCK=0.4` / `CROUCH_UNLOCK=0.5`'e dolana kadar kullanılamaz
@@ -370,6 +372,8 @@ arkadan bıçaklama ekranda da sadece "BIÇAK"/"BIÇAKLA ÖLDÜRME" yazar, XP bo
 `speed` × `KNIFE_SPEED_MULT` 1.15, bekleme `KNIFE_STAB_COOLDOWN` 0.6 s, SOL TIK = bıçak (basılı tutunca tekrar), tüfek ateşi/şarjör yok
 (`current_weapon` yine kurulur), `HandRifle.knife_only` → tüfek hep gizli, bıçak hep sağ elde, `aim_error` 0; üst gövde tabanı `Idle`
 (AimIdle değil — ayrı bıçak duruş klibi YOK, ileride Mixamo bıçak idle eklenebilir). HUD mermi yerine "BIÇAK", Crosshair nokta+halka.
+**Menü kilidi:** ESC menüsü / ayarlar / maç sonu açıkken `Player.menu_locked` (statik; HUD `_update_input_lock` yazar) → hareket, ateş, bıçak, güç (Q), E, F kapalı; kapanırken basılı fare tuşu bırakılana kadar ateş etmez (`_menu_fire_latch`).
+Çömelme kuralının TEK yeri `Player.dodges_bullet(crouch_shot)` (Bullet ×2 + host `take_damage`); çıkış çemberindeki kart taşıyıcısını çömelmek korumaz. İsabet/ölüm sesi: `_sync_health` / `_apply_death` → `Sfx.play_impact` (`flesh_hit`, ölümde pes).
 **Çömelme bağışıklığı** (kullanıcı 2026-12-28: İKİSİ DE çömelmişse vurulur; ayaktaki çömeleni vuramaz, çömelen ayaktakini vurur): atış anındaki duruş `_spawn_bullet(…, crouch_shot)` → `Bullet.crouch_shot`, host `fired_crouched_recently()` ile doğrular. `is_crouching()` → `Bullet._on_body_entered` mermiyi yok etmeden geçirir; host
 `take_damage(amount, shooter, source)` `source==DAMAGE_BULLET` ise çömelmiş hedefe işlemez (host, `_broadcast_state` modunu kullanır).
 Bomba `DAMAGE_EXPLOSION` (1) gönderir → çömelme korumaz.
@@ -379,29 +383,16 @@ Bomba `DAMAGE_EXPLOSION` (1) gönderir → çömelme korumaz.
 **Görsel ölçek** `Player.CHARACTER_VISUAL_SCALE` 1.3 (kullanıcı: tepeden küçük kalıyordu) — `initialize` CharacterMesh'i büyütür (`_mesh_base_basis` ölçeği taşır),
 çarpışma/hız AYNI; `Weapon.visual_scale` mermi çıkış yüksekliğini ölçeksiz hizaya indirir (vuruş kutusu 1.8 m). Takım arkadaşı adı `_setup_ally_name_label` (KODDA: font 44, y 2.85 — tscn değeri ezilir), CardIndicator 3.3, HUD `CARRIER/TRAP_BAR_HEAD` 2.8. Menü/karakter seçimi ölçeksiz.
 
-**CharacterMesh = `SurvivalistModel.tscn`** (eski Mixamo mankeni `anims/Breathing Idle.fbx` yerine, tüm karakterler):
-`asset model/Survivalist/SK_Military_Survivalist.fbx` (UE mannequin iskeleti, 1.89 m, metre ölçekli) + `SurvivalistModel.gd`:
-**`apply_outfit(character)`** — `Player.initialize()` ve `CharacterSelect._build_preview_world()` çağırır (çağrılmazsa
-`DEFAULT_OUTFIT`). `OUTFITS[karakter]`: `vest` none/plain/pouches, `backpack`/`cap`/`gloves` bool, `skin` (parça → doku varyantı).
-Tank siyah ağır, Visioner yeşil hafif, Runner teçhizatsız, Sniper çöl, Medic gri+zeytin çantalı.
-Malzemeler kodla (`MATERIALS` → `_get_material`, `"malzeme:skin"` static cache, tüm oyuncular paylaşır):
-dokular `asset model/Survivalist_Textures/Textures/{Body,Top,Bottom,Equip}` (FBX'in kendi doku yolu KULLANILMIYOR —
-import'ta "Textures/Body/... bulunamadı" hataları zararsız). `.import` ayarları elle: normal map `normal_map_invert_y=true`
-(UE/DirectX), renk 2K, ao/rough/metal 1K. `FPS_Arms/.gdignore`. Doku yoksa `FALLBACK_COLORS`.
-FPS kolları (`ALWAYS_HIDDEN`) hep gizli.
-**Özel gövdeler (5 karakterin HEPSİ — 2026-11-13; Survivalist OUTFITS artık sadece yedek):** Runner/Sniper modellerinde parmaklar birbirine yapışık → Mixamo 65 kemik seçilse de 41 kemik (2 parmak zinciri) veriyor; `build_custom_character.gd` bu durumda `tools/split_fingers.gd` ile orta/yüzük/serçe kemiklerini ekler (2026-12-24; kaynak `*_mixamo_65.fbx`).
+**CharacterMesh = `CharacterModel.tscn`** (2026-12-31, lisans temizliği; Player, CharacterSelect, MenuBackground3D, ProfileStage3D): kendi iskeletimiz `asset model/karakterler/iskelet.scn` (Skeleton3D 52 kemik + AnimationPlayer) + `CharacterModel.gd`.
+İskelet `tools/build_skeleton.gd` çıktısı: eklem ölçüleri 5 karakterimizin Mixamo rig ortalaması, Y = kemik boyunca, Z = öne, T-poz, parmaklar hafif kıvrık. Kemik adları `pelvis/spine_01/hand_r…`; oyun kodu kemik EKSENİNE bağlı değil (yalnız konum + bağıl dönüş), öyle kalsın.
+**`apply_outfit(character)`** — `Player.initialize()` ve `CharacterSelect._build_preview_world()` çağırır (çağrılmazsa `DEFAULT_CHARACTER`): `CUSTOM_MODELS` gövdesi (`_rig.scn`) iskelete takılır, `bone_rests` meta'sı `set_bone_rest` + `reset_bone_poses`
+(rest dönüşleri ortak, sadece kemik konumları karaktere göre). Runner/Sniper modellerinde parmaklar yapışık → Mixamo 41 kemik veriyor; `build_custom_character.gd` `tools/split_fingers.gd` ile eksik parmakları ekler (kaynak `*_mixamo_65.fbx`).
 Orijinal Tripo GLB'leri `<K>/kaynak/` (.gdignore — Godot meshopt'u açamıyor, import hatası veriyordu). `CUSTOM_MODELS` → `asset model/karakterler/<K>/<k>_rig.scn` (+ `_color.jpg`/`_orm.jpg` R=AO G=rough B=metal/`_normal.png` OpenGL).
-`apply_outfit` → `_apply_custom_body`: Survivalist mesh'leri gizlenir, `CustomBody` AYNI Skeleton3D'ye eklenir, `bone_rests` meta'sı `set_bone_rest` + `reset_bone_poses`
-(rest DÖNÜŞLERİ UE ile aynı, sadece kemik konumları karaktere göre → animasyon/UpperBodyLayer/SpineTwist/HandRifle değişmeden çalışır). Dosya yoksa OUTFITS'e düşer.
 Üretim: Tripo GLB (EXT_meshopt — Godot açamaz) → çözülüp Godot LOD'uyla ~50k/40k üçgene indirildi → OBJ zip (`mixamo_upload/`, .gdignore) → Mixamo rig FBX →
-`tools/build_custom_character.gd` (kopya projede: `-- res://ue.fbx res://mixamo.fbx res://out.scn`; Mixamo T-pozu kemik başına swing ile bind'e yazılır, el ayası roll'u da hizalanır, ölçek = pelvis yüksekliği). Animasyonlar `anims/survivalist_anims.res` (`tools/build_anim_library.gd` üretir):
-`Idle, Walk, Run, CrouchWalk, Talk, Jump, Death` (`anims/Basic+Demo+Animations/*.FBX` — aynı UE iskelet, doğrudan uyumlu;
-ik_* kemik, scale ve pelvis dışı position track'leri atılır) + yedek `Breathing Idle` (Mixamo bake, `tools/retarget_bake.gd`).
-`_setup_idle()` hepsini varsayılan kütüphaneye ekler, autoplay `Idle`.
-Mixamo tüfek klipleri (`tools/build_anim_library.gd` → `tools/retarget_lib.gd` ile UE iskeletine bake, `MIXAMO_CLIPS`):
-`AimIdle` (rifle aiming idle), `FireStand` (NotWalkFire), `FireWalk` (WalkFiring Rifle), `Reload` (Reloading), `Toss`
-(toss grenade), `HitReact` (hit reaction), `Dying` (Dying), `JumpRun`, `FrontFlip`, `BackFlip`, `Stab` (Stabbing). Kullanılmayan: strafe/backwards/turn (bacak-yönü sistemi
-gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst gövde aynı işi yapıyor), Jump/Talk/rifle jump.
+`tools/build_custom_character.gd` (`-- iskelet.scn mixamo.fbx out_rig.scn`, res:// yolları; bağlanma duruşu kemik başına swing ile bind'e yazılır, el ayası roll'u da hizalanır, ölçek = pelvis yüksekliği). İskelet değişirse sıra: build_skeleton → 5 gövde → build_anim_library.
+**Animasyonlar** `anims/character_anims.res` (`tools/build_anim_library.gd` `CLIPS` tablosu; HEPSİ Mixamo, `retarget_lib.gd` ile aktarılır, `ground` = ayaklar yere oturtulur, `lower` = kalça alçaltılır, ayaklar yerinde, `stride` = adım boyu çarpanı): `Idle` (Breathing Idle), `Walk`/`Run`/`CrouchWalk`/`Death` (`*_Mixamo.fbx`),
+`AimIdle` (rifle aiming idle), `FireStand` (NotWalkFire), `FireWalk` (WalkFiring Rifle), `Reload`, `Toss`, `HitReact`, `Dying`, `JumpRun`, `FrontFlip`, `BackFlip`, `Stab`, `DashSlide`, `TerminalWork`, `TrapHurt`. Geri klipleri `anims/Yeni_Mixamo/` (`WalkBack`, `RunBack`, `CrouchBack`). Kullanılmayan: strafe/turn (bacak-yönü sistemi gereksiz kılıyor), `Walk Crouching Forward.fbx` (yedek).
+Klip değişirse ayarlanacaklar: `Player.MOVE_ANIM_REF_SPEED`, `BACK_ANIM_REF_SPEED`, `DEATH_BACK_START`/`DEATH_REACH`, menü/profil `WALK_ANIM_REF`. Eski Survivalist dosyaları projeden SİLİNDİ (yedek: proje klasörünün yanında `Survivalist_yedek`); `anims/Basic+Demo+Animations` duruyor ama KULLANILMIYOR.
 
 **Üst gövde katmanı** (Skeleton3D çocukları, sıra önemli: `UpperBodyLayer` → `SpineTwistModifier` → `HandRifle`):
 - `UpperBodyLayer.gd` (SkeletonModifier3D): AnimationPlayer bacakları oynatır; spine_01 ve altına (omurga kısmi ağırlık)
@@ -642,7 +633,7 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   **KAYDET** (`_on_save_settings`) hepsini birlikte `NetworkManager.set_*` ile uygular; kapatmak taslağı atar. Açılışta `_load_draft`.
 - **MenuBackground3D.gd** (SubViewportContainer, `preload(...).new()` — MainMenu + Lobby en alta ekler, üstüne `MenuOverlay.gdshader`
   vinyeti): kendi World3D'li SubViewport; `MenuFloor.gdshader` ızgara zemin (lit, çizgiler ışıkta belirgin), `SOLDIER_COUNT=5`
-  Survivalist asker (`apply_outfit` farklı karakterler, Player ile aynı modifier zinciri UpperBodyLayer(AimIdle) → SpineTwist →
+  CharacterModel asker (`apply_outfit` farklı karakterler, Player ile aynı modifier zinciri UpperBodyLayer(AimIdle) → SpineTwist →
   HandRifle + nişan düzeltmesi, `HandRifle.build_rifle_mesh()`), Walk/Idle, rastgele hedef + ara ara durup tarama + ayrışma,
   her birinde SpotLight feneri (ilk 3'ü gölgeli) + küçük gövde ışığı. Fare: yukarıdan fareye bakan SpotLight (`light_color`).
   **Not:** `set_anchors_and_offsets_preset` kullan — `set_anchors_preset` ofsetleri koruyup boyutu 0 bırakıyordu.
@@ -655,6 +646,7 @@ gereksiz kılıyor), rifle run/walking (UE Walk/Run bacakları + AimIdle üst g�
   `_input()` ile tuşları GUI'den önce yakalar. **`static var is_typing`** → Player.gd hareket/ateş/reload'u, HUD TAB'ı kilitler.
   Oyuncu metni BBCode'a `[`→`[lb]` ile kaçışlanır. Lobby (alt sol) + HUD (oyuncu kartı üstü) kullanır.
 - **CharacterSelect.gd**: 5 karakter kartı, her biri SubViewport içinde Player.tscn önizlemesi
+  Üst çubuk: sağda kalan süre (son 10 sn kehribar), solda ODADAN AYRIL (+ESC; 3 sn içinde ikinci basış ayrılır).
   (`set_script(null)` ile kodsuz, sadece görsel; kamera/ışık CharacterMesh'in 180° çevrili yönüne göre ayarlı).
   **`sv.own_world_3d = true` şart** — yoksa 5 SubViewport aynı World3D'yi paylaşır, tüm modeller her kartta üst üste görünür.
   Önizlemede `CharacterMesh.apply_outfit(char_name)` çağrılır; ana ışık nötr, karakter rengi sadece arka kenar ışığı.

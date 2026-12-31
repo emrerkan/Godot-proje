@@ -100,7 +100,7 @@ var is_trapped: bool = false   # Ayı kapanı — tam hareketsiz/çaresiz (Power
 var _char_mesh: Node3D = null
 var _anim_player: AnimationPlayer = null
 
-## Animasyon (SurvivalistModel kütüphanesi: Idle/Run/Walk/Death/...)
+## Animasyon (CharacterModel kütüphanesi: Idle/Run/Walk/Death/...)
 const ANIM_IDLE := &"Idle"
 const ANIM_RUN := &"Run"
 const ANIM_WALK := &"Walk"
@@ -113,11 +113,17 @@ const ANIM_MOVE_THRESHOLD := 0.4     # m/s üstü = hareket ediyor
 ## Hareket modu — varsayılan yürüyüş, Shift koşu (dayanıklılıklı), Ctrl çömelme (süreli, mermiler üstünden geçer).
 ## Local tuşlar, uzaklara _broadcast_state ile senkron (host çömelme bağışıklığını bu değerle uygular).
 enum MoveMode { RUN, WALK, CROUCH }
-const MOVE_SPEED_MULT: Array[float] = [1.0, 0.55, 0.35]           # karakter hızının çarpanı (speed = koşu hızı)
+const MOVE_SPEED_MULT: Array[float] = [0.83, 0.455, 0.35]        # koş, yürü, çömel: karakter hızının (speed) çarpanı
 const MOVE_ANIMS: Array[StringName] = [&"Run", &"Walk", &"CrouchWalk"]
 ## Animasyonun 1.0x oynadığı hız (m/s) — ayak kaymasın diye gerçek hızla oranlanır
 ## (Run: Tank 5.5 → ~0.9x, Runner 13 → ~2.2x; Walk/Crouch karakter hızının %55/%35'i)
-const MOVE_ANIM_REF_SPEED: Array[float] = [6.0, 3.0, 2.0]
+const MOVE_ANIM_REF_SPEED: Array[float] = [7.2, 3.2, 1.7]
+## Geri gidiş: hareket nişana ters düşünce bacaklar arkaya DÖNMEZ, geri klibi oynar (MOVE_ANIMS sırası)
+const BACK_ANIMS: Array[StringName] = [&"RunBack", &"WalkBack", &"CrouchBack"]
+const BACK_ANIM_REF_SPEED: Array[float] = [5.5, 2.6, 2.6]
+const BACK_ENTER := 1.83    # ~105°: hareketle nişan arası bu açıyı geçince geri gidiş başlar
+const BACK_LEAVE := 1.40    # ~80°: altına inince biter (yan yürüyüşte gidip gelmesin)
+var _backpedal := false
 var move_mode: int = MoveMode.WALK
 
 ## Dayanıklılık (0..1) — sadece local oyuncuda işler, HUD okur
@@ -179,6 +185,9 @@ const SLASH_FX := preload("res://scenes/fx/SlashFx.gd")
 const DUST_EMITTER := preload("res://scenes/fx/DustEmitter.gd")   # GPUParticles3D toz bulutu (oyuncu başına hazır)
 var _dust: Node3D = null
 const BLOOD_DEDUP_MS := 250         # mermi zaten kan çıkardıysa _sync_health tekrar çıkarmaz
+const HIT_SOUND_DB := -4.0
+const DEATH_SOUND_DB := 1.0
+const DEATH_SOUND_PITCH := 0.65
 const SNIPER_EJECT_DELAY := 0.45    # sürgülü: kovan sürgü çekilince
 ## Kamera vuruşları (kullanıcı: ilk değerler 0.3/0.3/0.5 tam ayarda bile fark edilmiyordu → ~3x + kısa sarsıntı)
 const CAM_LUNGE_PUNCH := 0.7        # bıçak hamlesinde kamera itmesi (m)
@@ -257,9 +266,10 @@ const DEATH_TILT_DEG := 9.0         # × güç, darbe yönüne kısa yatma
 const DEATH_TILT_TIME := 0.5
 const DEATH_HOP := 0.3              # patlamada yerden kesilme (m)
 const DEATH_BODY_RADIUS := 0.45     # duvardan bu kadar açıkta kalsın
-const DEATH_REACH: Array[float] = [2.3, 1.0]   # Fall → klibin gövdeyi serdiği uzunluk (m); duvar payından düşülür
+const DEATH_REACH: Array[float] = [2.0, 1.0]   # Fall → klibin gövdeyi serdiği uzunluk (m); duvar payından düşülür
 const DEATH_LEGS := 0.8             # öne yıkılırken geride kalan bacak boyu (m)
 const DEATH_BACK_SPEED := 1.25
+const DEATH_BACK_START := 1.2       # Death: ayakta sendeleme biter, geriye düşüş başlar
 const DEATH_FRONT_START := 1.55     # Dying: geri sendeleme biter, öne yıkılma başlar
 const DEATH_FRONT_HIP := 0.8        # o karede kalçanın klipteki geri kayması (iskelet m) → gövde ofsetiyle telafi
 const DEATH_FRONT_KEEP := 0.35      # telafinin yıkılırken geri verilmeyen payı
@@ -417,6 +427,10 @@ var _special_fx_checked := false
 var _special_laser: Node3D = null
 var _shoot_blocked := false            # özel atıştan sonra tuş bırakılana dek normal ateş yok (tam otomatik tüfek)
 
+## ESC menüsü (ve ondan açılan ayarlar) / maç sonu ekranı açık: yerel oyuncu girdi almaz (HUD yazar, HUD silinince sıfırlar)
+static var menu_locked := false
+var _menu_fire_latch := false          # menüde basılan sol tık bırakılıp yeniden basılana kadar ateş/bıçak yok
+
 # ── Bot (NetworkManager.is_bot) — ağda sahte oyuncu, SADECE host simüle eder ──
 # is_local'in anlamı DEĞİŞMEZ (kamera/HUD/ses dinleyicisi/self-rim/dayanıklılık HUD'ı/Crosshair hep yerel İNSAN oyuncu).
 # _input_driven: girdi + fizik + konum yayını bu peer'da mı yürüyor (yerel insan VEYA host'taki bot).
@@ -480,7 +494,7 @@ func initialize(p_peer_id: int, p_team_id: int, p_character: String = "Visioner"
 	# FBX karakter mesh'ini bul
 	_char_mesh = get_node_or_null("CharacterMesh")
 	if _char_mesh:
-		# Karaktere göre kıyafet (SurvivalistModel.apply_outfit)
+		# Karaktere göre kıyafet (CharacterModel.apply_outfit)
 		if _char_mesh.has_method("apply_outfit"):
 			_char_mesh.apply_outfit(p_character)
 		_char_mesh.scale = Vector3.ONE * CHARACTER_VISUAL_SCALE
@@ -791,8 +805,8 @@ func _play_idle() -> void:
 
 ## Hareket animasyonu (local + uzak oyuncular): hız konum farkından ölçülür (uzaklarda velocity yok),
 ## mod (koşu/yürüyüş/eğilme) local'de tuşlardan, uzakta _broadcast_state'ten gelir.
-## Hareket: Run / Walk / CrouchWalk — adım hızı gerçek hıza göre, bakışa ters gidişte ters oynar.
-## Duruş: Idle; eğilirken CrouchWalk ilk karesinde donar (ayrı çömelme-bekleme animasyonu yok).
+## Hareket: Run / Walk / CrouchWalk — adım hızı gerçek hıza göre; nişana ters gidişte RunBack / WalkBack / CrouchBack.
+## Duruş: Idle; çömelirken CrouchIdle.
 func _update_animation(delta: float) -> void:
 	if _anim_player == null or delta <= 0.0:
 		return
@@ -868,14 +882,15 @@ func _update_animation(delta: float) -> void:
 	_air_anim_played = false
 	_update_footsteps(step.length(), moving)
 
-	var clip: StringName = MOVE_ANIMS[move_mode]
+	var clip: StringName = BACK_ANIMS[move_mode] if _backpedal else MOVE_ANIMS[move_mode]
 	if not _anim_player.has_animation(clip):
 		clip = ANIM_RUN
 	if moving and _anim_player.has_animation(clip):
-		# Bacaklar hareket yönüne döndüğü için animasyon hep ileri oynar
-		_set_anim(clip, clampf(_move_speed / float(MOVE_ANIM_REF_SPEED[move_mode]), 0.6, 2.2))
+		# Bacaklar hareket yönüne (geri gidişte tersine) döndüğü için klip hep düz oynar
+		var ref: float = (BACK_ANIM_REF_SPEED if _backpedal else MOVE_ANIM_REF_SPEED)[move_mode]
+		_set_anim(clip, clampf(_move_speed / ref, 0.6, 2.2))
 	elif move_mode == MoveMode.CROUCH and _anim_player.has_animation(ANIM_CROUCH_IDLE):
-		# Olduğu yerde çömelme: durağan CrouchIdle (SurvivalistModel üretir). speed_scale=0 KULLANMA —
+		# Olduğu yerde çömelme: durağan CrouchIdle (CharacterModel üretir). speed_scale=0 KULLANMA —
 		# AnimationPlayer geçişi (blend) de durur ve karakter Idle'da takılı kalır.
 		_set_anim(ANIM_CROUCH_IDLE, 1.0)
 	else:
@@ -914,7 +929,7 @@ func _play_breath(sound: String, extra_db: float, strong: bool = false) -> void:
 
 ## Bacaklar hareket yönüne, üst gövde nişana: Player ROOT (= nişan, fener + silah) fareye bakmaya devam eder;
 ## sadece CharacterMesh root'a göre `_leg_yaw` kadar döner, omurga (SpineTwistModifier) aynı açıyı geri çevirir
-## (en fazla MAX_SPINE_TWIST — fare tam arkadaysa üst gövde bir miktar yana bakar). Dururken bacaklar nişana döner.
+## (en fazla MAX_SPINE_TWIST). Nişana ters gidişte (_backpedal) bacaklar öne bakar, geri klibi oynar. Dururken bacaklar nişana döner.
 func _update_leg_facing(step: Vector3, moving: bool, delta: float) -> void:
 	if _char_mesh == null:
 		return
@@ -939,8 +954,12 @@ func _update_leg_facing(step: Vector3, moving: bool, delta: float) -> void:
 	if moving and not is_trapped and not _rescue_on and step.length() > 0.0001:
 		var move_yaw := atan2(-step.x, -step.z)  # rotation.y = θ ⇒ ileri = (-sinθ, 0, -cosθ)
 		target = wrapf(move_yaw - rotation.y, -PI, PI)
-	# Hedefi mevcut açıya göre aç (±180° civarında sağ/sol arasında zıplamasın)
-	target = _leg_yaw + wrapf(target - _leg_yaw, -PI, PI)
+		_backpedal = absf(target) > (BACK_LEAVE if _backpedal else BACK_ENTER)
+		if _backpedal:
+			target = wrapf(target + PI, -PI, PI)
+	elif not moving:
+		_backpedal = false
+	# Hedef hep ön yarıda (±BACK_ENTER) → düz lerp: bacaklar arkadan değil önden döner, omurga sınırı aşılmaz
 	_leg_yaw = wrapf(lerpf(_leg_yaw, target, 1.0 - exp(-LEG_TURN_SPEED * delta)), -PI, PI)
 	_char_mesh.transform.basis = Basis(Vector3.UP, _leg_yaw) * _mesh_base_basis
 	# Nişan düzeltmesi: tüfek namlusu nişan yönüne bakana kadar omurgayı yumuşakça çevir (HandRifle ölçer).
@@ -1248,6 +1267,10 @@ func _physics_process(delta: float) -> void:
 	_stab_timer = maxf(_stab_timer - delta, 0.0)
 	if _input_driven:
 		if is_local:
+			if menu_locked:
+				_menu_fire_latch = true
+			elif _menu_fire_latch and not Input.is_action_pressed("shoot"):
+				_menu_fire_latch = false
 			_update_flashlight(delta)
 		if not _handle_terminal_input(delta) and not _handle_rescue_input(delta):   # terminaldeyken hareket/ateş/bıçak yok (basılırsa iptal eder, aynı karede işler)
 			if is_local or _bot_driven:
@@ -1331,7 +1354,7 @@ func _wants_to_act() -> bool:
 		return true
 	if _bot_driven:
 		return _bot_fire or _bot_stab_req or _bot_jump or _bot_crouch or _bot_reload_req
-	if ChatBox.is_typing or preload("res://scenes/ui/PowerWheel.gd").is_open or GAME_SETTINGS.board_open:
+	if menu_locked or ChatBox.is_typing or preload("res://scenes/ui/PowerWheel.gd").is_open or GAME_SETTINGS.board_open:
 		return false
 	return Input.is_action_pressed("shoot") or Input.is_action_pressed("reload") or Input.is_physical_key_pressed(KEY_SPACE) \
 			or Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(STAB_KEY) \
@@ -1642,8 +1665,8 @@ func _handle_local_input(delta: float) -> void:
 	if _card_pickup_blocked > 0.0:
 		_card_pickup_blocked -= delta
 
-	# Sohbete yazılırken hareket/ateş/şarjör tuşları devre dışı (nişan + senkron devam eder) — bot sohbet etmez
-	var typing := ChatBox.is_typing if is_local else false
+	# Sohbete yazılırken / menü açıkken hareket/ateş/şarjör tuşları devre dışı (nişan + senkron + yerçekimi devam eder) — bot etkilenmez
+	var typing := (ChatBox.is_typing or menu_locked) if is_local else false
 
 	# WASD hareketi (X/Z düzlemi) — önce yatay hız, sonra yerçekimi. Bot: BotBrain'in yönü
 	var dir := Vector3.ZERO
@@ -1744,7 +1767,8 @@ func _handle_local_input(delta: float) -> void:
 		shoot_just = _bot_trigger_pressed(delta)
 		_bot_fire_prev = _bot_fire
 	else:
-		var wheel_open: bool = preload("res://scenes/ui/PowerWheel.gd").is_open or GAME_SETTINGS.board_open   # tıklama düğmelere gider
+		var wheel_open: bool = preload("res://scenes/ui/PowerWheel.gd").is_open or GAME_SETTINGS.board_open \
+				or menu_locked or _menu_fire_latch   # tıklama düğmelere gider
 		shoot_held = not wheel_open and Input.is_action_pressed("shoot")
 		shoot_just = not wheel_open and Input.is_action_just_pressed("shoot")
 	var shoot_pressed: bool
@@ -1916,17 +1940,17 @@ func cancel_terminal() -> void:
 func _wanted_dir() -> Vector3:
 	if _bot_driven:
 		return _bot_move
-	if not is_local or ChatBox.is_typing:
+	if not is_local or ChatBox.is_typing or menu_locked:
 		return Vector3.ZERO
 	return Vector3(Input.get_axis("move_left", "move_right"), 0.0, Input.get_axis("move_up", "move_down"))
 
 
 ## true → bu kare girdiyi terminal tuttu. Hareket/ateş/bıçak/zıplama/çömelme iptal eder (false → normal akış aynı karede işler).
 func _handle_terminal_input(delta: float) -> bool:
-	var typing := is_local and ChatBox.is_typing
+	var typing := is_local and (ChatBox.is_typing or menu_locked)
 	if is_local:
-		var key_down := not typing and Input.is_physical_key_pressed(TERMINAL_KEY)
-		var pressed := key_down and not _term_key_down
+		var key_down := not ChatBox.is_typing and Input.is_physical_key_pressed(TERMINAL_KEY)
+		var pressed := key_down and not _term_key_down and not menu_locked
 		_term_key_down = key_down
 		if pressed:
 			use_terminal()
@@ -2059,9 +2083,9 @@ func _handle_stab_input(delta: float) -> void:
 	else:
 		var typing: bool = ChatBox.is_typing or preload("res://scenes/ui/PowerWheel.gd").is_open or GAME_SETTINGS.board_open
 		var down := not typing and (Input.is_physical_key_pressed(STAB_KEY) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
-		pressed = down and not _stab_was_down
-		_stab_was_down = down
-		if knife_mode and not typing and Input.is_action_pressed("shoot"):
+		pressed = down and not _stab_was_down and not menu_locked
+		_stab_was_down = down   # menüde basılı tutulan tuş kapanınca "yeni basış" sayılmaz
+		if knife_mode and not typing and not _menu_fire_latch and Input.is_action_pressed("shoot"):
 			pressed = true   # bıçak modu: sol tık (basılı tutunca bekleme bitince tekrar)
 	if pressed and _stab_cooldown <= 0.0 and _flip == Flip.NONE and _dash_timer <= 0.0:
 		_stab_cooldown = KNIFE_STAB_COOLDOWN if knife_mode else STAB_COOLDOWN
@@ -2335,7 +2359,7 @@ func _update_flashlight_visible() -> void:
 func _update_flashlight(delta: float) -> void:
 	var typing := ChatBox.is_typing
 	var down := not typing and not is_trapped and Input.is_physical_key_pressed(FLASHLIGHT_KEY)
-	var pressed := down and not _flashlight_was_down
+	var pressed := down and not _flashlight_was_down and not menu_locked
 	_flashlight_was_down = down
 
 	var prev_off := flashlight_off
@@ -2389,6 +2413,13 @@ func _reset_stamina() -> void:
 ## Çömelmiş (ve canlı) oyuncunun üstünden AYAKTAN atılan mermi geçer (atan da çömelmişse vurur) — Bullet.gd ve host take_damage kullanır
 func is_crouching() -> bool:
 	return move_mode == MoveMode.CROUCH and not is_dead
+
+
+## Mermi bu hedefin üstünden geçer mi — Bullet.gd ve host take_damage aynı kuralı kullanır (girdileri her peer'da var:
+## hareket modu, kart taşıyıcısı, çıkış noktası, konum). crouch_shot = atan çömelerek ateş etti.
+## Kart taşıyıcısı çıkış çemberindeyken çömelme korumaz.
+func dodges_bullet(crouch_shot: bool) -> bool:
+	return is_crouching() and not crouch_shot and not GameManager.is_in_door_unlock_zone(peer_id)
 
 
 ## Son çömelerek atış (her peer'da Weapon._spawn_bullet yazar). Host, çömelmiş hedefe gelen mermi hasarını bununla doğrular;
@@ -2697,9 +2728,10 @@ func take_damage(amount: float, shooter_peer_id: int, source: int = DAMAGE_BULLE
 					max_dmg = maxf(max_dmg, float(cfg.get("one_shot_damage", 999.0)))
 			amount = minf(amount, max_dmg)
 	# Çömelme: ayaktan atılan mermiler üstünden geçer (atan da çömelmişse vurur; kapı kilit çemberindeyken çömelme korumaz)
-	if source == DAMAGE_BULLET and is_crouching() and not GameManager.is_in_door_unlock_zone(peer_id):
+	if source == DAMAGE_BULLET:
 		var crouch_shooter: Variant = GameManager.active_players.get(shooter_peer_id)
-		if crouch_shooter == null or not is_instance_valid(crouch_shooter) or not crouch_shooter.fired_crouched_recently():
+		var crouch_shot: bool = crouch_shooter != null and is_instance_valid(crouch_shooter) and crouch_shooter.fired_crouched_recently()
+		if dodges_bullet(crouch_shot):
 			return
 	# health'i burada DEĞİŞTİRME: _sync_health (call_local) farkı kendi hesaplar — önceden değişince host'ta fark 0 çıkıyor,
 	# host ekranında isabet görseli (parıltı, kan, sarsılma, itme) hiç oynamıyordu
@@ -2759,6 +2791,10 @@ func _sync_health(new_health: float, hit_dir: Vector3 = Vector3.ZERO) -> void:
 	if diff < 0.0:
 		# Hasar → her peer'da kırmızı parıltı (hasara göre), ölmediyse sarsılma
 		flash_fx(FX_HURT_COLOR, 0.55 + (-diff) / 60.0)
+		# İsabet sesi (her peer). Öldüren darbede yalnız ölüm sesi (_apply_death). Görünmez oyuncu sesle de
+		# ele verilmez — merminin zaten kan çıkardığı durum hariç (kan kuralıyla aynı; kan aşağıda çizilmeden bakılır).
+		if new_health > 0.0 and (not _vis_hidden or BLOOD_FX.recent(self, BLOOD_DEDUP_MS)):
+			SFX.play_impact(_voice, "flesh_hit", HIT_SOUND_DB)
 		# Kan: mermi kendi çıkardıysa tekrar yok; bıçak/bomba/tuzak buradan (görünmez oyuncu rakibe kan ile ele verilmez)
 		if not _vis_hidden and not BLOOD_FX.recent(self, BLOOD_DEDUP_MS):
 			var blood_dir := hit_dir.normalized() if hit_dir != Vector3.ZERO else global_transform.basis.z
@@ -2795,6 +2831,7 @@ func _apply_death(hit_dir: Vector3 = Vector3.ZERO) -> void:
 	_spawn_invuln_left = 0.0
 	BLOOD_FX.splat(get_tree(), global_position, 1.8)   # yerde kan gölü (solarak kaybolur)
 	DEATH_FLASH.burst(get_tree(), global_position)   # ölüm noktasında kısa kırmızı ışık patlaması
+	SFX.play_impact(_voice, "flesh_hit", DEATH_SOUND_DB, DEATH_SOUND_PITCH)   # ölüm: aynı kayıt, pes ve yüksek
 	drop_card()
 	is_trapped = false
 	_rescue_trap = null
@@ -2817,12 +2854,13 @@ func _apply_death(hit_dir: Vector3 = Vector3.ZERO) -> void:
 		_upper.cancel_action()
 		_upper.set_enabled_smooth(false)  # tam gövde ölüm animasyonu
 	if _char_mesh:
-		# Yönü bilinmeyen ölüm (tuzak): Mixamo Dying baştan, yoksa UE Death
+		# Yönü bilinmeyen ölüm (tuzak): Dying baştan, yoksa Death
 		var death_clip := ANIM_DYING if _anim_player and _anim_player.has_animation(ANIM_DYING) else ANIM_DEATH
 		var start := 0.0
 		if hit_dir.is_finite() and hit_dir.length_squared() > 0.01 and DisplayServer.get_name() != "headless":
 			if _start_death_shove(hit_dir, yaw_before) == Fall.BACK and _anim_player and _anim_player.has_animation(ANIM_DEATH):
 				death_clip = ANIM_DEATH
+				start = DEATH_BACK_START
 			elif death_clip == ANIM_DYING:
 				start = DEATH_FRONT_START
 				_shove_comp = DEATH_FRONT_HIP * CHARACTER_VISUAL_SCALE
@@ -2856,8 +2894,10 @@ func _start_death_shove(hit_dir: Vector3, yaw_before: float) -> int:
 	var force := clampf(hit_dir.length(), 0.0, HIT_FORCE_EXPLOSION)
 	var dir := Vector3(hit_dir.x, 0.0, hit_dir.z).normalized()
 	var to_local := global_transform.basis.inverse()
-	var body_fwd := -(global_transform.basis * Basis(Vector3.UP, yaw_before)).z
-	var hit_front := dir.dot(body_fwd) < 0.0
+	# Ön/arka NİŞAN yönüne göre: geri geri kaçarken bacaklar ters döner ama yüz rakibe bakar (önden vurulan sırtüstü düşsün)
+	var hit_front := dir.dot(-global_transform.basis.z) < 0.0
+	# Omurga bükülmesi ölümde sıfırlanır → dönüş bacakların değil üst gövdenin göründüğü açıdan başlar
+	yaw_before -= clampf(yaw_before, -MAX_SPINE_TWIST, MAX_SPINE_TWIST)
 	var shove := DEATH_SHOVE_DIST * force
 	var room := _free_distance(dir, DEATH_REACH[Fall.BACK] + shove)
 	var fall: int = Fall.BACK if hit_front and room >= DEATH_REACH[Fall.BACK] else Fall.FRONT
@@ -2869,7 +2909,7 @@ func _start_death_shove(hit_dir: Vector3, yaw_before: float) -> int:
 	_shove_comp = 0.0
 	_shove_vec = to_local * (dir * clampf(room, 0.0, shove))
 	_shove_axis = Vector3.UP.cross(to_local * dir).normalized()
-	# Önden: yüz darbeye bakar; arkadan: yüz darbe yönünde. Gövde _leg_yaw'dan en kısa yoldan döner.
+	# Önden: yüz darbeye bakar; arkadan: yüz darbe yönünde. Gövde en kısa yoldan döner.
 	var face := -dir if hit_front else dir
 	_shove_yaw_from = yaw_before
 	_shove_yaw_to = yaw_before + wrapf(atan2(-face.x, -face.z) - rotation.y - yaw_before, -PI, PI)

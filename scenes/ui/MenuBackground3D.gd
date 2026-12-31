@@ -1,13 +1,13 @@
 ## MenuBackground3D.gd — Ana menü + Lobi arka planı: karanlık taktik ızgara üzerinde el feneriyle devriye gezen askerler.
 ## Kendi World3D'si olan SubViewport (oyun dünyasından bağımsız). Tamamen görsel, ağ/oyun mantığı yok.
-##  - Askerler: Survivalist modeli + rastgele karakter kıyafeti, tüfek (HandRifle) + AimIdle üst gövde, Walk bacaklar.
+##  - Askerler: CharacterModel + rastgele karakter gövdesi, tüfek (HandRifle) + AimIdle üst gövde, Walk bacaklar.
 ##    Rastgele hedeflere yavaşça yürür, arada durup etrafı tarar, birbirinden kaçınır. Her birinin feneri var.
 ##  - Fare: yukarıdan fareye bakan spot ışık (eski 2D el feneri efektinin 3D hali). `light_color` lobide takım rengine döner.
 ## Kullanım: MainMenu/Lobby `preload(...).new()` → add_child (en altta), üstüne MenuOverlay.gdshader vinyeti.
 
 extends "res://scenes/ui/SharpViewport.gd"  # 3D'yi ekranın gerçek çözünürlüğünde çizer (1920×1080'de net)
 
-const SURVIVALIST := preload("res://scenes/player/SurvivalistModel.tscn")
+const CHARACTER_MODEL := preload("res://scenes/player/CharacterModel.tscn")
 const UPPER_BODY := preload("res://scenes/player/UpperBodyLayer.gd")
 const SPINE_TWIST := preload("res://scenes/player/SpineTwistModifier.gd")
 const HAND_RIFLE := preload("res://scenes/player/HandRifle.gd")
@@ -20,7 +20,7 @@ const SOLDIER_COUNT := 5
 const CHARACTERS: Array[String] = ["Tank", "Visioner", "Runner", "Sniper", "Medic"]
 const BOUNDS := Vector2(9.0, 5.0)         # devriye alanı (kameradan görünen zemin, ±x / ±z)
 const WALK_SPEED := Vector2(0.85, 1.35)    # m/s
-const WALK_ANIM_REF := 1.3                 # Walk animasyonu bu hızda 1.0x (ayak kaymasın)
+const WALK_ANIM_REF := 1.4                 # Walk animasyonu bu hızda 1.0x (ayak kaymasın)
 const TURN_RATE := 1.6                     # rad/s
 const SEPARATION := 2.2                    # bu mesafeden yakın askerler birbirinden uzaklaşır
 # Yeni tasarımda sol-üst zemindeki 3D TACTICAL/DARK logosu (+ asker başı izdüşümü) için kaçınma köşesi
@@ -127,7 +127,7 @@ func _ready() -> void:
 func _spawn_soldier(i: int) -> void:
 	var root := Node3D.new()
 	_vp.add_child(root)
-	var model: Node3D = SURVIVALIST.instantiate()
+	var model: Node3D = CHARACTER_MODEL.instantiate()
 	model.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)  # Player.tscn gibi 180° (model +Z'ye bakıyor)
 	root.add_child(model)
 	model.apply_outfit(CHARACTERS[i % CHARACTERS.size()])

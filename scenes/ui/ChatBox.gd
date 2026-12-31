@@ -219,11 +219,18 @@ func _on_submit(text: String) -> void:
 	elif clean.begins_with("/a "):
 		channel = "all"
 		clean = clean.substr(3)
-	_line.text = ""
 	if clean.strip_edges().is_empty():
+		_line.text = ""
 		_close()
 		return
-	NetworkManager.send_chat(clean, channel if channel != "team" or _team_available() else "all")
+	if channel == "team" and not _team_available():
+		# Takımsız takım mesajı herkese gitmesin: yerel uyarı göster, yazılan metin kutuda kalsın
+		_on_chat_received({"sender": 0, "name": "", "team": -1, "channel": "system",
+			"text": "Takım sohbeti için önce takım seç.", "args": []})
+		_line.edit.call_deferred()   # Enter yazma modunu kapatır → geri aç
+		return
+	_line.text = ""
+	NetworkManager.send_chat(clean, channel)
 	_close()   # lobide de: LineEdit Enter'dan sonra odakta kalıp harf almıyordu, is_typing açık kaldığı için C (konuşma) da çalışmıyordu
 
 
@@ -239,7 +246,8 @@ func _team_available() -> bool:
 func _update_channel_btn() -> void:
 	if _channel_btn == null:
 		return
-	if _channel == "team" and not _team_available():
+	# Yazarken takım düşerse kanal sessizce HERKES'e dönmesin (gönderirken _on_submit uyarır)
+	if _channel == "team" and not _team_available() and not _line.has_focus():
 		_channel = "all"
 	var team_id: int = NetworkManager.players.get(NetworkManager.get_local_id(), {}).get("team_id", -1)
 	var col := TeamManager.get_color(team_id) if _channel == "team" else UITheme.TEXT

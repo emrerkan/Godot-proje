@@ -300,7 +300,7 @@ func _physics_process(delta: float) -> void:
 		if col is CharacterBody3D:
 			# Atanın kendisi / çömelmiş hedef: içinden geç, taramaya devam
 			# Özel mermi: çömelmiş hedefi GEÇMEZ (vurur), takım arkadaşının içinden geçer
-			var crouch_skip: bool = not is_special and not crouch_shot and col.has_method("is_crouching") and col.is_crouching()
+			var crouch_skip: bool = not is_special and col.has_method("dodges_bullet") and col.dodges_bullet(crouch_shot)
 			var ally_skip: bool = is_special and not GameManager.is_deathmatch() and col.get("team_id") == shooter_team_id
 			if col.get("peer_id") == shooter_peer_id or crouch_skip or ally_skip:
 				exclude.append((col as CollisionObject3D).get_rid())
@@ -365,7 +365,7 @@ func _on_body_entered(body: Node) -> void:
 
 		# Çömelmiş hedef: mermi üstünden geçer (yok olmaz, hasar yok). Host take_damage'de de kontrol eder.
 		# Özel mermi ve çömelerek atılan mermi çömelmeyi umursamaz.
-		if not is_special and not crouch_shot and body.has_method("is_crouching") and body.is_crouching():
+		if not is_special and body.has_method("dodges_bullet") and body.dodges_bullet(crouch_shot):
 			return
 
 		# Doğma koruması (2.5 sn vurulamaz): mermi durur ama kan / hasar yok (host take_damage de engeller)

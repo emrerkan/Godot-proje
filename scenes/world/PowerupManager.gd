@@ -287,7 +287,8 @@ func _update_traps(delta: float) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if k == null or not k.pressed or k.echo or ChatBox.is_typing or not GameManager.match_live:
+	if k == null or not k.pressed or k.echo or ChatBox.is_typing or not GameManager.match_live \
+			or preload("res://scenes/player/Player.gd").menu_locked:   # ESC menüsü / maç sonu ekranı
 		return
 	if TEST_MODE and not preload("res://scenes/ui/PowerWheel.gd").is_open and _handle_test_key(k.physical_keycode):
 		get_viewport().set_input_as_handled()

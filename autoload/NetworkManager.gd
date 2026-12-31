@@ -545,6 +545,7 @@ func _on_server_disconnected() -> void:
 		return
 	_is_migrating = true
 	voice.reset()
+	GameManager.reset_char_select_timer()  # eski host'un sayacı ekranda donup kalmasın
 
 	# Peer kapandıktan sonra get_unique_id() hata verir — cache kullan
 	var my_id := _local_id_cache
@@ -605,7 +606,8 @@ func _on_server_disconnected() -> void:
 			return
 		# Kendi player datasını migration bilgisiyle güncelle (karakter de korunur)
 		players[1] = { "name": local_player_name, "team_id": _saved_team_id, "is_ready": false, "powers": PROFILE.get_powers() }
-		if not _saved_character.is_empty():
+		# Karakter yalnız süren maça taşınır (lobiye dönülüyorsa bayat kalır)
+		if not _saved_character.is_empty() and _pending_migration_state.get("game_state", -1) == GameManager.State.IN_GAME:
 			players[1]["character"] = _saved_character
 			players[1]["upgrades"] = PROFILE.sanitize(_saved_upgrades)
 		# Oda ayarları (harita, takım boyutu) eski host'tan devralınır
@@ -621,6 +623,8 @@ func _on_server_disconnected() -> void:
 		var gstate = _pending_migration_state.get("game_state", GameManager.State.MENU)
 		if gstate == GameManager.State.IN_GAME:
 			GameManager.restore_from_migration(_pending_migration_state)
+		elif gstate == GameManager.State.CHARACTER_SELECT:
+			GameManager.abort_char_select_to_lobby()
 		else:
 			GameManager.state = GameManager.State.LOBBY
 			get_tree().change_scene_to_file.call_deferred("res://scenes/ui/Lobby.tscn")
@@ -717,7 +721,7 @@ func register_player(peer_id: int, player_name: String, password: String, saved_
 	# Migration sırasında eski takım + karakter bilgisini koru
 	# Güç ağaçları hesap geneli → her katılımda oyuncunun kendi profilinden gelir (host ön koşulları doğrular)
 	players[peer_id] = { "name": player_name, "team_id": saved_team_id, "is_ready": false, "powers": POWER_TREES.sanitize(powers), "steam_id": _steam_id_of(peer_id) }
-	if not saved_character.is_empty():
+	if not saved_character.is_empty() and GameManager.state == GameManager.State.IN_GAME:
 		players[peer_id]["character"] = saved_character
 		players[peer_id]["upgrades"] = PROFILE.sanitize(saved_upgrades)
 	if reconnecting:
@@ -774,6 +778,9 @@ func _accept_player(migration_state: Dictionary = {}, p_room_name: String = "", 
 	if gstate == GameManager.State.IN_GAME:
 		RoomManager.stop_listening()
 		GameManager.restore_from_migration(migration_state)
+	elif GameManager.state == GameManager.State.CHARACTER_SELECT:
+		# Seçim sırasında oda sahibi değişti: yeni host lobide → biz de dönelim (yoksa seçim ekranında asılı kalınır)
+		GameManager.abort_char_select_to_lobby()
 	else:
 		# Normal katılım veya lobby migration
 		emit_signal("joined_server")
@@ -900,7 +907,7 @@ func _apply_character_selection(peer_id: int, char_name: String, levels: Diction
 	var sender := multiplayer.get_remote_sender_id()
 	if sender != 0 and sender != peer_id:
 		return
-	if GameManager.state != GameManager.State.CHARACTER_SELECT:
+	if GameManager.state != GameManager.State.CHARACTER_SELECT or GameManager.char_select_locked:
 		return
 	if not players.has(peer_id):
 		return
@@ -1043,7 +1050,7 @@ func assign_bot_characters() -> void:
 # Gönderen kimliği RPC sender id'den alınır (client sahte isim/takım yollayamaz).
 # ─────────────────────────────────────────────
 
-## channel: "all" (herkes) veya "team" (sadece kendi takımı; takımsızsa "all"a düşer)
+## channel: "all" (herkes) veya "team" (sadece kendi takımı; takımsızın takım mesajı KİMSEYE gitmez)
 func send_chat(text: String, channel: String = "all") -> void:
 	var clean := text.strip_edges()
 	if clean.is_empty() or not multiplayer.has_multiplayer_peer():
@@ -1072,7 +1079,9 @@ func _chat_request(text: String, channel: String) -> void:
 	if clean.is_empty():
 		return
 	var team: int = players[sender].get("team_id", -1)
-	if channel != "team" or team < 0:
+	if channel == "team" and team < 0:
+		return   # takımsızın takım mesajı herkese sızmasın (uyarıyı ChatBox gösterir)
+	if channel != "team":
 		channel = "all"
 	var msg := {
 		"sender": sender, "name": players[sender].get("name", "???"),

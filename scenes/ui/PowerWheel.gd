@@ -9,6 +9,7 @@ extends Control
 const ICONS := preload("res://scenes/ui/IconSet.gd")
 const SFX := preload("res://scenes/audio/Sfx.gd")
 const SETTINGS := preload("res://scenes/settings/GameSettings.gd")
+const POWER_TREES := preload("res://scenes/profile/PowerTrees.gd")
 
 ## Açıkken Player ateş/bıçak girişlerini engeller (WASD hareketi serbest kalır)
 static var is_open := false
@@ -371,6 +372,10 @@ func _refresh_hub(force: bool) -> void:
 			_hub_desc.visible = true
 			if _is_knife_blocked(ptype):
 				_hub_desc.text = tr("Bıçak modunda kullanılamaz")
+			elif ptype == _powerups.Type.HEAL:
+				# Açıklama biçim dizgisi ("+%d can"): oyuncunun güç ağacındaki iyileştirme miktarı
+				var heal: float = POWER_TREES.mods_for(NetworkManager.get_local_id())["heal_amount"]
+				_hub_desc.text = tr(String(info["desc"])) % int(heal)
 			else:
 				_hub_desc.text = tr(String(info["desc"]))
 			_hub_pill.visible = true

@@ -1,7 +1,7 @@
-## Mixamo (mixamorig_*) → UE mannequin (pelvis/spine_01/...) animasyon aktarımı (bake).
+## Mixamo (mixamorig_*) → oyunun iskeleti (pelvis/spine_01/...) animasyon aktarımı (bake).
 ## Yöntem: model uzayında rest'e göre rotasyon farkı Δ = srcPose·srcRest⁻¹, hedefte Δ·align·tgtRest
-## (align = kemik rest yönlerini hizalar — T-poz/A-poz farkı). Pelvis yer değiştirmesi boy oranıyla ölçeklenir.
-## tools/build_anim_library.gd kullanır (tools/retarget_bake.gd'nin kütüphane hali).
+## (align = kemik rest yönlerini hizalar). Pelvis yer değiştirmesi boy oranıyla ölçeklenir.
+## tools/build_anim_library.gd kullanır.
 extends RefCounted
 
 const MAP := {
@@ -31,7 +31,7 @@ const FPS := 30.0
 ## keep_height (in_place ile): sadece YATAY kök hareketi atılır, kalça yüksekliği klipten gelir — takla klipleri:
 ## havaya kalkış/dönüş görseli animasyondan, ilerleme oyunda fizikten (çarpışma gövdesi yerde kalır).
 static func retarget(src_path: String, parent: Node, dst_root: Node3D, in_place := false, keep_height := false) -> Animation:
-	var src_root: Node3D = (load(src_path) as PackedScene).instantiate()
+	var src_root := load_scene(src_path)
 	parent.add_child(src_root)
 	var src_sk: Skeleton3D = src_root.find_children("*", "Skeleton3D", true, false)[0]
 	var dst_sk: Skeleton3D = dst_root.find_children("*", "Skeleton3D", true, false)[0]
@@ -41,6 +41,8 @@ static func retarget(src_path: String, parent: Node, dst_root: Node3D, in_place 
 		if an != &"RESET":
 			anim_name = an
 			break
+	if ap.has_animation(&"mixamo_com"):   # bazı dosyalarda ilk klip ("Take 001") boş T-poz
+		anim_name = &"mixamo_com"
 	var src_anim := ap.get_animation(anim_name)
 	var sk_path := str(dst_root.get_path_to(dst_sk))
 
@@ -117,6 +119,75 @@ static func retarget(src_path: String, parent: Node, dst_root: Node3D, in_place 
 	return anim
 
 
+## Kalça yüksekliğini kare kare düzeltir: alçak ayak hep yerde (dinlenme yüksekliğinde) kalır
+static func ground_feet(anim: Animation, dst_root: Node3D) -> void:
+	var sk: Skeleton3D = dst_root.find_children("*", "Skeleton3D", true, false)[0]
+	var pelvis := sk.find_bone("pelvis")
+	var rest_g := _global_rests(sk)
+	var pos_track := -1
+	for f in range(int(ceil(anim.length * FPS)) + 1):
+		var time := minf(f / FPS, anim.length)
+		for t in anim.get_track_count():
+			var b := sk.find_bone(str(anim.track_get_path(t).get_concatenated_subnames()))
+			if anim.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+				sk.set_bone_pose_rotation(b, anim.rotation_track_interpolate(t, time))
+			elif b == pelvis:
+				pos_track = t
+				sk.set_bone_pose_position(b, anim.position_track_interpolate(t, time))
+		var g := _global_poses(sk)
+		var low := INF
+		for n: String in ["foot_l", "ball_l", "foot_r", "ball_r"]:
+			var i := sk.find_bone(n)
+			low = minf(low, (g[i] as Transform3D).origin.y - (rest_g[i] as Transform3D).origin.y)
+		var p := sk.get_bone_pose_position(pelvis)
+		p.y -= low
+		anim.position_track_insert_key(pos_track, time, p)
+	sk.reset_bone_poses()
+
+
+## Kalçayı depth m alçaltır (ayaklar yerinde kalır) ve adımı stride katına uzatır — iki kemikli bacak IK, diz kendi yönünde kırılır
+static func adjust_legs(anim: Animation, dst_root: Node3D, depth: float, stride := 1.0) -> void:
+	var sk: Skeleton3D = dst_root.find_children("*", "Skeleton3D", true, false)[0]
+	var track := {}
+	for t in anim.get_track_count():
+		var b := sk.find_bone(str(anim.track_get_path(t).get_concatenated_subnames()))
+		track[[b, anim.track_get_type(t)]] = t
+	var pelvis := sk.find_bone("pelvis")
+	for f in range(int(ceil(anim.length * FPS)) + 1):
+		var time := minf(f / FPS, anim.length)
+		for key: Array in track:
+			if key[1] == Animation.TYPE_ROTATION_3D:
+				sk.set_bone_pose_rotation(key[0], anim.rotation_track_interpolate(track[key], time))
+			else:
+				sk.set_bone_pose_position(key[0], anim.position_track_interpolate(track[key], time))
+		var g := _global_poses(sk)
+		var down := Vector3.DOWN * depth
+		anim.position_track_insert_key(track[[pelvis, Animation.TYPE_POSITION_3D]], time, sk.get_bone_pose_position(pelvis) + down)
+		for side: String in ["_l", "_r"]:
+			var thigh := sk.find_bone("thigh" + side)
+			var calf := sk.find_bone("calf" + side)
+			var foot := sk.find_bone("foot" + side)
+			var ab: Vector3 = g[calf].origin - g[thigh].origin
+			var bc: Vector3 = g[foot].origin - g[calf].origin
+			var l1 := ab.length()
+			var l2 := bc.length()
+			var to: Vector3 = g[foot].origin - g[thigh].origin
+			to = Vector3(to.x, to.y, to.z * stride) - down
+			var dist := clampf(to.length(), absf(l1 - l2) + 0.01, l1 + l2 - 0.002)
+			var dir := to.normalized()
+			var pole := ab - dir * ab.dot(dir)
+			var c := clampf((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist), -1.0, 1.0)
+			var new_ab := (dir * c + pole.normalized() * sqrt(1.0 - c * c)) * l1
+			var thigh_b := Basis(Quaternion(ab / l1, new_ab / l1)) * (g[thigh] as Transform3D).basis.orthonormalized()
+			var calf_b := Basis(Quaternion(bc / l2, (dir * dist - new_ab).normalized())) * (g[calf] as Transform3D).basis.orthonormalized()
+			var foot_b := (g[foot] as Transform3D).basis.orthonormalized()
+			var hip_b := (g[pelvis] as Transform3D).basis.orthonormalized()
+			for e: Array in [[thigh, hip_b, thigh_b], [calf, thigh_b, calf_b], [foot, calf_b, foot_b]]:
+				anim.rotation_track_insert_key(track[[e[0], Animation.TYPE_ROTATION_3D]], time,
+						((e[1] as Basis).inverse() * (e[2] as Basis)).orthonormalized().get_rotation_quaternion())
+	sk.reset_bone_poses()
+
+
 ## Klibin [span.x, span.y] sn bölümü, baştan başlayan yeni klip olarak
 static func trim(src: Animation, span: Vector2) -> Animation:
 	var out := Animation.new()
@@ -181,3 +252,15 @@ static func _global_poses(sk: Skeleton3D) -> Dictionary:
 		var p := sk.get_bone_parent(b)
 		out[b] = (out[p] as Transform3D) * sk.get_bone_pose(b) if p >= 0 else sk.get_bone_pose(b)
 	return out
+
+
+## İçe aktarılmamış FBX'i de doğrudan okur
+static func load_scene(path: String) -> Node3D:
+	if ResourceLoader.exists(path):
+		return (load(path) as PackedScene).instantiate()
+	var doc := FBXDocument.new()
+	var state := FBXState.new()
+	if doc.append_from_file(path, state) != OK:
+		push_error("FBX okunamadı: " + path)
+		return null
+	return doc.generate_scene(state) as Node3D

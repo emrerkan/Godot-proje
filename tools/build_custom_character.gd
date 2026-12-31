@@ -1,13 +1,13 @@
-## Mixamo ile riglenmiş özel karakter mesh'ini Survivalist'in UE mannequin iskeletine YENİDEN BAĞLAR.
-## Sonuç: UE kemik adlarıyla skin'lenmiş mesh + karaktere özel kemik rest'leri (bone_rests meta).
-## Rest DÖNÜŞLERİ UE ile aynı kalır (animasyon kütüphanesi rotasyon track'leri doğrudan uyar), sadece
+## Mixamo ile riglenmiş özel karakter mesh'ini oyunun kendi iskeletine (tools/build_skeleton.gd) YENİDEN BAĞLAR.
+## Koddaki "ue" = hedef iskelet. Sonuç: bizim kemik adlarımızla skin'lenmiş mesh + karaktere özel rest'ler (bone_rests meta).
+## Rest DÖNÜŞLERİ iskeletle aynı kalır (animasyon kütüphanesi rotasyon track'leri doğrudan uyar), sadece
 ## kemik KONUMLARI karakterin gövdesine oturur. Mesh'in bağlanma duruşu (Mixamo T-pozu) her kemik için
-## "UE rest yönü → Mixamo yönü" salınımı (swing) ile bind pose'a yazılır; rest'te mesh UE A-pozuna kıvrılır.
-## Ölçek: Mixamo kalça yüksekliği = UE pelvis yüksekliği (animasyonların pelvis konum track'i mutlak).
+## "iskelet rest yönü → Mixamo yönü" salınımı (swing) ile bind pose'a yazılır.
+## Ölçek: Mixamo kalça yüksekliği = iskeletin pelvis yüksekliği (animasyonların pelvis konum track'i mutlak).
 ## Çıktı: PackedScene (.scn) — kök MeshInstance3D (mesh + skin, meta "bone_rests" {kemik: Transform3D}).
-## SurvivalistModel.apply_outfit CUSTOM_MODELS ile kullanır.
-## Kullanım (kopya projede — model ve UE FBX'i res:// altında olmalı):
-##   godot --headless --path <proje> --script <bu dosya> -- res://ue.fbx res://mixamo.fbx res://out.scn
+## CharacterModel.apply_outfit CUSTOM_MODELS ile kullanır.
+## Kullanım (Runner/Sniper kaynağı *_mixamo_65.fbx):
+##   godot --headless --path . --script tools/build_custom_character.gd -- "res://asset model/karakterler/iskelet.scn" "res://…_mixamo.fbx" "res://…_rig.scn"
 extends SceneTree
 
 ## El ayası yönü (ikincil eksen) — bilek dönüşü (roll) de hizalansın, tüfek tutuşu doğru dursun

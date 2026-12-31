@@ -106,7 +106,7 @@ static func _ensure_hand_font() -> void:
 func show_kill(victim_name: String) -> void:
 	var clean := victim_name.strip_edges()
 	if clean.is_empty():
-		clean = "HEDEF"
+		clean = tr("HEDEF")
 	_queue.append(clean)
 	_process_queue()
 
@@ -643,7 +643,7 @@ class _KillCard extends Control:
 		# 8. Alt meta: ayırıcı çizgi + ELENDİ + saat
 		draw_line(Vector2(14.0, CARD_H - 30.0), Vector2(CARD_W - 14.0, CARD_H - 30.0), Color(1.0, 1.0, 1.0, 0.12), 1.0, true)
 		if mono_f != null:
-			draw_string(mono_f, Vector2(15.0, CARD_H - 14.0), "ELENDİ", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 1.0, 1.0, 0.54))
+			draw_string(mono_f, Vector2(15.0, CARD_H - 14.0), tr("ELENDİ"), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 1.0, 1.0, 0.54))
 			draw_string(mono_f, Vector2(CARD_W - 15.0 - 34.0, CARD_H - 14.0), _time_str, HORIZONTAL_ALIGNMENT_RIGHT, 34.0, 9, COL_AMBER_SOFT)
 
 	func _draw_mini_skull(center: Vector2, r: float) -> void:

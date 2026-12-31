@@ -220,6 +220,7 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	_update_unlock_ticks(delta)
 	_update_score_bar(delta)
+	_update_input_lock()
 	# Menü/oyun sonu açıkken sohbet Enter ile açılmasın
 	_chat.enabled = not _pause_panel.visible and not _end_overlay.visible
 	NetworkManager.voice.blocked = _pause_panel.visible   # ESC menüsündeyken yayın kesilir
@@ -2124,6 +2125,7 @@ func _toggle_pause_menu() -> void:
 	if _power_wheel != null and _power_wheel.visible:
 		_power_wheel.close()
 	_pause_panel.visible = not _pause_panel.visible
+	_update_input_lock()
 
 
 ## TAB tablosu: açıkken fare serbest (susturma düğmeleri), nişangah gizli; nişan kaldığı yerde bekler
@@ -2135,13 +2137,21 @@ func _set_scoreboard(on: bool) -> void:
 		GAME_SETTINGS.cursor_hold = GAME_SETTINGS.cursor_active
 
 
+## Menü / ayarlar / maç sonu açıkken yerel oyuncunun girdisi kilitli (Player.menu_locked)
+func _update_input_lock() -> void:
+	PLAYER_SCRIPT.menu_locked = _pause_panel.visible or _end_overlay.visible \
+			or (_settings_window != null and _settings_window.visible)
+
+
 func _exit_tree() -> void:
+	PLAYER_SCRIPT.menu_locked = false
 	GAME_SETTINGS.board_open = false
 	NetworkManager.voice.blocked = false
 
 
 func _on_leave_pressed() -> void:
 	_pause_panel.hide()
+	GameManager.forfeit_match_xp()
 	GameManager.return_to_menu()
 
 

@@ -177,8 +177,8 @@ Değerler `Player.gd` içindeki `CHARACTER_STATS` ve `WEAPON_CONFIGS`, seçim ek
 
 | Mod | Tuş | Hız çarpanı | Animasyon | Sınır |
 |---|---|---|---|---|
-| Yürüme | (varsayılan) | ×0.55 | Walk | — |
-| Koşu | Shift | ×1.0 | Run | 4 sn dayanıklılık, 5 sn'de dolar |
+| Yürüme | (varsayılan) | ×0.455 | Walk | — |
+| Koşu | Shift | ×0.83 | Run | 4 sn dayanıklılık, 5 sn'de dolar |
 | Çömelme | Ctrl | ×0.35 | CrouchWalk / CrouchIdle | 3 sn, 4 sn'de dolar |
 
 Dayanıklılık tükenirse belirli bir seviyeye dolana kadar kilitlenir. **Çömelmiş oyuncuya mermi işlemez**

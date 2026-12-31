@@ -8,6 +8,7 @@ extends SceneTree
 ## Sonuç satırları: "BOT_TEST A: PASS/FAIL ..." / "BOT_TEST B: ...". Motor hataları (SCRIPT ERROR dahil) Logger ile sayılır.
 ## Autoload adları bu betiğin parse anında yok → get_root().get_node(...) ile alınır.
 
+const STATS_PATH := "res://scenes/profile/MatchStats.gd"
 const MATCH_WAIT_MS := 90000      # maç başlaması (yükleme + 10 sn geri sayım) için en fazla
 const A_RUN_MS := 25000           # A: maç başladıktan sonra izleme süresi
 const B_RUN_MS := 6000            # B: botsuz maç izleme süresi
@@ -64,6 +65,7 @@ var stab_seen := false            # K: bir bot bıçak animasyon zamanlayıcıs�
 var knife_flags_ok := true        # K: botlar is_knife_mode() görüyor mu
 var dm_dmg_seen := false          # D: aynı lobi takımındaki botlar birbirine hasar verdi
 var results: Array[String] = []
+var stats_before := 0             # C: maç sonu istatistiğe yazıldı mı (yazılmadan önceki maç sayısı)
 
 
 func _initialize() -> void:
@@ -120,7 +122,10 @@ func _process(_delta: float) -> bool:
 	var elapsed := _now() - phase_t
 	match phase:
 		"lobby":
-			_do_lobby()
+			# Menü arka planda yüklenir; bitmeden maç açılırsa geç gelip haritanın yerine geçer
+			var cur := get_root().get_tree().current_scene
+			if (cur != null and cur.name == "MainMenu") or elapsed > 20000:
+				_do_lobby()
 		"wait_select":
 			if int(GM.state) == 2 and get_root().get_tree().current_scene != null \
 					and get_root().get_tree().current_scene.name.contains("Character"):
@@ -263,6 +268,7 @@ func _on_live() -> void:
 		notes.append("nav=%s" % ("var" if GM.get("_bot_nav") != null else "yok"))
 		notes.append("chars=%s" % [team_chars])
 		if scenario == "C":
+			stats_before = int(load(STATS_PATH).get_totals()["matches"])
 			_check(GM.cards.size() == 1, "C: Kartlı Ölüm Maçı'nda 1 kart doğmadı: %d" % GM.cards.size())
 			_check(GM.door_instance != null, "C: Kartlı Ölüm Maçı'nda kapı doğmadı")
 			_check(float(GM.match_time_left) < 0.0, "C: Kartlı Ölüm Maçı'nda süre aktif oldu")
@@ -373,6 +379,8 @@ func _evaluate() -> void:
 		_check(int(GM.state) == 4, "C: Kartlı Ölüm Maçı kapı açılarak bitmedi (state=%d)" % int(GM.state))
 		_check(int(GM.winning_peer_id) == 1, "C: winning_peer_id host (1) değil: %d" % int(GM.winning_peer_id))
 		_check(String(GM.end_reason) == "card", "C: end_reason 'card' değil: %s" % String(GM.end_reason))
+		var recorded: int = int(load(STATS_PATH).get_totals()["matches"]) - stats_before
+		_check(recorded == 1, "C: biten maç istatistiğe %d kez yazıldı (1 olmalı)" % recorded)
 	_end_scenario()
 
 

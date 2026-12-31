@@ -122,6 +122,17 @@ var door_scene: PackedScene = null
 var _char_select_layer: CanvasLayer = null
 var _map_root_orig_name: String = ""
 
+## ─── Karakter seçimi süre sınırı ───
+## Host sayar, her saniye herkese yollar. Süre dolunca seçmeyen insandan verilen karakteri KENDİSİ seçmesi istenir
+## (profil yükseltmeleri de gelsin diye); CHAR_FORCE_GRACE sn içinde cevap yoksa host yükseltmesiz atar.
+const CHAR_SELECT_TIME := 40.0
+const CHAR_FORCE_GRACE := 3.0
+var char_select_time_left := -1.0       # tüm peer'larda (CharacterSelect okur), < 0 = sayaç yok
+var char_select_locked := false         # host: maça geçiş ilan edildi → yeni seçim / ikinci ilan yok
+var _char_sync_left := 0.0              # host
+var _char_grace_left := -1.0            # host
+var _forced_picks: Dictionary = {}      # host: peer_id -> süre dolunca istenen karakter
+
 ## peer_id -> Player node referansı
 var active_players: Dictionary = {}
 
@@ -168,7 +179,6 @@ func start_game() -> void:
 	if NetworkManager.has_unassigned_players():
 		push_warning("Maç başlatılmadı: takım seçmemiş oyuncu var")
 		return
-	TeamManager.reset()
 	_start_game_rpc.rpc()
 
 
@@ -186,6 +196,7 @@ func _start_game_rpc() -> void:
 	_bot_nav = null
 	match_live = false
 	_local_loaded = false
+	_reset_previous_match()   # harita yüklenmeden ÖNCE, her peer'da (Breakables _ready'de broken_props okur)
 	# Harita doğrudan karakter seçiminden önce yüklenir → operatör seçimi gerçek harita içinde yapılır ve seçim bitince
 	# ikinci bir harita yükleme ekranı girmeden doğrudan ısınma/maç başlar.
 	var map_title := String(NetworkManager.get_map_info().get("name", "Operatörler hazırlanıyor"))
@@ -219,6 +230,173 @@ func _start_game_rpc() -> void:
 	layer.add_child(cs_ui)
 	_char_select_layer = layer
 	LOADING.close(get_tree(), CHAR_SELECT_SETTLE_FRAMES)
+	if NetworkManager.is_host() and not char_select_locked:
+		char_select_time_left = CHAR_SELECT_TIME   # süre host'un ekranı açılınca başlar
+		_char_sync_left = 0.0
+
+
+## Önceki maçtan (bitiş / migration sonrası lobi) kalmış olabilecek durum. Migration'da ÇAĞRILMAZ:
+## restore_from_migration skoru, broken_props'u ve konumları anlık görüntüden taşır.
+func _reset_previous_match() -> void:
+	TeamManager.reset()
+	broken_props.clear()
+	match_time_left = -1.0
+	end_reason = ""
+	winning_peer_id = -1
+	_unlock_peer = -1
+	_terminal_peer = -1
+	_door_sync_timer = 0.0
+	_reset_match_xp(false)
+	_match_stats_recorded = false
+	last_match_quest_deltas.clear()
+	_pending_positions.clear()      # geri dönmeyen oyuncunun eski konumu yeni maçta kullanılmasın
+	_pending_card_positions = PackedVector3Array()
+	_migrated_stats.clear()
+	char_select_locked = false
+	reset_char_select_timer()
+
+
+func reset_char_select_timer() -> void:
+	char_select_time_left = -1.0
+	_char_grace_left = -1.0
+	_forced_picks.clear()
+
+
+## Karakter seçimindeyken oda sahibi değişti: maç henüz yok, herkes lobiye döner (NetworkManager çağırır)
+func abort_char_select_to_lobby() -> void:
+	reset_char_select_timer()
+	_cleanup_char_select_overlay()
+	state = State.LOBBY
+	get_tree().change_scene_to_file.call_deferred("res://scenes/ui/Lobby.tscn")
+
+
+func _process_char_select(delta: float) -> void:
+	if char_select_time_left < 0.0:
+		return
+	char_select_time_left = maxf(char_select_time_left - delta, 0.0)
+	if not NetworkManager.is_host() or char_select_locked:
+		return
+	if _char_grace_left >= 0.0:
+		_char_grace_left -= delta
+		if _char_grace_left <= 0.0:
+			_assign_missing_characters()
+		return
+	if char_select_time_left <= 0.0:
+		_force_character_picks()
+		return
+	_char_sync_left -= delta
+	if _char_sync_left <= 0.0:
+		_char_sync_left = 1.0
+		if multiplayer.get_peers().size() > 0:
+			_char_time_rpc.rpc(char_select_time_left)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _char_time_rpc(seconds_left: float) -> void:
+	if state == State.CHARACTER_SELECT:
+		char_select_time_left = seconds_left
+
+
+## Karakteri henüz olmayan, takımdaki insan oyuncular
+func _players_without_character() -> Array[int]:
+	var out: Array[int] = []
+	for pid: int in NetworkManager.players:
+		var p: Dictionary = NetworkManager.players[pid]
+		if NetworkManager.is_bot(pid) or int(p.get("team_id", -1)) < 0:
+			continue
+		if String(p.get("character", "")).is_empty():
+			out.append(pid)
+	return out
+
+
+## Takımında boş rastgele karakter. `reserved`: aynı turda başkasına ayrılanlar (peer_id -> karakter). Ölüm maçında kilit yok.
+func _random_free_character(peer_id: int, reserved: Dictionary) -> String:
+	var all := PROFILE.CHARACTERS
+	if is_deathmatch():
+		return all[randi() % all.size()]
+	var team := _team_of(peer_id)
+	var taken: Array[String] = []
+	for pid: int in NetworkManager.players:
+		if pid == peer_id or NetworkManager.is_bot(pid) or _team_of(pid) != team:
+			continue
+		var c := String(NetworkManager.players[pid].get("character", ""))
+		if c.is_empty():
+			c = String(reserved.get(pid, ""))
+		if not c.is_empty():
+			taken.append(c)
+	var free: Array[String] = []
+	for c: String in all:
+		if not taken.has(c):
+			free.append(c)
+	if free.is_empty():
+		return all[randi() % all.size()]
+	return free[randi() % free.size()]
+
+
+## Host: süre doldu → seçmeyenlerden karakteri kendilerinin seçmesini iste
+func _force_character_picks() -> void:
+	var pending := _players_without_character()
+	if pending.is_empty():
+		check_all_characters_selected()
+		return
+	var picks: Dictionary = {}
+	for pid: int in pending:
+		picks[pid] = _random_free_character(pid, picks)
+	_forced_picks = picks.duplicate()
+	_char_grace_left = CHAR_FORCE_GRACE
+	if multiplayer.get_peers().size() > 0:
+		_char_time_rpc.rpc(0.0)
+	for pid: int in pending:
+		if pid != 1 and multiplayer.get_peers().has(pid):
+			_force_select_rpc.rpc_id(pid, picks[pid])
+	# Host en son: seçimi son eksikse maça geçiş hemen tetiklenir
+	if picks.has(1):
+		_select_forced_character(picks[1])
+
+
+@rpc("authority", "reliable")
+func _force_select_rpc(char_name: String) -> void:
+	if state == State.CHARACTER_SELECT:
+		_select_forced_character(char_name)
+
+
+## Yerel oyuncu adına seçim. Ekran açıksa normal ONAYLA yolu (takla dahil), henüz yükleniyorsa doğrudan istek.
+func _select_forced_character(char_name: String) -> void:
+	var me: Dictionary = NetworkManager.players.get(NetworkManager.get_local_id(), {})
+	if not String(me.get("character", "")).is_empty():
+		return  # kendi seçimi süreyle aynı anda ulaşmış
+	if _char_select_layer != null and is_instance_valid(_char_select_layer):
+		for ch in _char_select_layer.get_children():
+			if ch.has_method("force_pick"):
+				ch.call("force_pick", char_name)
+				return
+	NetworkManager.request_select_character(char_name)
+
+
+## Host: cevap vermeyenlere yükseltmesiz ata (lobiden gelen güç ağacı korunur)
+func _assign_missing_characters() -> void:
+	_char_grace_left = CHAR_FORCE_GRACE   # bir atama reddedilirse tekrar dene
+	var picks := _forced_picks.duplicate()
+	for pid: int in _players_without_character():
+		var pick := _random_free_character(pid, {})
+		var wanted := String(picks.get(pid, ""))
+		if not wanted.is_empty() and _is_character_free(pid, wanted):
+			pick = wanted
+		var powers: Dictionary = NetworkManager.players[pid].get("powers", {})
+		NetworkManager._apply_character_selection(pid, pick, {}, powers)
+	check_all_characters_selected()
+
+
+func _is_character_free(peer_id: int, char_name: String) -> bool:
+	if is_deathmatch():
+		return true
+	var team := _team_of(peer_id)
+	for pid: int in NetworkManager.players:
+		if pid == peer_id or NetworkManager.is_bot(pid) or _team_of(pid) != team:
+			continue
+		if String(NetworkManager.players[pid].get("character", "")) == char_name:
+			return false
+	return true
 
 
 func _cleanup_char_select_overlay() -> void:
@@ -254,8 +432,8 @@ func _set_scene_hud_hidden(scene: Node, hidden: bool) -> void:
 func check_all_characters_selected() -> void:
 	if not NetworkManager.is_host():
 		return
-	if state != State.CHARACTER_SELECT:
-		return
+	if state != State.CHARACTER_SELECT or char_select_locked:
+		return  # locked: host'un takla beklemesinde state hâlâ CHARACTER_SELECT — ikinci ilan olmasın
 	var has_bots := false
 	for pid: int in NetworkManager.players:
 		var p: Dictionary = NetworkManager.players[pid]
@@ -269,20 +447,23 @@ func check_all_characters_selected() -> void:
 	if has_bots:
 		# İnsanlar seçti → botlara takımlarındaki boş karakterlerden rastgele (liste yayını _begin_actual_game_rpc'den önce gider)
 		NetworkManager.assign_bot_characters()
+	char_select_locked = true
+	reset_char_select_timer()
 	_begin_actual_game_rpc.rpc()
 
 
 @rpc("authority", "call_local", "reliable")
 func _begin_actual_game_rpc() -> void:
 	var gen := _session_gen
+	reset_char_select_timer()
 	# Onaylanan karakterin geriye takla (BackFlip) animasyonu bitmeden yükleme ekranına geçme
 	if _char_select_layer != null and is_instance_valid(_char_select_layer):
 		for ch in _char_select_layer.get_children():
 			if ch.has_method("wait_confirm_anim"):
 				await ch.call("wait_confirm_anim")
 				break
-	if gen != _session_gen:
-		return
+	if gen != _session_gen or state == State.LOBBY or state == State.MENU:
+		return  # takla sürerken menüye / lobiye dönüldü
 
 	# Takla bitti → haritaya geçmeden önce 1-2 saniyelik "Karakterler hazırlanıyor" yükleme perdesi göster
 	var map_title := String(NetworkManager.get_map_info().get("name", ""))
@@ -292,13 +473,13 @@ func _begin_actual_game_rpc() -> void:
 		LOADING.set_progress(get_tree(), 0.08)
 		await get_tree().process_frame
 		await get_tree().process_frame
-		if gen != _session_gen:
+		if gen != _session_gen or state == State.LOBBY or state == State.MENU:
+			LOADING.close(get_tree(), 0)
 			return
 
 	# Karakter seçim katmanını kaldır ve harita kök adını ("ImportedMap" / "Map") tüm peer'larda senkron geri yükle
 	_cleanup_char_select_overlay()
 	state = State.IN_GAME
-	broken_props.clear()
 	_reset_match_xp(true)
 	_match_stats_recorded = false
 	EVENT_COLLECTOR.abandon()
@@ -1026,6 +1207,7 @@ func _on_team_won(team_id: int) -> void:
 ## instant_winner dalı (migration sonrası kesinleşmiş zafer) ortak kullanır. RPC DEĞİL: her peer
 ## kendi yerel kopyasını zaten elindeki bilgiyle (winning_team) çağırır, broadcast'e gerek yok.
 func _apply_end_game(winning_team: int, reason: String = "", winner_peer: int = -1) -> void:
+	var was_live := match_live  # istatistik/görev kaydı buna bakar (ısınmada biten maç kaydedilmez)
 	match_live = false  # Maç sonu 9 sn beklemede hareket sürer ama hasar, ölüm, skor ve XP kapanır
 	end_reason = reason
 	winning_peer_id = winner_peer
@@ -1038,8 +1220,8 @@ func _apply_end_game(winning_team: int, reason: String = "", winner_peer: int = 
 			if won_dm:
 				gain_xp(XP_DM_MVP_1, "1. MVP")
 			_match_xp_closed = true
-		_record_match_stats("win" if won_dm else "loss")
-		_finalize_match_quests("win" if won_dm else "loss", reason, won_dm)
+		_record_match_stats("win" if won_dm else "loss", was_live)
+		_finalize_match_quests("win" if won_dm else "loss", reason, won_dm, was_live)
 		state = State.ENDED
 		emit_signal("game_ended", -1)
 		return
@@ -1057,9 +1239,9 @@ func _apply_end_game(winning_team: int, reason: String = "", winner_peer: int = 
 				gain_xp(int(my_mvp["xp"]), "%d. MVP" % int(my_mvp["rank"]))
 			_match_xp_closed = true
 		# Profil istatistiği: MVP olanlar galibiyet ("win") sayılır
-		_record_match_stats("win" if not my_mvp.is_empty() else "loss")
+		_record_match_stats("win" if not my_mvp.is_empty() else "loss", was_live)
 		var is_dm_mvp := not my_mvp.is_empty() and int(my_mvp.get("rank", 99)) == 1
-		_finalize_match_quests("win" if not my_mvp.is_empty() else "loss", reason, is_dm_mvp)
+		_finalize_match_quests("win" if not my_mvp.is_empty() else "loss", reason, is_dm_mvp, was_live)
 		state = State.ENDED
 		emit_signal("game_ended", -1)
 		return
@@ -1072,8 +1254,8 @@ func _apply_end_game(winning_team: int, reason: String = "", winner_peer: int = 
 	# İstatistik kaydı game_ended'dan ÖNCE (profil/HUD sinyalde güncel veriyi okuyabilsin)
 	var stats_team: int = NetworkManager.players.get(NetworkManager.get_local_id(), {}).get("team_id", -1)
 	var team_result := "draw" if winning_team == -1 else ("win" if stats_team == winning_team else "loss")
-	_record_match_stats(team_result)
-	_finalize_match_quests(team_result, reason, _is_team_match_mvp())
+	_record_match_stats(team_result, was_live)
+	_finalize_match_quests(team_result, reason, _is_team_match_mvp(), was_live)
 	state = State.ENDED
 	emit_signal("game_ended", winning_team)
 
@@ -1113,8 +1295,8 @@ func _is_team_match_mvp() -> bool:
 	return false
 
 
-func _finalize_match_quests(result_str: String, reason: String, is_mvp: bool) -> void:
-	if not match_live or is_benchmark or not EVENT_COLLECTOR.is_active():
+func _finalize_match_quests(result_str: String, reason: String, is_mvp: bool, was_live: bool) -> void:
+	if not was_live or is_benchmark or not EVENT_COLLECTOR.is_active():
 		return
 	var local_id := NetworkManager.get_local_id()
 	if result_str == "win" and (reason == "card" or (not is_timed_match() and reason != "time")):
@@ -1153,8 +1335,8 @@ func _finalize_match_quests(result_str: String, reason: String, is_mvp: bool) ->
 
 ## Yerel oyuncunun bu maçını MatchStats'a yazar (maç başına bir kez). Gerçek maç başlamadıysa (yükleme/ısınma),
 ## karakter ya da takım yoksa (izleyici) kaydetmez.
-func _record_match_stats(result: String) -> void:
-	if is_benchmark or _match_stats_recorded or not match_live:
+func _record_match_stats(result: String, was_live: bool) -> void:
+	if is_benchmark or _match_stats_recorded or not was_live:
 		return
 	var me: Dictionary = NetworkManager.players.get(NetworkManager.get_local_id(), {})
 	var character: String = me.get("character", "")
@@ -1462,6 +1644,9 @@ func gain_xp(amount: int, reason: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if state == State.CHARACTER_SELECT:
+		_process_char_select(delta)
+		return
 	if state != State.IN_GAME:
 		return
 	if not match_live:
@@ -2106,12 +2291,28 @@ func _restore_stats_by_name(by_name: Dictionary) -> void:
 			player_stats[pid] = (by_name[pname] as Dictionary).duplicate()
 
 
+## Kendi isteğiyle maçtan ayrılan (HUD "ayrıl") ya da oyunu kapatan: bu maçın XP'si geri alınır (kullanıcı kuralı).
+## Bağlantı kopması / host'un gitmesi buraya GİRMEZ — oyuncunun suçu değil.
+func forfeit_match_xp() -> void:
+	if state != State.IN_GAME or not match_live or is_benchmark or not _match_xp_snapshot_taken:
+		return
+	PROFILE.restore_xp(match_start_xp, match_start_total_xp)
+	_reset_match_xp(false)
+	_match_xp_closed = true   # ayrılana kadar yeniden XP işlenmesin
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		forfeit_match_xp()
+
+
 func return_to_menu() -> void:
 	_session_gen += 1
+	reset_char_select_timer()
 	_cleanup_char_select_overlay()
 	# Maç sürerken menüye dönen = terk (player_stats temizlenmeden önce kaydet; yüklemede atılan match_live false → kaydedilmez)
 	if state == State.IN_GAME:
-		_record_match_stats("abandoned")
+		_record_match_stats("abandoned", match_live)
 		if match_live and not is_benchmark and EVENT_COLLECTOR.is_active():
 			var ab_ctx := EVENT_COLLECTOR.get_context()
 			var ab_mid := EVENT_COLLECTOR.get_match_id()

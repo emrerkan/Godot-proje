@@ -7,7 +7,7 @@
 
 extends "res://scenes/ui/SharpViewport.gd"
 
-const SURVIVALIST := preload("res://scenes/player/SurvivalistModel.tscn")
+const CHARACTER_MODEL := preload("res://scenes/player/CharacterModel.tscn")
 const UPPER_BODY := preload("res://scenes/player/UpperBodyLayer.gd")
 const SPINE_TWIST := preload("res://scenes/player/SpineTwistModifier.gd")
 const HAND_RIFLE := preload("res://scenes/player/HandRifle.gd")
@@ -27,7 +27,7 @@ const OPERATOR_YAW := PI - 0.35
 const POWER_SIZE := 1.15
 const PATROL_PATH: Array[Vector3] = [Vector3(-5.0, 0, -3.1), Vector3(4.6, 0, -2.7)]
 const PATROL_SPEED := 0.95
-const WALK_ANIM_REF := 1.3
+const WALK_ANIM_REF := 1.4
 ## Gövdesiz devriye fenerleri (kartların arkasında kalan nöbetçiler): konum, yön
 const SWEEPS := [[Vector3(-2.2, 1.35, -1.9), 2.6], [Vector3(3.9, 1.35, -0.9), 0.6]]
 
@@ -231,7 +231,7 @@ func _make_torch(energy: float) -> SpotLight3D:
 func _make_actor(character: String) -> Dictionary:
 	var root := Node3D.new()
 	viewport.add_child(root)
-	var model: Node3D = SURVIVALIST.instantiate()
+	var model: Node3D = CHARACTER_MODEL.instantiate()
 	model.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
 	root.add_child(model)
 	model.call("apply_outfit", character)

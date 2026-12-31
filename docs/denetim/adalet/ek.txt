@@ -1,0 +1,152 @@
+
+== maze_v3
+D 1k4t n>=24 kart d11m >1.5 0% | rota d11m 2.2s >1.5 0% >2 0% | cikis d50m >2 32% | fav 18/25/42/16
+D 1k2t n>=24 kart d4m >1.5 0% | rota d4m 0.9s >1.5 0% >2 0% | cikis d14m >2 0% | fav 21/28/28/23
+D 3k4t n>=28 kart d4m >1.5 0% | rota d10m 2.1s >1.5 0% >2 0% | cikis d44m >2 0% | fav 25/34/25/15
+D 3k2t n>=61 kart d3m >1.5 0% | rota d3m 0.6s >1.5 0% >2 0% | cikis d5m >2 0% | fav 27/27/24/22
+ 4t kart farklari [8, 11, 12, 16, 31, 32, 37, 42, 68, 75, 75, 76, 79, 80, 81, 82, 82, 82]
+ 4t cikis farklari [42, 42, 43, 44, 45, 45, 62, 63, 63, 63, 69, 69, 69, 71, 87, 88]
+ spawn merkezleri [[-52, -36], [52, -36], [-52, 36], [52, 36]]
+ cift basina <=8m (kart,cikis) {'01': (4, 2), '02': (6, 4), '03': (1, 2), '12': (1, 2), '13': (7, 4), '23': (4, 2)}
+ 4t <=10m: kart 1, cikis 0
+ acik hucrelerde 4t farki<=10m: 33 hucre (0.6%), en iyi 1.2
+ oneriler (fark, x, z, spawn'a en yakin kus ucusu, yol M/K/Y/S, zemin y):
+    (1.2, 0.5, 0.5, 60, [76, 76, 75, 77], 0.0)
+
+== embassy_v3
+D 1k4t n>=24 kart d12m >1.5 0% | rota d12m 2.6s >1.5 0% >2 0% | cikis d48m >2 64% | fav 33/17/28/22
+D 1k2t n>=24 kart d6m >1.5 0% | rota d6m 1.3s >1.5 0% >2 0% | cikis d15m >2 4% | fav 27/25/27/20
+D 3k4t n>=24 kart d9m >1.5 0% | rota d11m 2.2s >1.5 0% >2 0% | cikis d35m >2 0% | fav 15/30/35/19
+D 3k2t n>=55 kart d3m >1.5 0% | rota d2m 0.5s >1.5 0% >2 0% | cikis d6m >2 0% | fav 26/25/24/25
+ 4t kart farklari [8, 9, 15, 17, 38, 40, 41, 41, 44, 46, 59, 59, 60, 62, 74, 75, 75, 76]
+ 4t cikis farklari [31, 31, 31, 32, 40, 41, 43, 43, 43, 45, 60, 61, 62, 63, 71, 72]
+ spawn merkezleri [[-45, -32], [45, -32], [-45, 32], [45, 32]]
+ cift basina <=8m (kart,cikis) {'01': (2, 2), '02': (8, 5), '03': (2, 0), '12': (0, 1), '13': (7, 4), '23': (2, 2)}
+ 4t <=10m: kart 2, cikis 0
+ acik hucrelerde 4t farki<=10m: 22 hucre (0.5%), en iyi 4.8
+ oneriler (fark, x, z, spawn'a en yakin kus ucusu, yol M/K/Y/S, zemin y):
+
+== quantum_v3
+D 1k4t n>=24 kart d15m >1.5 0% | rota d15m 3.1s >1.5 0% >2 0% | cikis d48m >2 30% | fav 33/22/17/28
+D 1k2t n>=24 kart d3m >1.5 0% | rota d3m 0.6s >1.5 0% >2 0% | cikis d18m >2 2% | fav 19/31/17/34
+D 3k4t n>=34 kart d8m >1.5 0% | rota d8m 1.9s >1.5 0% >2 0% | cikis d38m >2 0% | fav 13/35/29/24
+D 3k2t n>=53 kart d3m >1.5 0% | rota d3m 0.6s >1.5 0% >2 0% | cikis d5m >2 0% | fav 26/28/24/23
+ 4t kart farklari [8, 11, 18, 22, 26, 27, 41, 46, 50, 52, 57, 58, 66, 67, 67, 72, 75, 75]
+ 4t cikis farklari [35, 36, 36, 37, 43, 44, 66, 66, 67, 68, 68, 68, 68, 69, 80, 81]
+ spawn merkezleri [[-50, -36], [50, -36], [-50, 36], [50, 36]]
+ cift basina <=8m (kart,cikis) {'01': (4, 2), '02': (7, 4), '03': (2, 1), '12': (3, 1), '13': (7, 4), '23': (4, 2)}
+ 4t <=10m: kart 1, cikis 0
+ acik hucrelerde 4t farki<=10m: 30 hucre (0.5%), en iyi 2.1
+ oneriler (fark, x, z, spawn'a en yakin kus ucusu, yol M/K/Y/S, zemin y):
+    (2.1, 1.5, 1.5, 57, [67, 69, 67, 68], 0.0)
+
+== desert_v3
+D 1k4t n>=24 kart d25m >1.5 0% | rota d25m 5.1s >1.5 0% >2 0% | cikis d61m >2 72% | fav 34/22/28/16
+D 1k2t n>=24 kart d12m >1.5 0% | rota d12m 2.5s >1.5 0% >2 0% | cikis d25m >2 17% | fav 31/26/25/19
+D 3k4t n>=24 kart d10m >1.5 0% | rota d8m 1.7s >1.5 0% >2 0% | cikis d76m >2 96% | fav 23/27/26/25
+D 3k2t n>=26 kart d4m >1.5 0% | rota d3m 0.5s >1.5 0% >2 0% | cikis d7m >2 0% | fav 28/24/26/22
+ 4t kart farklari [23, 25, 25, 27, 55, 56, 57, 58, 83, 84, 84, 85]
+ 4t cikis farklari [46, 48, 57, 57, 58, 59, 78, 80, 81, 82, 85, 85]
+ spawn merkezleri [[-52, -38], [52, -38], [-52, 38], [52, 38]]
+ cift basina <=8m (kart,cikis) {'01': (2, 2), '02': (2, 2), '03': (0, 0), '12': (0, 0), '13': (2, 2), '23': (2, 2)}
+ 4t <=10m: kart 0, cikis 0
+ acik hucrelerde 4t farki<=10m: 50 hucre (0.8%), en iyi 1.1
+ oneriler (fark, x, z, spawn'a en yakin kus ucusu, yol M/K/Y/S, zemin y):
+    (1.1, 0.5, 0.5, 61, [68, 68, 68, 67], 0.0)
+
+== desert_v3_1
+D 1k4t n>=24 kart d28m >1.5 47% | rota d28m 5.8s >1.5 0% >2 0% | cikis d71m >2 100% | fav 37/23/12/28
+D 1k2t n>=24 kart d6m >1.5 0% | rota d6m 1.3s >1.5 0% >2 0% | cikis d32m >2 46% | fav 27/30/20/23
+D 3k4t n>=34 kart d6m >1.5 0% | rota d7m 1.6s >1.5 0% >2 0% | cikis d71m >2 100% | fav 37/29/10/24
+D 3k2t n>=110 kart d3m >1.5 0% | rota d3m 0.7s >1.5 0% >2 0% | cikis d23m >2 33% | fav 28/26/22/23
+ 4t kart farklari [17, 17, 38, 42, 42, 44, 44, 50, 51, 52, 71, 72, 73, 73, 77, 77, 78, 81]
+ 4t cikis farklari [71, 71, 71, 71, 71, 71, 71, 71]
+ spawn merkezleri [[-42, -42], [42, -42], [-42, 42], [42, 42]]
+ cift basina <=8m (kart,cikis) {'01': (3, 2), '02': (2, 2), '03': (3, 0), '12': (6, 0), '13': (3, 2), '23': (3, 2)}
+ 4t <=10m: kart 0, cikis 0
+ acik hucrelerde 4t farki<=10m: 99 hucre (1.9%), en iyi 1.2
+ oneriler (fark, x, z, spawn'a en yakin kus ucusu, yol M/K/Y/S, zemin y):
+    (1.2, -0.5, 0.5, 55, [63, 63, 62, 63], 0.0)
+
+== forest_v3
+D 1k4t n>=24 kart d17m >1.5 44% | rota d17m 3.7s >1.5 0% >2 0% | cikis d54m >2 64% | fav 50/22/11/17
+D 1k2t n>=24 kart d7m >1.5 4% | rota d7m 1.5s >1.5 0% >2 0% | cikis d23m >2 17% | fav 27/26/24/23
+D 3k4t n>=24 kart d6m >1.5 0% | rota d10m 2.1s >1.5 0% >2 0% | cikis d53m >2 34% | fav 25/19/30/26
+D 3k2t n>=28 kart d3m >1.5 0% | rota d2m 0.4s >1.5 0% >2 0% | cikis d8m >2 0% | fav 28/26/24/22
+ 4t kart farklari [9, 10, 25, 28, 56, 57, 59, 59, 62, 63, 64, 65]
+ 4t cikis farklari [43, 44, 56, 56, 59, 59, 68, 69, 70, 71, 75, 75]
+ spawn merkezleri [[-46, -34], [46, -34], [-46, 34], [46, 34]]
+ cift basina <=8m (kart,cikis) {'01': (2, 2), '02': (4, 2), '03': (3, 0), '12': (3, 0), '13': (5, 2), '23': (2, 2)}
+ 4t <=10m: kart 2, cikis 0
+ acik hucrelerde 4t farki<=10m: 86 hucre (1.7%), en iyi 1.4
+ oneriler (fark, x, z, spawn'a en yakin kus ucusu, yol M/K/Y/S, zemin y):
+    (1.4, 0.5, 0.5, 54, [61, 60, 60, 60], 0.1)
+
+== forest_v3_1
+D 1k4t n>=40 kart d28m >1.5 100% | rota d28m 6.1s >1.5 0% >2 0% | cikis d70m >2 100% | fav 22/25/28/25
+D 1k2t n>=24 kart d6m >1.5 0% | rota d6m 1.3s >1.5 0% >2 0% | cikis d23m >2 14% | fav 22/23/29/25
+D 3k4t n>=25 kart d5m >1.5 0% | rota d7m 1.3s >1.5 0% >2 0% | cikis d70m >2 100% | fav 17/24/34/25
+D 3k2t n>=165 kart d3m >1.5 0% | rota d3m 0.6s >1.5 0% >2 0% | cikis d21m >2 7% | fav 23/24/28/25
+ 4t kart farklari [26, 28, 28, 31, 31, 41, 51, 53, 54, 54, 61, 65, 69, 71, 71, 77, 78, 80]
+ 4t cikis farklari [66, 67, 67, 67, 68, 70, 71, 73, 78, 78, 80, 80, 81, 81, 81, 83]
+ spawn merkezleri [[-41, -41], [41, -41], [-41, 41], [41, 41]]
+ cift basina <=8m (kart,cikis) {'01': (0, 2), '02': (4, 3), '03': (4, 0), '12': (4, 0), '13': (4, 3), '23': (0, 2)}
+ 4t <=10m: kart 0, cikis 0
+ acik hucrelerde 4t farki<=10m: 47 hucre (1.1%), en iyi 1.6
+ oneriler (fark, x, z, spawn'a en yakin kus ucusu, yol M/K/Y/S, zemin y):
+    (1.6, -0.9, 0.3, 55, [62, 62, 63, 61], -0.1)
+
+== hospital_v3
+D 1k4t n>=24 kart d16m >1.5 0% | rota d16m 3.1s >1.5 0% >2 0% | cikis d46m >2 71% | fav 28/18/32/22
+D 1k2t n>=24 kart d3m >1.5 0% | rota d3m 0.6s >1.5 0% >2 0% | cikis d17m >2 6% | fav 25/25/25/25
+D 3k4t n>=24 kart d7m >1.5 0% | rota d4m 1.0s >1.5 0% >2 0% | cikis d42m >2 44% | fav 30/13/34/23
+D 3k2t n>=24 kart d3m >1.5 0% | rota d2m 0.5s >1.5 0% >2 0% | cikis d5m >2 0% | fav 25/22/27/26
+ 4t kart farklari [13, 13, 18, 20, 29, 29, 39, 39, 47, 48, 48, 49, 49, 50, 55, 55, 56, 57]
+ 4t cikis farklari [22, 23, 24, 24, 37, 38, 41, 41, 41, 42, 54, 54, 55, 55, 63, 63]
+ spawn merkezleri [[-40, -30], [40, -30], [-40, 30], [40, 30]]
+ cift basina <=8m (kart,cikis) {'01': (5, 2), '02': (4, 5), '03': (2, 2), '12': (2, 2), '13': (4, 4), '23': (5, 2)}
+ 4t <=10m: kart 0, cikis 0
+ acik hucrelerde 4t farki<=10m: 8 hucre (0.3%), en iyi 8.7
+ oneriler (fark, x, z, spawn'a en yakin kus ucusu, yol M/K/Y/S, zemin y):
+
+== subway_v3
+D 1k4t n>=24 kart d17m >1.5 0% | rota d17m 3.7s >1.5 0% >2 0% | cikis d40m >2 49% | fav 0/62/0/38
+D 1k2t n>=24 kart d4m >1.5 0% | rota d4m 0.8s >1.5 0% >2 0% | cikis d16m >2 15% | fav 19/32/16/33
+D 3k4t n>=24 kart d8m >1.5 0% | rota d4m 0.8s >1.5 0% >2 0% | cikis d24m >2 0% | fav 10/23/35/31
+D 3k2t n>=72 kart d3m >1.5 0% | rota d3m 0.6s >1.5 0% >2 0% | cikis d4m >2 0% | fav 23/28/24/26
+ 4t kart farklari [4, 22, 22, 40, 41, 44, 45, 45, 48, 48, 51, 52, 60, 65, 67, 69, 73, 76]
+ 4t cikis farklari [21, 23, 23, 23, 23, 24, 32, 32, 53, 54, 56, 57, 57, 59, 77, 78]
+ spawn merkezleri [[-46, -28], [46, -28], [-46, 28], [46, 28]]
+ cift basina <=8m (kart,cikis) {'01': (3, 2), '02': (6, 6), '03': (2, 3), '12': (3, 4), '13': (5, 7), '23': (3, 2)}
+ 4t <=10m: kart 1, cikis 0
+ acik hucrelerde 4t farki<=10m: 87 hucre (2.4%), en iyi 2.8
+ oneriler (fark, x, z, spawn'a en yakin kus ucusu, yol M/K/Y/S, zemin y):
+    (6.1, 0.5, 6.5, 48, [61, 61, 56, 55], -0.2)
+    (8.0, 0.5, -8.5, 47, [55, 54, 62, 62], -0.2)
+
+== warehouse_v3
+D 1k4t n>=24 kart d13m >1.5 0% | rota d13m 2.7s >1.5 0% >2 0% | cikis d40m >2 18% | fav 36/24/26/14
+D 1k2t n>=24 kart d3m >1.5 0% | rota d3m 0.6s >1.5 0% >2 0% | cikis d13m >2 0% | fav 25/25/25/25
+D 3k4t n>=24 kart d6m >1.5 0% | rota d7m 1.6s >1.5 0% >2 0% | cikis d27m >2 0% | fav 43/23/15/18
+D 3k2t n>=62 kart d3m >1.5 0% | rota d2m 0.4s >1.5 0% >2 0% | cikis d5m >2 0% | fav 28/24/25/23
+ 4t kart farklari [12, 12, 13, 13, 31, 32, 48, 50, 56, 57, 57, 58, 63, 64, 65, 65, 66, 66]
+ 4t cikis farklari [20, 21, 34, 34, 34, 34, 36, 36, 39, 40, 61, 61, 62, 63, 74, 75]
+ spawn merkezleri [[-46, -32], [46, -32], [-46, 32], [46, 32]]
+ cift basina <=8m (kart,cikis) {'01': (4, 4), '02': (6, 4), '03': (1, 1), '12': (2, 2), '13': (6, 4), '23': (4, 4)}
+ 4t <=10m: kart 0, cikis 0
+ acik hucrelerde 4t farki<=10m: 0 hucre (0.0%), en iyi 12.4
+ oneriler (fark, x, z, spawn'a en yakin kus ucusu, yol M/K/Y/S, zemin y):
+
+== port_v3
+D 1k4t n>=24 kart d28m >1.5 24% | rota d28m 5.9s >1.5 0% >2 0% | cikis d37m >2 23% | fav 35/31/0/34
+D 1k2t n>=24 kart d6m >1.5 0% | rota d6m 1.2s >1.5 0% >2 0% | cikis d16m >2 4% | fav 15/33/19/34
+D 3k4t n>=24 kart d12m >1.5 0% | rota d10m 2.2s >1.5 0% >2 0% | cikis d10m >2 0% | fav 29/20/27/24
+D 3k2t n>=51 kart d3m >1.5 0% | rota d4m 0.7s >1.5 0% >2 0% | cikis d3m >2 0% | fav 23/25/25/27
+ 4t kart farklari [20, 26, 29, 34, 37, 40, 52, 59, 62, 62, 66, 68, 77, 85, 92, 93, 97, 98]
+ 4t cikis farklari [3, 8, 30, 41, 42, 47, 48, 49, 80, 80, 80, 81, 81, 82, 84, 85]
+ spawn merkezleri [[-52, -38], [52, -38], [-52, 38], [52, 38]]
+ cift basina <=8m (kart,cikis) {'01': (4, 4), '02': (4, 6), '03': (1, 2), '12': (1, 2), '13': (4, 6), '23': (4, 4)}
+ 4t <=10m: kart 0, cikis 2
+ acik hucrelerde 4t farki<=10m: 89 hucre (1.6%), en iyi 0.9
+ oneriler (fark, x, z, spawn'a en yakin kus ucusu, yol M/K/Y/S, zemin y):
+    (0.9, 0.5, 1.5, 61, [70, 70, 71, 70], 0.0)

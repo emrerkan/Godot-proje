@@ -19,6 +19,8 @@ const BUS_SFX := &"SFX"
 const BUS_UI := &"UI"
 const MAX_ONESHOTS := 32          # aynı anda en fazla tek seferlik 3D ses düğümü
 const HOVER_MIN_GAP_MS := 45      # fareyle düğme üstlerinde gezerken tık yağmuru olmasın
+const IMPACT_STACK_MS := 40       # bu süre içindeki ikinci isabet sesi kısılır
+const IMPACT_STACK_CUT_DB := 9.0
 
 const DIR := "res://audio/sfx/"
 ## Kayıt sesleri: ad → varyantlar (her çalışta rastgele biri — aynı ses art arda tekrar etmesin)
@@ -68,6 +70,7 @@ static var _poll_tree: SceneTree = null
 static var _flat_players: Dictionary = {}   # bus → AudioStreamPlayer (polifonik)
 static var _oneshots := 0
 static var _last_hover_ms := 0
+static var _last_impact_ms := -1000
 
 
 ## Açılışta bir kez (UITheme.apply): sesleri arka planda üret + düğmelere hover/tık sesi bağla
@@ -214,14 +217,24 @@ static func make_voice(parent: Node3D) -> AudioStreamPlayer3D:
 	return v
 
 
-static func play_voice(voice: AudioStreamPlayer3D, sound: String, volume_db: float = 0.0, pitch_var: float = 0.05) -> void:
+static func play_voice(voice: AudioStreamPlayer3D, sound: String, volume_db: float = 0.0, pitch_var: float = 0.05,
+		pitch: float = 1.0) -> void:
 	if voice == null or not voice.is_inside_tree():
 		return
 	if not voice.playing:
 		voice.play()
 	var pb := voice.get_stream_playback() as AudioStreamPlaybackPolyphonic
 	if pb != null:
-		pb.play_stream(stream(sound), 0.0, volume_db, 1.0 + randf_range(-pitch_var, pitch_var))
+		pb.play_stream(stream(sound), 0.0, volume_db, pitch + randf_range(-pitch_var, pitch_var))
+
+
+## Gövde isabeti / ölüm sesi: aynı anda birkaç oyuncu vurulursa (bomba) sonrakiler kısılır, sesler üst üste yığılmasın
+static func play_impact(voice: AudioStreamPlayer3D, sound: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_impact_ms < IMPACT_STACK_MS:
+		volume_db -= IMPACT_STACK_CUT_DB
+	_last_impact_ms = now
+	play_voice(voice, sound, volume_db, 0.05, pitch)
 
 
 ## Dünyada tek seferlik 3D ses (bittiğinde silinir)

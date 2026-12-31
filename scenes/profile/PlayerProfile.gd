@@ -94,6 +94,14 @@ static func add_xp(amount: int) -> void:
 	save()
 
 
+## Yarıda bırakılan maçın XP'sini geri alır (GameManager.forfeit_match_xp)
+static func restore_xp(p_xp: int, p_total: int) -> void:
+	_ensure_loaded()
+	xp = maxi(0, p_xp)
+	total_xp = maxi(xp, p_total)
+	save()
+
+
 static func get_xp() -> int:
 	_ensure_loaded()
 	return xp

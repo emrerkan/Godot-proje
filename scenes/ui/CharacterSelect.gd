@@ -14,7 +14,7 @@ const PROFILE := preload("res://scenes/profile/PlayerProfile.gd")
 const SHARP_VIEWPORT := preload("res://scenes/ui/SharpViewport.gd")
 const WEAPON_RENDER := preload("res://scenes/ui/WeaponRender.gd")
 const ICONS := preload("res://scenes/ui/IconSet.gd")
-const SURVIVALIST := preload("res://scenes/player/SurvivalistModel.tscn")
+const CHARACTER_MODEL := preload("res://scenes/player/CharacterModel.tscn")
 const UPPER_BODY := preload("res://scenes/player/UpperBodyLayer.gd")
 const SPINE_TWIST := preload("res://scenes/player/SpineTwistModifier.gd")
 const HAND_RIFLE := preload("res://scenes/player/HandRifle.gd")
@@ -99,6 +99,11 @@ var _status_lbl: Label = null
 var _progress: ProgressBar = null
 var _roster_row: HBoxContainer = null
 var _floating_layer: Control = null
+var _timer_lbl: Label = null
+var _timer_shown: int = -2
+var _leave_btn: Button = null
+var _leave_armed_left: float = 0.0   # > 0: ayrılmak için ikinci basış bekleniyor
+const LEAVE_CONFIRM_TIME := 3.0
 
 # Alt brifing paneli referansları
 var _ins_bar_accent: ColorRect = null
@@ -222,6 +227,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo:
 		return
+	if k.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()   # menüye dönüş düğümü ağaçtan çıkarır → önce işaretle
+		_on_leave_pressed()
+		return
 	if k.keycode in [KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D] and not _confirmed:
 		var dir := -1 if k.keycode in [KEY_LEFT, KEY_A] else 1
 		_step_selection(dir)
@@ -255,7 +264,45 @@ func _pick_initial_focus() -> void:
 	_local_selected = "Runner"
 
 
+## ODADAN AYRIL / ESC: ilk basış sorar, LEAVE_CONFIRM_TIME içinde ikinci basış ayrılır
+func _on_leave_pressed() -> void:
+	if _leave_armed_left > 0.0:
+		_leave_armed_left = 0.0
+		GameManager.return_to_menu()
+		return
+	_leave_armed_left = LEAVE_CONFIRM_TIME
+	_leave_btn.text = "EMİN MİSİN?"
+
+
+func _update_leave_and_timer(delta: float) -> void:
+	if _leave_armed_left > 0.0:
+		_leave_armed_left -= delta
+		if _leave_armed_left <= 0.0:
+			_leave_btn.text = "ODADAN AYRIL"
+	if _timer_lbl == null:
+		return
+	var secs := ceili(GameManager.char_select_time_left) if GameManager.char_select_time_left >= 0.0 else -1
+	if secs == _timer_shown:
+		return
+	_timer_shown = secs
+	_timer_lbl.visible = secs >= 0
+	@warning_ignore("integer_division")
+	var mins := maxi(secs, 0) / 60
+	_timer_lbl.text = "%d:%02d" % [mins, maxi(secs, 0) % 60]
+	_timer_lbl.add_theme_color_override("font_color", UITheme.ACCENT if secs <= 10 else UITheme.TEXT)
+
+
+## Süre doldu (GameManager): verilen karakteri normal onay yoluyla seç. Zaten onaylandıysa dokunma.
+func force_pick(char_name: String) -> void:
+	if _confirmed:
+		return
+	_local_selected = char_name
+	_hovered = ""
+	_on_confirm()
+
+
 func _process(delta: float) -> void:
+	_update_leave_and_timer(delta)
 	if _slots.is_empty():
 		return
 	var on_map := _showing_map_stage()
@@ -640,7 +687,7 @@ func _spawn_lineup_actors(anchor: Node3D, space: PhysicsDirectSpaceState3D, anch
 		root.rotation.y = LINEUP_YAW[i]
 		anchor.add_child(root)
 
-		var model: Node3D = SURVIVALIST.instantiate()
+		var model: Node3D = CHARACTER_MODEL.instantiate()
 		model.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)  # +Z → -Z (kameraya dönük)
 		root.add_child(model)
 		model.apply_outfit(char_name)
@@ -823,6 +870,18 @@ func _build_top_bar() -> Control:
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	holder.add_child(title)
 
+	# Sol: odadan ayrılma
+	_leave_btn = Button.new()
+	_leave_btn.text = "ODADAN AYRIL"
+	_leave_btn.theme_type_variation = "GhostButton"
+	_leave_btn.focus_mode = Control.FOCUS_NONE
+	_leave_btn.custom_minimum_size = Vector2(220, 44)
+	_leave_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_leave_btn.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_leave_btn.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_leave_btn.pressed.connect(_on_leave_pressed)
+	holder.add_child(_leave_btn)
+
 	# Sağ: Hazır sayacı + ince bar
 	var right := HBoxContainer.new()
 	right.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
@@ -830,6 +889,13 @@ func _build_top_bar() -> Control:
 	right.grow_vertical = Control.GROW_DIRECTION_BOTH
 	right.add_theme_constant_override("separation", 14)
 	holder.add_child(right)
+
+	# Kalan seçim süresi (host'tan) — son 10 sn kehribar
+	_timer_lbl = UITheme.label("", 26, UITheme.TEXT, UITheme.font_mono)
+	_timer_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_timer_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_timer_lbl.visible = false
+	right.add_child(_timer_lbl)
 
 	_status_lbl = UITheme.label("0 / 0 OYUNCU HAZIR", 16, UITheme.TEXT_DIM, UITheme.font_mono)
 	_status_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1182,6 +1248,11 @@ func _refresh() -> void:
 	# Yarış durumu koruması: seçili (veya onaylanan) karakteri bir takım arkadaşı aldıysa hemen boşa çıkar
 	var taken := _get_team_taken()
 	var my_char: String = NetworkManager.players.get(NetworkManager.get_local_id(), {}).get("character", "")
+	# Host süre dolunca atadıysa (ya da ekran açılmadan seçildiyse) ekran da kilitlensin
+	if not my_char.is_empty() and (not _confirmed or _local_selected != my_char):
+		_confirmed = true
+		_local_selected = my_char
+		_hovered = ""
 	if not _hovered.is_empty() and taken.has(_hovered) and my_char != _hovered:
 		_hovered = ""
 	if not _local_selected.is_empty() and taken.has(_local_selected) and my_char != _local_selected:

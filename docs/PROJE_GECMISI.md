@@ -327,6 +327,13 @@ Kullanıcı görsel tasarım raporundan 15 madde seçti, hepsi kodlandı (`docs/
 - AÇIK: GodotSteam 4.24 kaynağında `unreliable_ordered` RELIABLE gidiyor → `Player._broadcast_state` Steam'de paket kaybında takılabilir. Çözüm önerisi: `unreliable` + kendi sıra numarası (kullanıcıya soruldu).
 - Yapılmadı: mikrofon testi düğmesi, karakter seçiminde konuşan göstergesi, 20 kişi + paket kaybı yük testi.
 
+### Küçük hata paketi (2026-12-31)
+- Biten maç istatistik/görevlere yazılmıyordu (`match_live` önce kapanıyordu) → düzeldi. İkinci maç eski skor/kırık objeyle açılabiliyordu → her peer'da sıfırlanır.
+- Karakter seçimi 40 sn (kullanıcı); seçmeyene takımında boş karakter otomatik verilir. ODADAN AYRIL düğmesi eklendi.
+- ESC menüsünde tıklama ateş etmez; çıkış çemberinde çömelen kart taşıyıcısı vurulur; takımsız `/t` herkese gitmez; isabet ve ölüm sesi eklendi; eksik İngilizce metinler tamamlandı.
+- **Doğma koruması BİLEREK böyle (kullanıcı):** yeni doğan birkaç saniye ölümsüzdür ve ateş edebilir. Hata sanıp değiştirme.
+- Işık hassasiyeti ayarı sonra konuşulacak (oyunun karanlık teması korunmalı). Büyük işlerin planı: `docs/denetim/PLAN_BUYUK_ISLER.md`, kart/çıkış ölçümü: `docs/denetim/KART_CIKIS_ADALETI.md`.
+
 ### Hoş geldin ekranı KALDIRILDI (2026-12-30)
 Kullanıcı isteği: açılıştaki "TEKRAR HOŞ GELDİN" diyaloğu ve 3D karakteri kullanılmayacak. Silinen: `scenes/ui/WelcomeBack.gd`, `asset model/hosgeldin-ekrani/`, çevirileri. Oyun doğrudan ana menüye açılır.
 
